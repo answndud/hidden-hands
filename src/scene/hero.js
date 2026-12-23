@@ -89,7 +89,7 @@ export function createHero() {
       // 이마를 닦는다
       if (round > 3.4 && round < 5.3) {
         const wipe = Math.sin((round - 3.4) * 7) * 0.045;
-        body.set({ nod: -0.12, look: 0.1 - wipe, cross: 0.8, rx: -0.09 + wipe, ry: 0.19, rz: 0.17 });
+        body.set({ nod: -0.12, look: 0.1 - wipe, cross: 0.8, rx: -0.09 + wipe, ry: 0.23, rz: 0.15 });
       }
       // 그림이 있는 쪽을 가만히 본다. 고개가 조금 기운다
       if (round > 7.5 && round < 12) body.set({ look: 1.25, nod: -0.16, lean: -0.24, roll: -0.03 });

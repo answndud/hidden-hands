@@ -197,7 +197,7 @@ export async function createStage(canvas) {
   sun.castShadow = true;
   sun.shadow.mapSize.set(SHADOW, SHADOW);
   sun.shadow.radius = 3.5;
-  sun.shadow.normalBias = 0.02;
+  sun.shadow.normalBias = 0.04;
   sun.shadow.bias = -0.0004;
   sun.target.position.set(-1.2, 1.6, 1.4);
   sun.position

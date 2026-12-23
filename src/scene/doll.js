@@ -153,9 +153,11 @@ export function createDoll() {
   };
   torso.add(bib(0.135, 0.12, 0.148, 0.1255, M.cloth), bib(0.07, 0.056, 0.14, 0.1295, M.pocket));
   for (const s of [1, -1]) {
-    const strap = mesh(new THREE.TorusGeometry(0.1, 0.0125, 8, 28, Math.PI), M.cloth, s * 0.053, 0.182, 0);
-    strap.rotation.y = Math.PI / 2;
-    strap.scale.set(0.98, 1.06, 1.3);
+    // 멜빵은 가슴에서 어깨를 넘어 등까지 몸의 곡면을 따라간다
+    const x = s * 0.053,
+      over = [[0.123, 0.196], [0.122, 0.21], [0.115, 0.226], [0.097, 0.25], [0.068, 0.267]], // prettier-ignore
+      side = way => over.map(([r, y]) => new THREE.Vector3(x, y + 0.003, way * (0.8 * Math.sqrt(Math.max(0, r * r - x * x)) + 0.003))),
+      strap = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([...side(1), new THREE.Vector3(x, 0.274, 0), ...side(-1).reverse(), new THREE.Vector3(x * 0.8, 0.12, -0.088)]), 36, 0.0115, 8), M.cloth); // prettier-ignore
     const button = mesh(new THREE.CylinderGeometry(0.0125, 0.0125, 0.008, 16), M.pin, s * 0.05, 0.194, 0.101);
     button.rotation.x = Math.PI / 2 - 0.15;
     torso.add(strap, button);
@@ -165,21 +167,13 @@ export function createDoll() {
 
   /* 머리 */
   const head = add(new THREE.Group()),
-    skull = mesh(lathe([[0, -0.012], [0.05, -0.006], [0.088, 0.02], [0.108, 0.062], [0.113, 0.105], [0.104, 0.15], [0, 0.2]], 40), M.birch), // prettier-ignore
-    neck = mesh(
-      lathe(
-        [
-          [0.04, -0.045],
-          [0.043, -0.03],
-          [0.034, -0.024],
-          [0.034, -0.018],
-          [0.045, -0.01],
-          [0.04, 0.01],
-        ],
-        20,
-      ),
-      M.birch,
-    );
+    // 턱이 갸름한 달걀 모양. 헬멧 아래로 얼굴이 절반쯤 드러난다
+    skull = mesh(lathe([[0, -0.006], [0.036, -0.002], [0.064, 0.016], [0.084, 0.046], [0.095, 0.085], [0.097, 0.12], [0.088, 0.155], [0, 0.2]], 40), M.birch); // prettier-ignore
+  // 목은 몸통에 붙어 있고, 머리는 그 위에서 돈다. 깎은 나무 고리 하나로 이어진 티를 낸다
+  const neck = mesh(lathe([[0.046, 0.258], [0.041, 0.285], [0.037, 0.298], [0.037, 0.304], [0.045, 0.31], [0.045, 0.318], [0.036, 0.325], [0.034, 0.352]], 24), M.birch), // prettier-ignore
+    collar = mesh(new THREE.TorusGeometry(0.05, 0.0105, 10, 28), M.shirt, 0, 0.272, 0);
+  collar.rotation.x = Math.PI / 2 + 0.12;
+  torso.add(neck, collar);
   const shell = mesh(
     lathe([[0.1, 0.018], [0.138, 0.01], [0.147, -0.006], [0.176, -0.015], [0.184, -0.011], [0.182, -0.003], [0.16, 0.007], [0.152, 0.019], [0.148, 0.05], [0.136, 0.085], [0.114, 0.118], [0.08, 0.142], [0.04, 0.155], [0, 0.159]], 64), // prettier-ignore
     M.hat,
@@ -200,10 +194,15 @@ export function createDoll() {
     return m;
   };
   // 턱끈
-  const strap = mesh(new THREE.TorusGeometry(0.121, 0.0055, 6, 30, Math.PI), M.sole, 0, 0.115, 0.012);
+  const strap = mesh(new THREE.TorusGeometry(0.0985, 0.0048, 6, 30, Math.PI), M.sole, 0, 0.1, 0.012);
   strap.rotation.z = Math.PI;
   strap.scale.y = 1.02;
-  head.add(skull, neck, shell, ridge(0.017, 0, M.band), ridge(0.008, 0.056, M.hat), ridge(0.008, -0.056, M.hat), strap);
+  const helmet = new THREE.Group();
+  helmet.add(shell, ridge(0.017, 0, M.band), ridge(0.008, 0.056, M.hat), ridge(0.008, -0.056, M.hat));
+  helmet.scale.setScalar(0.76);
+  helmet.position.y = 0.036;
+  head.add(skull, helmet, strap);
+  head.scale.setScalar(1.13); // 머리가 조금 커야 귀엽다
 
   /* 팔다리 */
   const knuckle = (size, material = M.pin) => {
@@ -341,7 +340,7 @@ export function createDoll() {
     );
     yoke.forEach((m, i) => m.position.set((i ? -1 : 1) * 0.085, 0.213 + n.shrug * 0.8, 0));
     torso.updateMatrix();
-    head.position.set(0, TORSO + 0.016 - Math.max(0, n.shrug) * 0.35, 0).applyMatrix4(torso.matrix);
+    head.position.set(0, TORSO + 0.08 - Math.max(0, n.shrug) * 0.22, 0).applyMatrix4(torso.matrix);
     head.rotation.set(n.nod, n.turn + n.look, n.roll * 0.6 + (body.tip ?? 0), 'YXZ');
 
     shades.forEach((m, i) => {
