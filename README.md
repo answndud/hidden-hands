@@ -41,8 +41,9 @@ npm run test:old      # 고치기 전의 페이지
 | `src/scene/opening.js` | 첫 장면의 방과 빛 |
 | `src/scene/shapes.js` | 방을 이루는 조각과 빛 그림의 자리 나누기 |
 | `src/scene/hero.js` | 주인공의 연기 |
-| `src/scene/doll.js`, `surfaces.js`, `paper.js` | 나무 인형, 재료의 무늬, 앞면의 글자가 비치는 종이 |
+| `src/scene/figure.js`, `surfaces.js`, `paper.js` | 나무 인형, 재료의 무늬, 앞면의 글자가 비치는 종이 |
 | `src/scene/stage.js` | 뒷면 그리기 |
+| `figure.html`, `src/scene/figure-view.js` | 주인공만 돌려 보는 확인 화면 |
 | `src/scene/perf.js` | 성능 기록 화면 |
 | `tools/bake.js`, `light/` | 튕긴 빛을 미리 계산하는 도구와 그 결과 |
 | `src/worker/body.js`, `moves.js` | 몸의 계산과 몸짓 |

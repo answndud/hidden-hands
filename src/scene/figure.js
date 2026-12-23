@@ -40,11 +40,12 @@ const birch = () =>
 // 칼로 깎은 자리. 요철로만 쓴다
 const gouge = () =>
   drawn(
-    512,
-    512,
+    128,
+    128,
     (c, w, h) => {
       const r = random(8);
-      c.filter = 'blur(5px)';
+      c.scale(0.25, 0.25); // 작게 그려 늘리면 깎은 면의 경계가 저절로 부드러워진다
+      w = h = 512;
       c.fillStyle = '#808080';
       c.fillRect(0, 0, w, h);
       for (let i = 0; i < 190; i++) {
@@ -182,10 +183,10 @@ function reshape(geometry, move) {
 }
 const smooth = points =>
   new THREE.SplineCurve(points.map(([x, y]) => new THREE.Vector2(x, y)))
-    .getPoints(points.length * 5)
+    .getPoints(points.length * 3)
     .map(p => (p.setX(Math.max(0, p.x)), p));
 // 돌려 깎은 것. 이음매는 등 뒤로 돌린다. fold는 천의 주름
-const turned = (points, { around = 40, sharp = false, fold } = {}) => {
+const turned = (points, { around = 30, sharp = false, fold } = {}) => {
   if (points[0][1] > points.at(-1)[1]) points = [...points].reverse(); // 아래에서 위로 깎아야 겉이 바깥을 본다
   const g = new THREE.LatheGeometry(sharp ? points.map(([x, y]) => new THREE.Vector2(x, y)) : smooth(points), around);
   g.rotateY(Math.PI);
@@ -205,11 +206,13 @@ const crease = (size, seed, from, to) => v => {
   v.z += (v.z / r) * d;
 };
 
-export function createFigure() {
+// 한 번에 만들면 화면이 멈춘다. 부위마다 pause로 쉰다
+export async function createFigure(pause = () => {}) {
   const M = materials(),
     group = new THREE.Group(),
     add = m => (group.add(m), m);
 
+  await pause();
   /* 몸통. 서양배처럼 아래가 넉넉하다 */
   const torso = add(new THREE.Group()),
     outline = [[0.0, -0.075], [0.07, -0.068], [0.115, -0.035], [0.127, 0.01], [0.122, 0.06], [0.112, 0.12], [0.107, 0.17], [0.094, 0.212], [0.062, 0.24], [0.04, 0.248], [0, 0.25]], // prettier-ignore
@@ -235,8 +238,8 @@ export function createFigure() {
     return new THREE.Vector3(Math.sin(a) * r, y, Math.cos(a) * r * FLAT);
   };
   {
-    const around = 96,
-      rows = 22,
+    const around = 72,
+      rows = 16,
       position = [],
       uv = [],
       index = [],
@@ -268,7 +271,7 @@ export function createFigure() {
     seat.scale.set(1, 0.36, FLAT);
     torso.add(seat);
     const edge = Array.from({ length: 72 }, (_, i) => skin((i / 72) * Math.PI * 2, hem((i / 72) * Math.PI * 2), 0.0065));
-    torso.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge, true), 150, 0.0062, 8, true), M.worn));
+    torso.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge, true), 110, 0.0062, 6, true), M.worn));
   }
   // 몸에 붙인 천 조각. 가운데 각도 a, 가운데 높이 y
   const sewn = (a, y, w, h, material, off = 0.0125) => {
@@ -350,9 +353,10 @@ export function createFigure() {
   const yoke = [1, -1].map(() => mesh(new THREE.SphereGeometry(0.052, 24, 16), M.shirt));
   torso.add(...yoke);
 
+  await pause();
   /* 머리: 모서리를 굴린 나무토막. 앞을 평평하게 깎고 코와 귀마개를 달았다 */
   const head = add(new THREE.Group());
-  const block = reshape(new THREE.SphereGeometry(1, 56, 40), v => {
+  const block = reshape(new THREE.SphereGeometry(1, 44, 30), v => {
     const p = 2.55,
       k = (Math.abs(v.x) ** p + Math.abs(v.y) ** p + Math.abs(v.z) ** p) ** (-1 / p);
     v.multiplyScalar(k);
@@ -376,7 +380,7 @@ export function createFigure() {
     [[0.128, 0.02], [0.143, 0.004], [0.146, -0.006], [0.161, -0.012], [0.166, -0.008], [0.163, -0.002], [0.151, 0.005], ...rounded],
     {
       // prettier-ignore
-      around: 72,
+      around: 56,
       sharp: true,
       fold: v => {
         const edge = clamp((Math.hypot(v.x, v.z) - 0.147) / 0.018, 0, 1),
@@ -392,7 +396,7 @@ export function createFigure() {
       const side = dome.filter(([d]) => d > Math.abs(x) + 0.03).map(([d, y]) => new THREE.Vector3(x, y, Math.sqrt(d * d - x * x))),
         top = new THREE.Vector3(x, x ? 0.143 : 0.15, 0),
         line = [...side, top, ...side.map(p => p.clone().setZ(-p.z)).reverse()];
-      const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), 60, thick, 10);
+      const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), 36, thick, 8);
       g.attributes.uv.array.fill(0.05); // 별 무늬가 묻지 않게 한다
       return mesh(g, material);
     };
@@ -401,12 +405,13 @@ export function createFigure() {
   helmet.rotation.x = -0.07; // 조금 젖혀 써서 얼굴이 보인다
   head.add(helmet);
 
+  await pause();
   /* 팔: 걷어 올린 소매, 드러난 팔꿈치, 깎은 팔뚝, 두툼한 손 */
   const ball = size => {
     const g = new THREE.Group(),
       pin = mesh(new THREE.CylinderGeometry(size * 0.34, size * 0.34, size * 2.06, 16), M.pin);
     pin.rotation.z = Math.PI / 2;
-    g.add(mesh(new THREE.SphereGeometry(size, 24, 16), M.joint), pin);
+    g.add(mesh(new THREE.SphereGeometry(size, 18, 12), M.joint), pin);
     return g;
   };
   const both = (...list) => {
@@ -417,7 +422,7 @@ export function createFigure() {
   const [A, B] = SIZE.arm;
   const hand = side => {
     const g = new THREE.Group(),
-      palm = reshape(new THREE.SphereGeometry(1, 28, 20), v => {
+      palm = reshape(new THREE.SphereGeometry(1, 20, 14), v => {
         const k = (Math.abs(v.x) ** 3 + Math.abs(v.y) ** 3 + Math.abs(v.z) ** 3) ** (-1 / 3);
         v.multiplyScalar(k);
         v.set(v.x * 0.019, v.y * 0.033 - 0.034, v.z * (0.034 - v.y * -0.002));
@@ -425,7 +430,7 @@ export function createFigure() {
     g.add(mesh(new THREE.SphereGeometry(0.024, 20, 14), M.joint), mesh(palm, M.birch));
     for (let i = 0; i < 3; i++) {
       const f = mesh(
-        new THREE.CapsuleGeometry(0.0125, 0.02, 6, 14),
+        new THREE.CapsuleGeometry(0.0125, 0.02, 4, 10),
         M.birch,
         -side * 0.0045,
         -0.073 + Math.abs(i - 1) * 0.004,
@@ -434,7 +439,7 @@ export function createFigure() {
       f.rotation.set((i - 1) * -0.09, 0, -side * 0.3);
       g.add(f);
     }
-    const thumb = mesh(new THREE.CapsuleGeometry(0.0125, 0.018, 6, 14), M.birch, -side * 0.007, -0.035, 0.039);
+    const thumb = mesh(new THREE.CapsuleGeometry(0.0125, 0.018, 4, 10), M.birch, -side * 0.007, -0.035, 0.039);
     thumb.rotation.set(-0.72, 0, -side * 0.2);
     g.add(thumb);
     return g;
@@ -446,12 +451,13 @@ export function createFigure() {
     return { upper: add(both(sleeve, roll)), lower: add(both(mesh(fore, M.birch))), joint: add(ball(0.0335)), end: add(hand(side)) };
   });
 
+  await pause();
   /* 다리: 통 넓은 바지, 접어 올린 단, 드러난 발목, 뭉툭한 신발 */
   const [C, D] = SIZE.leg,
     knee = 0.063;
   const legs = [1, -1].map(side => {
     const thigh = mesh(turned([[0, 0.05], [0.045, 0.045], [0.068, 0.02], [0.074, -0.02], [0.071, -0.07], [0.067, -0.105], [0.063, -C], [0.05, -C - 0.03], [0, -C - 0.045]], { fold: crease(0.0042, side * 2 + 4, -C - 0.03, 0.02) }), M.cloth), // prettier-ignore
-      shin = mesh(turned([[0, 0.045], [0.045, 0.036], [knee, 0], [0.066, -0.03], [0.069, -0.06], [0.068, -0.075], [0.03, -0.074]], { fold: crease(0.004, side + 7, -0.075, 0.02) }), M.cloth), // prettier-ignore
+      shin = mesh(turned([[0, 0.045], [0.045, 0.036], [knee, 0], [0.066, -0.03], [0.069, -0.06], [0.066, -0.078], [0.06, -0.055], [0.03, -0.045]], { fold: crease(0.004, side + 7, -0.075, 0.02) }), M.cloth), // prettier-ignore
       cuff = mesh(turned([[0.05, -0.09], [0.069, -0.093], [0.0765, -0.084], [0.076, -0.066], [0.069, -0.058]], {}), M.worn); // prettier-ignore
     const calf = [
       shin,
@@ -480,7 +486,7 @@ export function createFigure() {
     const foot = new THREE.Group(),
       H = SIZE.ankle;
     // 앞코가 둥근 작업화
-    const shoe = reshape(new THREE.SphereGeometry(1, 36, 24), v => {
+    const shoe = reshape(new THREE.SphereGeometry(1, 28, 18), v => {
       const front = clamp((v.z + 0.2) / 1.2, 0, 1);
       v.set(v.x * (0.05 + front * 0.008), Math.max(-0.35, v.y) * (0.048 - front * 0.004), v.z * 0.083);
       v.y += 0.0335 - H;
@@ -503,9 +509,12 @@ export function createFigure() {
     return { upper: add(both(thigh)), lower: add(both(...calf)), joint: null, end: add(foot) };
   });
 
+  await pause();
   fuse(torso, yoke);
   fuse(head);
+  await pause();
   for (const limb of [...arms, ...legs]) for (const g of Object.values(limb)) if (g) fuse(g);
+  await pause();
   const shades = [smudge('#120a05', 0.7, 0.27, 0.34), smudge('#120a05', 0.7, 0.27, 0.34), smudge('#120a05', 0.5, 0.85, 0.7)];
   for (const m of shades) {
     m.rotation.x = -Math.PI / 2;
@@ -514,7 +523,8 @@ export function createFigure() {
 
   /* ---------- 자세 ---------- */
   const [from, to, pole, way, bend, ax, az, front] = Array.from({ length: 8 }, () => new THREE.Vector3()),
-    basis = new THREE.Matrix4();
+    basis = new THREE.Matrix4(),
+    flat = new THREE.Quaternion();
   function aim(m, a, b) {
     way.subVectors(a, b).normalize();
     ax.crossVectors(way, front).normalize();
@@ -572,10 +582,23 @@ export function createFigure() {
         .applyAxisAngle(UP, n.turn)
         .add(from);
       const grip = clamp(n.grip, 0, 1);
-      if (grip > 0) to.lerp(way.set(body.x + side * n.gx * (Math.cos(n.turn) < 0 ? -1 : 1), n.gy + body.hop + body.up, face + 0.03), grip);
+      if (grip > 0) to.lerp(way.set(body.x + side * n.gx * (Math.cos(n.turn) < 0 ? -1 : 1), n.gy + body.hop + body.up, face + 0.044), grip);
+      else to.addScaledVector(way.set(Math.sin(n.turn), 0, Math.cos(n.turn)), -side * swing * 0.55); // 걸을 때 팔은 다리와 엇갈린다
       pole.set(side * 0.7, -0.5, -0.6).applyAxisAngle(UP, n.turn);
       reach(arm, SIZE.arm);
       arm.end.quaternion.copy(arm.lower.quaternion);
+      if (grip > 0) {
+        // 손목을 꺾어 손바닥을 판에 붙인다. 손가락은 위로, 등지고 짚을 때는 바깥으로 눕는다
+        const behind = Math.cos(n.turn) > 0;
+        way
+          .set(behind ? side * 0.9 : side * 0.18, 1, 0)
+          .normalize()
+          .negate();
+        ax.set(0, 0, side);
+        az.crossVectors(ax, way);
+        flat.setFromRotationMatrix(basis.makeBasis(ax, way, az));
+        arm.end.quaternion.slerp(flat, grip);
+      }
     });
     legs.forEach((leg, i) => {
       const side = i ? -1 : 1,

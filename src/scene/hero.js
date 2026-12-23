@@ -6,8 +6,8 @@
 //   found 처음 뒤집혔다. 들켰다
 import { clamp } from '../util.js';
 import { createBody } from '../worker/body.js';
-import { glide, hands, sigh, tremble } from '../worker/moves.js';
-import { BOARD } from './opening.js';
+import { glide, hands, tremble } from '../worker/moves.js';
+import { BOARD, PAST } from './opening.js';
 
 const LIP = 0.3, // 단추의 뒤가 종이에서 나온 두께
   TRAVEL = 0.62, // 눌렀을 때 밀려 나오는 거리
@@ -17,28 +17,32 @@ export const faceAt = depth => LIP + depth * TRAVEL;
 
 const at = (...p) => hands(...p),
   base = { roll: 0, look: 0, nod: 0, turn: 0, shrug: 0, grip: 0, gx: 0.3, gy: 0.5, cross: 0 };
+// 머리가 크고 팔다리가 짧다. 헬멧이 단추를 뚫지 않으려면 등질 때는 윗몸을 세우고, 밀 때는 고개를 옆으로 돌려야 한다
+export const BUILD = { leg: 0.234, sole: 0.085, low: 0.095, high: 0.33, step: 0.2 };
 export const POSES = {
-  lean: { ...base, y: 0.375, lean: -0.3, look: 0.1, nod: 0.18, turn: -0.12, wide: 0.075, ahead: 0.2, cross: 0.8, ...at(-0.02, -0.29, 0.02) },
-  sit: { ...base, y: 0.12, lean: -0.2, nod: 0.05, wide: 0.1, ahead: 0.3, ...at(0.02, -0.17, 0.2) },
-  brace: { ...base, y: 0.29, lean: -0.2, shrug: 0.05, look: 1.2, nod: -0.05, grip: 1, gx: 0.37, gy: 0.5, wide: 0.17, ahead: 0.24, ...at(0.3, -0.1, -0.1) },
-  arch: { ...base, y: 0.36, lean: -0.5, shrug: 0.05, nod: -0.7, wide: 0.1, ahead: 0.02, ...at(0.2, 0.22, 0.18) },
-  flail: { ...base, y: 0.34, lean: 0.75, shrug: 0.03, nod: 0.3, wide: 0.12, ahead: 0.06, ...at(0.22, 0.12, 0.1) },
-  fours: { ...base, y: 0.2, lean: 1.22, nod: 0.75, wide: 0.12, ahead: -0.2, ...at(0.04, -0.3, 0.12) },
-  seat: { ...base, y: 0.12, lean: -0.42, nod: -0.25, shrug: 0.03, wide: 0.2, ahead: 0.27, ...at(0.13, -0.26, -0.17) },
-  dazed: { ...base, y: 0.12, lean: 0.12, nod: 0.6, shrug: -0.02, wide: 0.19, ahead: 0.28, ...at(0.04, -0.21, 0.15) },
-  rise: { ...base, y: 0.29, lean: 0.75, nod: 0.3, wide: 0.13, ahead: 0, ...at(-0.03, -0.27, 0.16) },
-  run: { ...base, y: 0.36, lean: 0.36, nod: -0.05, wide: 0.07, ahead: 0, ...at(0.02, -0.1, 0.24) },
-  coil: { ...base, y: 0.33, lean: 0.42, nod: 0.1, shrug: 0.04, turn: Math.PI, grip: 1, gx: 0.2, gy: 0.56, wide: 0.1, ahead: -0.13, ...at(0, 0, 0.3) },
-  heave: { ...base, y: 0.28, lean: 0.92, nod: 0.62, shrug: 0.03, turn: Math.PI, grip: 1, gx: 0.2, gy: 0.52, wide: 0.12, ahead: -0.27, ...at(0, 0, 0.3) },
-  knees: { ...base, y: 0.33, lean: 0.92, nod: 0.25, wide: 0.13, ahead: 0.05, ...at(0.0, -0.28, 0.15) },
-  stand: { ...base, y: 0.4, lean: 0.02, wide: 0.075, ahead: 0, ...at(-0.01, -0.325, 0.03) },
+  lean: { ...base, y: 0.295, lean: -0.13, look: 0.1, nod: 0.12, turn: -0.12, wide: 0.068, ahead: 0.09, cross: 0.6, ...at(0.0, -0.225, 0.05) },
+  sit: { ...base, y: 0.095, lean: -0.1, nod: 0.05, wide: 0.085, ahead: 0.19, ...at(-0.01, -0.13, 0.18) },
+  brace: { ...base, y: 0.23, lean: 0.05, shrug: 0.03, look: 1.1, nod: -0.05, grip: 1, gx: 0.3, gy: 0.38, wide: 0.13, ahead: 0.13, ...at(0.2, -0.08, -0.08) },
+  arch: { ...base, y: 0.29, lean: -0.4, shrug: 0.03, nod: -0.5, wide: 0.09, ahead: 0.02, ...at(0.14, 0.15, 0.12) },
+  flail: { ...base, y: 0.28, lean: 0.7, shrug: 0.02, nod: 0.3, wide: 0.1, ahead: 0.04, ...at(0.16, 0.09, 0.08) },
+  fours: { ...base, y: 0.18, lean: 1.15, nod: 0.6, wide: 0.1, ahead: -0.17, ...at(0.05, -0.115, 0.13) },
+  seat: { ...base, y: 0.095, lean: -0.36, nod: -0.25, shrug: 0.02, wide: 0.15, ahead: 0.18, ...at(0.09, -0.19, -0.12) },
+  dazed: { ...base, y: 0.095, lean: 0.1, nod: 0.5, shrug: -0.02, wide: 0.15, ahead: 0.18, ...at(0.02, -0.15, 0.13) },
+  rise: { ...base, y: 0.23, lean: 0.6, nod: 0.25, wide: 0.11, ahead: 0, ...at(-0.02, -0.18, 0.11) },
+  run: { ...base, y: 0.29, lean: 0.3, nod: -0.05, wide: 0.06, ahead: 0, ...at(0.03, -0.1, 0.16) },
+  coil: { ...base, y: 0.25, lean: 0.26, look: 1.2, nod: 0.02, shrug: 0.02, turn: Math.PI, grip: 1, gx: 0.24, gy: 0.42, wide: 0.09, ahead: -0.07, ...at(0, 0, 0.2) },
+  heave: { ...base, y: 0.215, lean: 0.66, look: 1.6, nod: -0.02, shrug: 0.02, turn: Math.PI, grip: 1, gx: 0.25, gy: 0.36, wide: 0.11, ahead: -0.19, ...at(0, 0, 0.2) },
+  knees: { ...base, y: 0.26, lean: 0.72, nod: 0.25, wide: 0.11, ahead: 0.05, ...at(0.0, -0.19, 0.1) },
+  stand: { ...base, y: 0.315, lean: 0, wide: 0.07, ahead: 0, ...at(0.035, -0.235, 0.03) },
+  inhale: { ...base, y: 0.325, lean: -0.16, shrug: 0.045, nod: -0.4, wide: 0.075, ahead: 0, ...at(0.09, -0.2, -0.05) },
+  slump: { ...base, y: 0.295, lean: 0.42, shrug: -0.03, nod: 0.75, wide: 0.075, ahead: 0.02, ...at(0.01, -0.235, 0.05) },
 }; // prettier-ignore
-const GAP = { lean: 0.25, sit: 0.22, brace: 0.2, push: 0.46, sigh: 0.42, pant: 0.6 };
+const GAP = { lean: 0.23, sit: 0.225, brace: 0.17, push: 0.37, sigh: 0.4, pant: 0.55 };
 // 처음 들켰을 때의 차례(초). 0은 종이가 옆으로 선 순간이고, 0.6초쯤 뒤에 다 돌아온다
 export const FOUND = { notice: 1.5, stare: 3.1, up: 4.3, peek: 6.1, over: 7.4 };
 
 export function createHero() {
-  const body = createBody(POSES.sit);
+  const body = createBody(POSES.sit, BUILD);
   body.z = faceAt(0) + GAP.sit;
   body.tip = 0;
   body.plant();
@@ -78,8 +82,14 @@ export function createHero() {
   const back = (gap, dt, fast = 6, most = 1) => glide(body, 'z', faceAt(hero.depth) + gap, dt, fast, most),
     home = dt => glide(body, 'x', 0, dt, 6, 1.2),
     breath = (rate, size) => Math.sin(clock * rate) * size;
-  // 시간표대로 자세를 바꾼다. 사이는 용수철이 잇는다
-  const beats = (t, list) => body.set(list.findLast(([from]) => t >= from)[1]);
+  // 한숨. 어깨가 올라갔다가 툭 떨어지고 팔이 덜렁거린다. 끝나면 true
+  const sigh = (t, turn) => {
+    if (t < 0.12) return false; // 정말 갔나, 한 박자 굳어 있다
+    if (t < 0.72) return (body.set({ ...POSES.inhale, turn }), false);
+    const z = POSES.slump.lz + Math.sin((t - 0.72) * 6) * 0.05 * Math.exp(-(t - 0.72) * 1.4);
+    if (t < 2.3) body.set({ ...POSES.slump, turn, lz: z, rz: z });
+    return t >= 2.3;
+  };
 
   const play = {
     lean(t, dt) {
@@ -89,10 +99,10 @@ export function createHero() {
       // 이마를 닦는다
       if (round > 3.4 && round < 5.3) {
         const wipe = Math.sin((round - 3.4) * 7) * 0.045;
-        body.set({ nod: -0.12, look: 0.1 - wipe, cross: 0.8, rx: -0.09 + wipe, ry: 0.23, rz: 0.15 });
+        body.set({ nod: 0.2, look: 0.1 - wipe, cross: 0.6, rx: -0.01 + wipe, ry: 0.2, rz: 0.12 });
       }
       // 그림이 있는 쪽을 가만히 본다. 고개가 조금 기운다
-      if (round > 7.5 && round < 12) body.set({ look: 1.25, nod: -0.16, lean: -0.24, roll: -0.03 });
+      if (round > 7.5 && round < 12) body.set({ look: 1.25, nod: -0.16, roll: -0.03 });
       back(GAP.lean, dt, 5, 0.9);
       home(dt);
       if (hero.chalked < hero.presses && calm > 1.5) return enter('chalk');
@@ -115,8 +125,8 @@ export function createHero() {
       }
       const k = Math.min(1, t / 2.5); // 오래 버틸수록 더 떤다
       hero.shake = 0.25 + k * 0.4;
-      body.set({ ...POSES.brace, look, nod, shrug: 0.06 + tremble(clock, 0.007 + k * 0.006), y: 0.29 - k * 0.025 + tremble(clock, 0.004, 0.8), roll: tremble(clock, 0.012 + k * 0.012, 0.5) }); // prettier-ignore
-      back(GAP.brace, dt, 14, 3);
+      body.set({ ...POSES.brace, look, nod, shrug: 0.02 + tremble(clock, 0.006 + k * 0.005), y: POSES.brace.y - k * 0.025 + tremble(clock, 0.004, 0.8), roll: tremble(clock, 0.012 + k * 0.012, 0.5) }); // prettier-ignore
+      back(t < 0.45 ? GAP.brace + 0.05 : GAP.brace, dt, 14, 3); // 윗몸을 세운 다음에 붙는다
       glide(body, 'x', 0, dt);
       if (!hero.near && t > 0.5) enter('sigh');
     },
@@ -137,11 +147,11 @@ export function createHero() {
         body.set({
           ...POSES.flail,
           turn: facing,
-          lean: forward > 0 ? 0.8 : -0.55,
+          lean: forward > 0 ? 0.75 : -0.5,
           nod: forward > 0 ? 0.2 : -0.4,
           roll: Math.sin(t * 15) * 0.22,
         });
-        body.set({ ly: Math.sin(a) * 0.29, lz: Math.cos(a) * 0.29, ry: -Math.sin(a) * 0.29, rz: -Math.cos(a) * 0.29 });
+        body.set({ ly: Math.sin(a) * 0.2, lz: Math.cos(a) * 0.2, ry: -Math.sin(a) * 0.2, rz: -Math.cos(a) * 0.2 });
       } else enter('down');
     },
     down(t, dt) {
@@ -164,7 +174,7 @@ export function createHero() {
       const far = Math.hypot(body.x, body.z - faceAt(hero.depth) - GAP.push);
       body.stride = 0.115;
       body.set({ ...POSES.run, turn: Math.PI + clamp(-body.x, -1, 1) * -0.9 });
-      if (hero.tired > 0.6) body.set({ lean: 0.55, nod: 0.35, ...at(0, -0.3, 0.06) });
+      if (hero.tired > 0.6) body.set({ lean: 0.45, nod: 0.35, ...at(0.01, -0.22, 0.05) });
       back(GAP.push, dt, 9, 2.6 - hero.tired);
       glide(body, 'x', 0, dt, 9, 2.6 - hero.tired);
       if (far < 0.12 && t > 0.2) {
@@ -182,7 +192,7 @@ export function createHero() {
         hero.t = 0;
         hero.shake = 0.8;
         const slide = (clock * 2.4) % 1;
-        body.set({ ...POSES.heave, ahead: -0.2 - slide * 0.13, y: 0.29 - slide * 0.025 + tremble(clock, 0.005), shrug: 0.05 + tremble(clock, 0.01), nod: 0.6 + tremble(clock, 0.04, 0.5) }); // prettier-ignore
+        body.set({ ...POSES.heave, look: POSES.heave.look * side, ahead: -0.12 - slide * 0.09, y: 0.225 - slide * 0.015 + tremble(clock, 0.004), shrug: 0.02 + tremble(clock, 0.007), nod: tremble(clock, 0.03, 0.5) }); // prettier-ignore
         return;
       }
       if (aim > 0) {
@@ -190,7 +200,8 @@ export function createHero() {
           count = Math.floor(t / beat),
           k = (t % beat) / beat;
         // 몸을 당겼다가, 온몸을 던져 민다
-        body.set(k < 0.52 ? POSES.coil : POSES.heave);
+        const now = k < 0.52 ? POSES.coil : POSES.heave;
+        body.set({ ...now, look: now.look * side });
         hero.shake = k > 0.6 ? 0.5 : 0;
         if (k >= 0.6 && heaves <= count) {
           heaves = count + 1;
@@ -200,14 +211,14 @@ export function createHero() {
         done = 0;
         return;
       }
-      body.set({ ...POSES.heave, shrug: 0.03 + tremble(clock, 0.004) });
+      body.set({ ...POSES.heave, look: POSES.heave.look * side, shrug: 0.02 + tremble(clock, 0.004) });
       done += dt;
       if (done > 0.5) enter(hero.near ? 'brace' : hero.tired > 0.55 ? 'pant' : 'sigh');
     },
     sigh(t, dt) {
       if (hero.near) return enter('brace');
       back(GAP.sigh, dt, 6, 1.1);
-      if (sigh(body, t, -0.35)) enter('lean');
+      if (sigh(t, -0.35)) enter('lean');
     },
     pant(t, dt) {
       if (hero.near && t > 0.8) return enter('brace');
@@ -215,10 +226,10 @@ export function createHero() {
       body.set({
         ...POSES.knees,
         turn: -0.35,
-        y: 0.33 + heavy * 0.012,
-        shrug: 0.03 + heavy * 0.035,
+        y: POSES.knees.y + heavy * 0.01,
+        shrug: 0.01 + heavy * 0.025,
         nod: 0.25 - heavy * 0.1,
-        lean: 0.92 - heavy * 0.05,
+        lean: POSES.knees.lean - heavy * 0.05,
       });
       back(GAP.pant, dt, 6, 1.1);
       if (t > 3.4) enter('sigh');
@@ -226,7 +237,8 @@ export function createHero() {
     // 분필로 눌린 횟수를 적고 돌아온다
     chalk(t, dt) {
       if (hero.near && t > 0.25) return enter(Math.abs(body.x) > 0.3 ? 'run' : 'brace');
-      const spot = BOARD.x - 0.05 + (hero.chalked % 5) * 0.02,
+      const column = Math.floor((PAST + hero.chalked) / 5) % 9,
+        spot = BOARD.x + ((90 + column * 104) / 1024 - 0.5) * BOARD.w - 0.15, // 적을 자리가 오른손 앞에 온다
         there = Math.abs(body.x - spot) < 0.08;
       body.stride = 0.2;
       if (!there && !done) {
@@ -237,15 +249,15 @@ export function createHero() {
         return;
       }
       glide(body, 'x', spot, dt, 5, 0.6);
-      glide(body, 'z', 0.55, dt, 5, 0.8);
+      glide(body, 'z', 0.34, dt, 5, 0.8);
       const s = t - before,
         stroke = 0.42;
-      body.set({ ...POSES.stand, turn: Math.PI, nod: -0.12, y: 0.415 });
+      body.set({ ...POSES.stand, turn: Math.PI, nod: -0.12, y: 0.325 });
       if (s < 0.6) return;
       const left = hero.presses - hero.chalked,
         k = ((s - 0.6) % stroke) / stroke;
       if (left > 0) {
-        body.set({ rx: 0.02, ry: 0.16 - k * 0.13, rz: 0.29, look: 0.05 });
+        body.set({ y: 0.33, rx: 0.02, ry: 0.225 - k * 0.06, rz: 0.14, look: -0.3, nod: -0.3 });
         const count = Math.floor((s - 0.6) / stroke) + 1;
         if (k > 0.75 && done < count) {
           done = count;
@@ -257,7 +269,7 @@ export function createHero() {
       }
       // 적은 것을 한 번 바라보고 돌아온다
       const rest = s - heaves;
-      if (rest < 1.5) return body.set({ lean: -0.08, nod: -0.05, ...at(0.03, -0.29, 0.05) });
+      if (rest < 1.5) return body.set({ lean: -0.06, nod: -0.05, ...at(0.04, -0.23, 0.03) });
       done = 0;
       heaves = 0;
       enter('back');
@@ -274,7 +286,7 @@ export function createHero() {
       const F = FOUND;
       if (t < F.notice) return body.set({ ...POSES.sit, look: 1.15, nod: -0.2, roll: -0.04 });
       if (t < F.up) {
-        body.set({ ...POSES.sit, look: 0.05, nod: t < F.stare ? -0.16 : -0.02, shrug: 0.035 });
+        body.set({ ...POSES.sit, look: 0.05, nod: t < F.stare ? -0.16 : -0.02, shrug: 0.02 });
         if (t > F.stare) body.set({ look: -0.75, nod: 0.05 }); // 못 본 척 딴 데를 본다
         return;
       }
@@ -288,13 +300,13 @@ export function createHero() {
         ...POSES.brace,
         look: -0.9,
         nod: 0.35,
-        y: 0.29 + show * 0.015,
-        shrug: 0.07 + tremble(clock, 0.012),
+        y: POSES.brace.y + show * 0.012,
+        shrug: 0.03 + tremble(clock, 0.012),
         roll: tremble(clock, 0.02, 0.5),
       });
       back(GAP.brace, dt, 12, 3);
       home(dt);
-      if (t > F.peek) body.set({ look: 0.05, nod: -0.05, y: 0.29, roll: 0, shrug: 0.05 });
+      if (t > F.peek) body.set({ look: 0.05, nod: -0.05, y: POSES.brace.y, roll: 0, shrug: 0.02 });
       if (t > F.peek + 0.75) body.set({ look: -0.9, nod: 0.3 });
       if (t > F.over) enter(hero.near ? 'brace' : 'sigh');
     },
@@ -365,7 +377,7 @@ export function createHero() {
     const spin = body.to.turn - body.now.turn;
     if (Math.abs(spin) > Math.PI) body.now.turn += Math.sign(spin) * Math.PI * 2;
     body.step(dt);
-    const wall = faceAt(hero.depth) + 0.115;
+    const wall = faceAt(hero.depth) + 0.135;
     if (body.z < wall && Math.abs(body.x) < BUTTON_REACH) {
       body.z = wall;
       body.vz = Math.max(0, body.vz);

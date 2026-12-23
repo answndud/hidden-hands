@@ -1,12 +1,12 @@
 // 주인공의 모양을 실제 방의 빛에서 돌려 보는 화면(figure.html). 작업할 때만 쓴다.
 import { createBody } from '../worker/body.js';
-import { createFigure, SIZE } from './figure.js';
+import { BUILD, POSES } from './hero.js';
 import { createStage } from './stage.js';
 
 const canvas = document.getElementById('view'),
-  stage = await createStage(canvas, createFigure, { dark: true }),
-  stand = { y: SIZE.stand, lean: 0, roll: 0, shrug: 0, look: 0, nod: 0, turn: 0, grip: 0, gx: 0.3, gy: 0.5, wide: 0.07, ahead: 0, cross: 0, lx: 0.035, ly: -0.235, lz: 0.03, rx: 0.035, ry: -0.235, rz: 0.03 }, // prettier-ignore
-  body = createBody(stand),
+  stage = await createStage(canvas),
+  stand = { ...POSES.stand },
+  body = createBody(stand, BUILD),
   hero = { body, depth: 0, shake: 0, chalked: 0 },
   view = { turn: 0, scale: 2.4, x: 0, y: 0.5 };
 body.z = 0.95;

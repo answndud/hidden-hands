@@ -4,16 +4,16 @@ import * as THREE from 'three';
 import { EYE } from '../sheet.js';
 import { clamp, random } from '../util.js';
 import { fuse } from '../worker/material.js';
-import { createDoll } from './doll.js';
+import { createFigure } from './figure.js';
 import { faceAt } from './hero.js';
-import { ATLAS, BOARD, buildRoom, BUTTON, DRAWING, LAMP, MORNING, PAPER, RANGE, ROOM, SUN, WINDOW } from './opening.js';
+import { ATLAS, BOARD, buildRoom, BUTTON, DRAWING, LAMP, MORNING, PAPER, RANGE, ROOM, SUN, WINDOW, PAST } from './opening.js';
 import { drawPaper } from './paper.js';
 import { burlap, chipped, crayon, drawn, grain, smudge, twill, twist } from './surfaces.js';
 
 const MOST = 3.7e6, // 그리는 점의 한도
   SHADOW = 2048;
 
-export async function createStage(canvas, make = createDoll, { dark = false } = {}) {
+export async function createStage(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -113,7 +113,7 @@ export async function createStage(canvas, make = createDoll, { dark = false } = 
   /* ---------- 단추의 뒤 ---------- */
   const box = new THREE.Group(),
     blue = new THREE.MeshStandardMaterial({ color: '#1f5eff', map: chips, roughness: 0.42 }),
-    batten = new THREE.MeshStandardMaterial({ color: dark ? '#5f4433' : '#a98058', map: g1, bumpMap: g1, bumpScale: 1.4, roughness: 0.65 }),
+    batten = new THREE.MeshStandardMaterial({ color: '#5f4433', map: g1, bumpMap: g1, bumpScale: 1.4, roughness: 0.65 }),
     bolt = new THREE.MeshStandardMaterial({ color: '#c99a45', metalness: 1, roughness: 0.3 }),
     spring = new THREE.MeshStandardMaterial({ color: '#b9bcc2', metalness: 0.9, roughness: 0.35 }),
     part = (geometry, material, x, y, z) => {
@@ -157,7 +157,7 @@ export async function createStage(canvas, make = createDoll, { dark = false } = 
       m.rotation.z = turn;
       return m;
     };
-    if (dark) plank(w - 0.3, h - 0.2, 0, h / 2).position.z = -0.045; // 파랑은 테두리에만 남긴다
+    plank(w - 0.3, h - 0.2, 0, h / 2).position.z = -0.045; // 파랑은 테두리에만 남긴다
     plank(w - 0.3, 0.15, 0, h - 0.17);
     plank(w - 0.3, 0.15, 0, 0.17);
     for (const s of [-1, 1]) plank(0.62, 0.13, s * 1.38, h / 2, (s * Math.PI) / 2).position.z = -0.026;
@@ -188,7 +188,7 @@ export async function createStage(canvas, make = createDoll, { dark = false } = 
 
   /* ---------- 주인공 ---------- */
   await pause();
-  const doll = make();
+  const doll = await createFigure(pause);
   await pause();
   room.add(doll.group);
   movable.push(...doll.materials);
@@ -320,7 +320,6 @@ export async function createStage(canvas, make = createDoll, { dark = false } = 
   room.traverse(m => m.material && (m.material.clippingPlanes = cut));
 
   /* ---------- 판에 적힌 횟수 ---------- */
-  const PAST = 151; // 우리가 오기 전에 이미 이만큼 눌렸다
   let written = -1;
   function tally(count) {
     if (count === written) return;
@@ -378,6 +377,7 @@ export async function createStage(canvas, make = createDoll, { dark = false } = 
   const stage = {
     renderer,
     scene,
+    doll,
     // 앞면이 바뀌면 다시 잰다. spot은 단추의 네모(px)
     fit({ w, h, spot, lines }) {
       view = { w, h };

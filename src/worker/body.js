@@ -27,7 +27,10 @@ export const CHANNELS = {
   cross: [16, 1], // 발목을 꼰 정도
 };
 
-export function createBody(pose) {
+// 몸집: leg는 다리의 길이, sole은 발목의 높이, low와 high는 엉덩이가 있을 수 있는 높이, step은 한 걸음의 너비
+const BUILD = { leg: 0.362, sole: 0.075, low: 0.12, high: 0.46, step: 0.3 };
+
+export function createBody(pose, build = BUILD) {
   const to = { ...pose },
     now = { ...pose },
     speed = Object.fromEntries(Object.keys(CHANNELS).map(k => [k, 0]));
@@ -72,7 +75,7 @@ export function createBody(pose) {
 
   function walk(dt) {
     const speed = Math.hypot(body.vx, body.vz),
-      stride = Math.min(body.stride, 0.3 / Math.max(0.1, speed)); // 빠를수록 보폭이 늘지 않고 발이 바빠진다
+      stride = Math.min(body.stride, build.step / Math.max(0.1, speed)); // 빠를수록 보폭이 늘지 않고 발이 바빠진다
     body.gait += (clamp(speed / 1.1, 0, 1) * (body.hop || body.slip > 0.5 ? 0 : 1) - body.gait) * Math.min(1, dt * 14);
     for (const foot of body.feet) {
       const [x, z] = home(foot.side),
@@ -90,7 +93,7 @@ export function createBody(pose) {
       foot.x += body.vx * dt * body.slip;
       foot.z += body.vz * dt * body.slip;
       // 디딘 발은 미끄러지지 않는다. 한 발씩 떼되, 너무 멀어지면 다른 발이 떠 있어도 뗀다
-      if (Math.hypot(x - foot.x, z - foot.z) > (other.t < 1 ? 0.3 : 0.06)) {
+      if (Math.hypot(x - foot.x, z - foot.z) > (other.t < 1 ? build.step : 0.06)) {
         foot.t = 0;
         foot.from = [foot.x, foot.z];
       }
@@ -110,7 +113,7 @@ export function createBody(pose) {
       speed[name] += (w * w * (to[name] - now[name]) - 2 * d * w * speed[name]) * dt;
       now[name] += speed[name] * dt;
     }
-    now.y = clamp(now.y, 0.12, 0.46);
+    now.y = clamp(now.y, build.low, build.high);
     body.x += body.vx * dt;
     body.z += body.vz * dt;
     body.vh -= 9 * dt;
@@ -127,8 +130,8 @@ export function createBody(pose) {
   body.hip = () => {
     let most = now.y;
     for (const f of body.feet) {
-      const far = Math.min(0.3, Math.hypot(f.x - body.x, f.z - body.z) * 0.92);
-      most = Math.min(most, Math.sqrt(0.362 ** 2 - far ** 2) + 0.075 + f.y);
+      const far = Math.min(build.leg * 0.83, Math.hypot(f.x - body.x, f.z - body.z) * 0.92);
+      most = Math.min(most, Math.sqrt(build.leg ** 2 - far ** 2) + build.sole + f.y);
     }
     return most;
   };

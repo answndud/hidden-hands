@@ -120,6 +120,59 @@ try {
       );
     });
 
+  // 머리가 크고 팔이 짧아 자세를 고칠 때마다 헬멧이 단추를 뚫기 쉽다. 연기 한 바퀴를 돌며 겉면의 점으로 잰다
+  await visit('몸', { viewport: { width: 1000, height: 700 } }, async page => {
+    const { wall, floor, seen } = await page.evaluate(() => {
+      const { hero, stage, flip } = app,
+        { group } = stage.doll,
+        parts = [],
+        wall = [9, ''],
+        floor = [9, ''],
+        seen = new Set();
+      group.traverse(m => m.isMesh && m.castShadow && parts.push(m));
+      const v = group.position.clone(),
+        back = group.matrixWorld.clone();
+      const measure = () => {
+        app.draw(true);
+        seen.add(hero.state);
+        const face = 0.313 + hero.depth * 0.62;
+        back.copy(group.matrixWorld).invert();
+        for (const m of parts) {
+          const p = m.geometry.attributes.position;
+          for (let i = 0; i < p.count; i += 9) {
+            v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).applyMatrix4(back);
+            if (v.y < floor[0]) floor.splice(0, 2, v.y, `${hero.state} ${hero.t.toFixed(1)}`);
+            if (Math.abs(v.x) < 1.6 && v.y < 0.9 && v.z - face < wall[0])
+              wall.splice(0, 2, v.z - face, `${hero.state} ${hero.t.toFixed(1)}`);
+          }
+        }
+      };
+      const play = seconds => {
+        for (let t = 0; t < seconds; t += 0.15) {
+          for (let i = 0; i < 9; i++) app.step(1 / 60);
+          measure();
+        }
+      };
+      flip.goal = 1;
+      play(20);
+      hero.on('near');
+      play(2);
+      for (const held of [0.1, 3]) {
+        hero.on('press');
+        play(held);
+        hero.on('release');
+        play(5);
+      }
+      hero.tired = 1;
+      hero.on('leave');
+      play(16);
+      return { wall, floor, seen: [...seen] };
+    });
+    ok('헬멧과 손이 단추를 뚫지 않는다', wall[0] > -0.03, `${wall[0].toFixed(3)} ${wall[1]}`);
+    ok('손발이 바닥을 뚫지 않는다', floor[0] > -0.03, `${floor[0].toFixed(3)} ${floor[1]}`);
+    ok('여러 동작을 모두 거쳤다', seen.length >= 9, seen.join());
+  });
+
   await visit('뒷면이 없을 때', { viewport: { width: 1280, height: 800 } }, async page => {
     await page.getByRole('button', { name: '지금 시작하기' }).click();
     ok('WebGL이 없어도 앞면의 단추는 작동한다', (await page.locator('.said.on').count()) === 1 && !(await page.locator('#corner').isVisible()));

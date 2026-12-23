@@ -5,6 +5,7 @@ export const ROOM = { left: -6.4, right: 6.2, top: 5.7, deep: 4.4 },
   BUTTON = { w: 3.5, h: 0.84, y: 0.1 }, // 단추의 크기. 앞면의 CSS와 같다(scene.css의 --u)
   PAPER = { x: 11, down: 6, up: 9 }, // 종이 벽이 덮는 넓이
   BOARD = { x: -3.05, y: 1.02, w: 1.35, h: 0.84 }, // 몇 번 눌렸는지 적는 판
+  PAST = 151, // 우리가 오기 전에 이미 이만큼 눌렸다
   DRAWING = { x: 3.05, y: 1.72, w: 0.86, h: 0.64 },
   LAMP = [1.75, 3.05, 1.7],
   ATLAS = 1024;
