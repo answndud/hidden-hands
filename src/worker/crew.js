@@ -10,11 +10,15 @@ import { caught, glide, sigh, STAND, tremble } from './moves.js';
 //   exhale 한숨 대신 할 몸짓. 물건을 놓을 수 없을 때 쓴다. 끝나면 true
 //   slack  들키기 전의 딴짓 (일꾼, 시간, dt), work는 일하는 척. 둘 다 자세를 돌려준다
 // play는 부품만의 일 { 이름(일꾼, 시간, dt) }, on은 부품만의 사건, tick은 일꾼보다 먼저 도는 계산.
+// 같은 쪽을 가리키는 각도 가운데 to에 가장 가까운 것. 한 바퀴 돌지 않게 한다
+const nearest = (a, to) => a + Math.round((to - a) / (Math.PI * 2)) * Math.PI * 2;
+
 export function createCrew(specs, { play = {}, on, tick } = {}) {
   const workers = specs.map((spec, i) => ({ i, spec, home: spec.home, state: 'rest', t: 0, body: createBody({ ...STAND }) }));
   const act = { workers, sounds: [], state: 'rest', near: false, held: false, scene: null, clock: 0 };
 
   act.go = (worker, state) => {
+    worker.stuck = false;
     worker.state = state;
     worker.t = 0;
     worker.body.stride = 0.13;
@@ -24,8 +28,10 @@ export function createCrew(specs, { play = {}, on, tick } = {}) {
     if (state === 'tense') act.sounds.push('oop');
   };
   // 자리로 간다. 남은 거리를 돌려준다
-  act.walk = ({ body }, { x, z }, dt, fast = 9, most = 3) =>
-    Math.hypot(glide(body, 'x', x, dt, fast, most), glide(body, 'z', z, dt, fast, most));
+  act.walk = ({ body }, { x, z }, dt, fast = 9, most = 3) => {
+    body.walks = true;
+    return Math.hypot(glide(body, 'x', x + body.lend.x, dt, fast, most), glide(body, 'z', Math.max(0.3, z + body.lend.z), dt, fast, most));
+  };
   act.pose = (worker, p, t = 0, dt = 0) => worker.body.set({ ...STAND, ...(typeof p === 'function' ? p(worker, t, dt) : p) });
 
   for (const { body, home } of workers) {
@@ -45,6 +51,7 @@ export function createCrew(specs, { play = {}, on, tick } = {}) {
     tense(worker, t, dt) {
       const { body, spec, i } = worker,
         late = 0.08 + i * 0.07;
+      worker.stuck = t < late;
       if (t < late) return body.set({ look: Math.PI - body.to.turn, shrug: 0.1 });
       if (t - dt < late) body.vh = 1.05;
       act.pose(worker, spec.tense ?? spec.idle, act.clock, dt);
@@ -100,8 +107,14 @@ export function createCrew(specs, { play = {}, on, tick } = {}) {
       worker.t += dt;
       const { scene } = act;
       if (!scene) {
+        const kept = body.hold;
         body.hold = null;
-        (play[worker.state] ?? usual[worker.state])(worker, worker.t, dt);
+        const own = play[worker.state];
+        (own ?? usual[worker.state])(worker, worker.t, dt);
+        // 돌아갈 때는 가는 쪽을 보고 걷는다. 게걸음을 치지 않는다
+        if (!own && Math.hypot(body.vx, body.vz) > 0.45) body.set({ turn: nearest(Math.atan2(body.vx, body.vz), body.to.turn) });
+        // 놀라 굳은 동안과 손을 떼는 동안에는 쥐고 있던 자리를 놓치지 않는다
+        if (!body.hold && kept && (worker.stuck || (!body.to.grip && body.now.grip > 0.03))) body.hold = kept;
       } else {
         const over = caught(body, scene, dt, {
           order: scene.order + i,
@@ -121,6 +134,7 @@ export function createCrew(specs, { play = {}, on, tick } = {}) {
           for (const w of workers) act.go(w, act.near ? 'tense' : scene.first ? 'sigh' : 'rest');
         }
       }
+      if (!body.walks) body.vz *= Math.exp(-8 * dt); // 걷다가 다른 일을 시작하면 벽 쪽으로 계속 미끄러지지 않는다
       body.step(dt);
     }
   };

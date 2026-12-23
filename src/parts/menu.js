@@ -1,9 +1,11 @@
 // 메뉴. 앞에서는 밑줄이 미끄러지고, 뒤에서는 그 밑줄을 들고 뛴다.
+import * as THREE from 'three';
 import { createDoll } from '../worker/doll.js';
 import { block, paint } from '../worker/material.js';
+import { clamp } from '../util.js';
 import { html } from './dom.js';
 import { BLUE, group } from './kit.js';
-import { createAct, HIGH } from './menu-act.js';
+import { createAct } from './menu-act.js';
 
 function front(spec) {
   const line = html('span', { className: 'line' }),
@@ -40,11 +42,15 @@ function back({ w, unit, front: f }) {
     doll = createDoll({ band: '#8a5cff', size: [0.9, 0.98] }),
     bar = block(Math.max(0.5, long / unit), 0.06, 0.09, 0, 0, 0, paint(BLUE, 0.5));
   act.unit = unit;
+  const at = new THREE.Vector3();
   const draw = () => {
     const { body } = act.workers[0];
     doll.pose(body, 0);
-    bar.position.set(body.x, HIGH + 0.05 + body.hop + (body.now.y - 0.4) * 0.6, body.z - 0.02);
-    bar.rotation.z = body.now.roll * 0.6;
+    // 막대는 두 손바닥 위에 얹혀 있다
+    const [l, r] = doll.grips;
+    bar.position.copy(doll.palms(at));
+    bar.position.y += 0.06;
+    bar.rotation.z = Math.atan(clamp((l.y - r.y) / (l.x - r.x || 1), -0.5, 0.5));
   };
   const on = (name, value) => act.on(name, name === 'at' ? value / unit : value);
   return { group: group(bar, doll.group), act, on, step: act.step, draw, face: () => 0.02 };

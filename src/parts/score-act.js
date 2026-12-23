@@ -52,11 +52,12 @@ export function createAct({ x = 0, y = 1.2, h = 1, up = 0.3 } = {}) {
           act.pose(w, { ...STAND, y: 0.34, turn: 0.5, nod: -0.1, look: t > 0.3 ? 2.2 : 0, shrug: 0.12, ...hands(0.02, 0.18, 0.06) });
           if (t > 0.65) act.go(w, 'fix');
         },
-        fix(w, t) {
+        fix(w, t, dt) {
+          act.walk(w, w.home, dt);
           act.want = 0;
           const beat = Math.sin(t * 24);
           act.pose(w, grab(w, { lean: 0.15 + beat * 0.12 }));
-          if (t > 0.3) w.body.hold[1] = [x - 0.1, Math.min(y, up + 0.93), 0.42 + Math.max(0, beat) * 0.2];
+          if (t > 0.3) w.body.hold[1] = [x - 0.1, Math.min(y, up + 0.88), 0.42 + Math.max(0, beat) * 0.2];
           if (t > 0.3 && beat > 0.95 && act.idle > 0.2) {
             act.sounds.push('stamp');
             act.idle = 0;

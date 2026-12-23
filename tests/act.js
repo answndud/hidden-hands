@@ -279,12 +279,22 @@ for (const kind of Object.keys(GIVE)) {
         ![body.x, body.z, body.up, body.hop, ...Object.values(body.now), ...body.feet.flatMap(q => [q.x, q.y, q.z])].every(Number.isFinite)
       )
         trouble.add('숫자가 아닌 값');
-      if (body.z < 0.15 || body.z > 2.05) trouble.add('선반 밖(앞뒤)');
+      if (body.z < 0.15 || body.z > 2.05) trouble.add('선반 밖(앞뒤) ' + act.workers.map(w => w.state + w.body.z.toFixed(1)));
       if (Math.abs(body.x) > 6) trouble.add('선반 밖(옆)');
     }
   };
   const act = create({ w: 6 });
   run(act, 1);
+  // 쉴 때도 커서가 가까울 때도 손이 물건에 닿아 있다
+  for (const name of [null, 'near']) {
+    if (name) act.on(name);
+    run(act, 0.6);
+    let off = 0;
+    run(act, 1.5, () => act.workers.some(w => w.body.short() > 0.06) && (off += DT));
+    if (off > 0.3) trouble.add(`${name ?? '쉴 때'} 손이 물건에서 떨어져 있다 ${f(off)}초`);
+  }
+  act.on('leave');
+  run(act, 5);
   const quiet = act.workers.map(w => ({ ...w.body.now, x: w.body.x }));
   act.on(...give);
   let most = 0;

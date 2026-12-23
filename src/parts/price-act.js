@@ -6,7 +6,7 @@ export function createAct({ x = 0, y = 1, up = 0, value = '', late = 0 } = {}) {
   let next = value;
   const home = { x, z: 0.72, up };
   const reach = (k, more = {}) => {
-    k.body.hold = [0.2, -0.2].map(d => [x + d, y - 0.1 + act.off * -0.35, 0.18 + act.off * 0.3]);
+    k.body.hold = [0.2, -0.2].map(d => [x + d, y - 0.1 + act.off * -0.35, 0.18 + act.off * 0.14]);
     return { ...STAND, y: 0.4, turn: Math.PI, grip: 1, nod: -0.3, wide: 0.12, ...more };
   };
   const act = createCrew(

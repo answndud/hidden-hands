@@ -152,16 +152,18 @@ export function createAct() {
               const a = t * 7.5,
                 s = Math.sin(a);
               body.set({ ...STAND, y: 0.37 + Math.abs(Math.cos(a)) * 0.04, turn: 0.35, roll: s * 0.24, look: s * 0.3, wide: 0.14, lx: 0.14, ly: 0.06 + s * 0.26, lz: 0.05, rx: 0.14, ry: 0.06 - s * 0.26, rz: 0.05 }); // prettier-ignore
-              glide(body, 'x', worker.home.x * 1.15 + s * 0.06, dt);
-              glide(body, 'z', FACE + 0.4, dt);
+              body.walks = true;
+              glide(body, 'x', worker.home.x * 1.15 + s * 0.06 + body.lend.x, dt);
+              glide(body, 'z', FACE + 0.4 + body.lend.z, dt);
             },
             // 서로 반대로 돌린다. 바퀴는 제자리에서 덜컹거리기만 한다
             work: s => {
               const pull = Math.sin(s * 15);
               body.set({ ...HAUL, turn: facing(i), y: 0.32 + pull * 0.04 * (i ? -1 : 1), lean: -0.18 + pull * 0.3, shrug: 0.09 });
               body.hold = [grab(i, 0.12), grab(i, -0.4)];
-              glide(body, 'x', worker.home.x, dt);
-              glide(body, 'z', worker.home.z, dt);
+              body.walks = true;
+              glide(body, 'x', worker.home.x + body.lend.x, dt);
+              glide(body, 'z', worker.home.z + body.lend.z, dt);
               if (i) return;
               act.tug = pull * 0.16;
               if (Math.sin((s - dt) * 15) < 0 && pull >= 0) act.sounds.push('creak');
@@ -174,8 +176,9 @@ export function createAct() {
       } else {
         play[worker.state](worker, i, dt);
         if (worker.state !== 'dizzy') {
-          glide(body, 'x', worker.home.x, dt);
-          glide(body, 'z', worker.home.z, dt);
+          body.walks = true;
+          glide(body, 'x', worker.home.x + body.lend.x, dt);
+          glide(body, 'z', worker.home.z + body.lend.z, dt);
         }
         if (body.to.grip) body.hold = worker.state === 'ride' ? [[RIM, HUB + 0.12, FACE + 0.1], [RIM, HUB - 0.08, FACE + 0.1]] : [grab(i, 0.12), grab(i, -0.4)]; // prettier-ignore
       }

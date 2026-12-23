@@ -3,7 +3,8 @@ import { clamp } from '../util.js';
 import { hands, STAND } from '../worker/moves.js';
 import { createCrew } from '../worker/crew.js';
 
-export const LADDER = { x: 0.34, z: 0.55 },
+export const LADDER = { x: 0.34, z: 0.52, slant: 0.05 },
+  BULB_Z = 0.62,
   STEP = 0.85, // 올라서는 높이
   BULB = 1.95;
 const CLIMB = 0.42;
@@ -11,12 +12,16 @@ const CLIMB = 0.42;
 export function createAct({ dark = false } = {}) {
   let want = dark;
   const home = { x: -0.3, z: 0.85 },
-    rung = { x: LADDER.x, z: LADDER.z + 0.15 };
+    rung = { x: LADDER.x, z: LADDER.z + 0.11 };
   const climb = (w, k) => {
     const { body } = w,
       beat = Math.sin(k * 16);
     body.up = k * STEP;
-    body.hold = [1, -1].map(s => [LADDER.x - s * 0.17, 0.62 + body.up + s * beat * 0.12, LADDER.z]);
+    body.hold = [1, -1].map(s => [
+      LADDER.x - s * 0.17,
+      0.62 + body.up + s * beat * 0.12,
+      LADDER.z - (0.62 + body.up) * LADDER.slant + 0.03,
+    ]);
     return { ...STAND, y: 0.38, turn: Math.PI, grip: 1, lean: 0.12, nod: -0.4, wide: 0.08 };
   };
   const act = createCrew(
@@ -50,7 +55,7 @@ export function createAct({ dark = false } = {}) {
         walk(w, t, dt) {
           w.body.stride = 0.09;
           act.pose(w, { ...STAND, y: 0.36, turn: Math.PI / 2 + 0.6, lean: 0.3 });
-          if (act.walk(w, rung, dt, 16, 5) < 0.1 || t > 0.4) act.go(w, 'up');
+          if (act.walk(w, rung, dt, 16, 5) < 0.06 || t > 0.8) act.go(w, 'up');
         },
         up(w, t, dt) {
           act.walk(w, rung, dt);
@@ -62,8 +67,8 @@ export function createAct({ dark = false } = {}) {
           act.pose(w, () => climb(w, 1));
           const a = Math.sin(t * 26) * 0.09;
           w.body.hold = [
-            [LADDER.x + 0.07 + a, BULB - 0.24, 0.95],
-            [LADDER.x - 0.07 + a, BULB - 0.26, 0.95],
+            [LADDER.x + 0.07 + a, BULB - 0.2, BULB_Z],
+            [LADDER.x - 0.07 + a, BULB - 0.22, BULB_Z],
           ];
           w.body.set({ nod: -0.8, lean: -0.05 });
           if (t > 0.26 && act.dark !== want) {

@@ -4,7 +4,7 @@ import { createDoll } from '../worker/doll.js';
 import { block, brass, fuse } from '../worker/material.js';
 import { html, svg } from './dom.js';
 import { ball, group, oak, pale, put, rod, round } from './kit.js';
-import { BULB, createAct, LADDER } from './theme-act.js';
+import { BULB, BULB_Z, createAct, LADDER } from './theme-act.js';
 
 function front(spec) {
   const icon = svg(
@@ -39,12 +39,12 @@ function back({ front: f }) {
     ladder = group();
   for (const s of [-1, 1]) ladder.add(block(0.05, 1.75, 0.06, s * 0.19, 0.87, 0, pale));
   for (let i = 0; i < 5; i++) ladder.add(block(0.36, 0.04, 0.05, 0, 0.22 + i * 0.32, 0, pale));
-  put(ladder, LADDER.x, 0, LADDER.z).rotation.x = -0.12;
+  put(ladder, LADDER.x, 0, LADDER.z).rotation.x = -LADDER.slant;
   const lit = new THREE.MeshBasicMaterial({ color: '#ffe08a' }),
     off = new THREE.MeshStandardMaterial({ color: '#6d7078', roughness: 0.2 }),
-    bulb = put(ball(0.15, lit), LADDER.x, BULB, 0.95),
-    cap = put(round(0.07, 0.12, brass()), LADDER.x, BULB + 0.17, 0.95),
-    cord = rod(0.012, oak).span([LADDER.x, BULB + 0.2, 0.95], [LADDER.x, BULB + 3, 0.95]);
+    bulb = put(ball(0.15, lit), LADDER.x, BULB, BULB_Z),
+    cap = put(round(0.07, 0.12, brass()), LADDER.x, BULB + 0.17, BULB_Z),
+    cord = rod(0.012, oak).span([LADDER.x, BULB + 0.2, BULB_Z], [LADDER.x, BULB + 3, BULB_Z]);
   const draw = () => {
     bulb.material = act.dark ? off : lit;
     bulb.castShadow = false;

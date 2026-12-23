@@ -386,6 +386,16 @@ try {
     ok('일꾼의 자리도 다시 잡는다', off < 1, `${off}px`);
   });
 
+  await visit('큰 창', { viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 2 }, async page => {
+    const dots = await page.evaluate(() => document.getElementById('view').width * document.getElementById('view').height);
+    ok('5K 화면에서도 4K보다 적게 그린다', dots > 3e6 && dots < 8.3e6, `${(dots / 1e6).toFixed(1)}백만 점`);
+    const left = await page.evaluate(() => {
+      for (let i = 0; i < 400; i++) if (app.back.warm()) return i;
+      return -1;
+    });
+    ok('층을 미리 모두 그려 둔다', left > 20, `${left}번`);
+  });
+
   await visit('동작 줄이기', { viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' }, async page => {
     await page.locator('#corner').click();
     await step(page, 0.3);

@@ -101,16 +101,30 @@ export function createBack(canvas, { unit, yaw }) {
     }),
   );
 
+  // 큰 창에서는 그릴 점이 몇 배로 늘어난다. 점의 수에 한도를 두고, 그래도 느린 기기에서는 더 줄인다
+  const MOST = 6e6;
+  let sharp = 1;
+  const fit = () => {
+    const { w, h } = view,
+      ratio = Math.min(2, devicePixelRatio, Math.sqrt(MOST / (w * h)));
+    renderer.setPixelRatio(Math.max(Math.min(1, ratio), ratio * sharp));
+    renderer.setSize(w, h, false);
+  };
+  // 작업등은 어두울 때만 계산에 넣는다. 꺼져 있어도 켜 둔 만큼 느려지기 때문이다
+  const switchOn = on => lights.forEach(l => (l.visible = on));
+  switchOn(false);
+
   let W = 1, // 종이의 크기(px)
     H = 1,
     view = { w: 1, h: 1 },
     parts = [],
     rows = [], // 화면 밖에 있으면 그리지 않는 것들 [{ group, y, tall }]
     lamps = [], // 작업등의 자리
+    warmed = 0, // 미리 그려 둔 층의 수
     crew = null; // 화면을 따라다니는 부품(스크롤)
 
   // 앞면의 글자가 비치는 벽. 앞면과 같은 방향으로 그리고, 뒤에서 보는 판에는 좌우를 뒤집어 붙인다
-  function wall(ink) {
+  function wall({ lines, marks }) {
     const all = new THREE.Group(),
       n = Math.ceil(H / 1300),
       high = H / n,
@@ -124,7 +138,24 @@ export function createBack(canvas, { unit, yaw }) {
         c.translate(0, -i * high);
         c.fillStyle = '#a3b2d0';
         c.textBaseline = 'middle';
-        for (const line of ink) {
+        // 앞면의 작은 단추가 비치는 자국. 뒤에서도 어디를 누를지 보인다
+        c.strokeStyle = '#a3b2d0';
+        c.textAlign = 'center';
+        for (const m of marks) {
+          c.lineWidth = 2;
+          c.fillStyle = '#e4ebf9';
+          c.beginPath();
+          c.roundRect(m.x + 1, m.y + 1, m.w - 2, m.h - 2, m.round);
+          c.fill();
+          c.stroke();
+          c.fillStyle = '#7f92ba';
+          c.font = m.font;
+          c.letterSpacing = '0px';
+          c.fillText(m.text, m.x + m.w / 2, m.y + m.h / 2 + 1);
+        }
+        c.textAlign = 'left';
+        c.fillStyle = '#a3b2d0';
+        for (const line of lines) {
           if (line.y < i * high - 200 || line.y > (i + 1) * high + 200) continue;
           c.font = line.font;
           c.letterSpacing = line.spacing === 'normal' ? '0px' : line.spacing;
@@ -202,7 +233,13 @@ export function createBack(canvas, { unit, yaw }) {
       g.add(brace);
     }
     // 작업등. 위 선반이 가까우면 짧게 매단다
-    const lx = clamp(to + (r() - 0.5) * 0.6, left + 0.4, right - 0.3),
+    // 글자를 가리지 않게 부품의 바깥쪽에 단다
+    const lx =
+        right > to + 0.7
+          ? Math.min(to + 0.75 + r() * 0.3, right - 0.25)
+          : left < from - 0.7
+            ? Math.max(from - 0.85, left + 0.25)
+            : right - 0.3,
       top = Math.min(3.6, room - 0.55);
     if (top > 1.9 && (roomy || seed % 2)) {
       const at = Math.min(2.35, top - 0.35),
@@ -263,14 +300,16 @@ export function createBack(canvas, { unit, yaw }) {
       crew = null;
       W = size.w;
       H = size.h;
-      rear.add(lamp, lamp.target, finger, wall(ink));
+      const sheets = wall(ink);
+      rear.add(lamp, lamp.target, finger, sheets);
       // 종이의 두께: 뒤에 댄 나무 틀
       const w = W / unit,
         h = H / unit;
       for (const x of [-0.08, -w + 0.08]) rear.add(block(0.16, h, 0.5, x, -h / 2, 0.25, pine));
       for (const y of [-0.08, -h + 0.08]) rear.add(block(w, 0.16, 0.5, -w / 2, y, 0.25, pine));
-      rows = [];
+      rows = sheets.children.map((group, i, { length: n }) => ({ group, y: (-(i + 1) * H) / n / unit, tall: H / n / unit }));
       lamps = [];
+      warmed = 0;
       const shelves = [];
       list.forEach(({ part, rect }, i) => {
         const { group, at = 0 } = part.back;
@@ -310,8 +349,7 @@ export function createBack(canvas, { unit, yaw }) {
       const { clientWidth: w, clientHeight: h } = canvas;
       if (!w || !h) return;
       view = { w, h };
-      renderer.setPixelRatio(Math.min(2, devicePixelRatio));
-      renderer.setSize(w, h, false);
+      fit();
       camera.fov = (2 * Math.atan(h / 2 / EYE) * 180) / Math.PI;
       camera.aspect = w / h;
       camera.near = 120 / unit;
@@ -358,6 +396,7 @@ export function createBack(canvas, { unit, yaw }) {
       if (gloom === to) return;
       gloom += clamp(to - gloom, -dt * 3, dt * 3);
       const k = 1 - gloom;
+      switchOn(gloom > 0);
       lamp.intensity = 0.3 + 1.8 * k;
       scene.environmentIntensity = 0.24 + 0.61 * k;
       scene.backgroundIntensity = 0.25 + 0.75 * k;
@@ -390,6 +429,36 @@ export function createBack(canvas, { unit, yaw }) {
       if (!at) return;
       const over = parts.find(({ rect: r }) => r && at.x > r.left && at.x < r.left + r.width && at.y > r.top && at.y < r.top + r.height);
       finger.position.set(-at.x / unit, -at.y / unit + 1.95, over ? over.part.back.face() + 0.01 : 0.02);
+    },
+    // 층마다 한 번씩 미리 그려 둔다. 그림과 재료가 그래픽 카드에 올라가 있어야 처음 스크롤할 때 멈칫하지 않는다.
+    // 한 번 부를 때마다 조금씩 하고, 다 했으면 참을 돌려준다. 밝을 때와 어두울 때를 모두 준비한다
+    warm() {
+      const at = warmed++,
+        row = rows[at % rows.length],
+        night = at >= rows.length;
+      if (!row || at >= rows.length * 2) return true;
+      const shown = rows.map(r => r.group.visible),
+        lit = lights[0].visible,
+        size = renderer.getSize(new THREE.Vector2()),
+        culled = [];
+      rows.forEach(r => (r.group.visible = r === row));
+      row.group.traverse(m => m.frustumCulled && (culled.push(m), (m.frustumCulled = false)));
+      switchOn(night);
+      renderer.setScissorTest(true);
+      renderer.setScissor(0, 0, 1, 1);
+      renderer.render(scene, camera);
+      renderer.setScissorTest(false);
+      renderer.setScissor(0, 0, size.x, size.y);
+      culled.forEach(m => (m.frustumCulled = true));
+      switchOn(lit);
+      rows.forEach((r, i) => (r.group.visible = shown[i]));
+      return false;
+    },
+    // 느린 기기에서는 조금 흐려도 매끄럽게
+    soften() {
+      if (sharp < 0.55) return;
+      sharp *= 0.85;
+      fit();
     },
     draw() {
       for (const { part } of parts) if (part.back.group.visible) part.back.draw();

@@ -104,7 +104,7 @@ function back({ w, unit, front: f }) {
     act.workers.forEach(({ body }, i) => {
       dolls[i].pose(body, 0);
       brushes[i].visible = !!body.hold;
-      if (body.hold) brushes[i].span([body.hold[1][0], body.hold[1][1], 0.06], [body.hold[1][0], body.hold[1][1] - 0.05, 0.36]);
+      if (body.hold) brushes[i].span([body.hold[1][0], body.hold[1][1], 0.06], dolls[i].grips[body.swap ? 0 : 1].toArray());
     });
   };
   return {

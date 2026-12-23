@@ -2,13 +2,14 @@
 import { STAND, tremble } from '../worker/moves.js';
 import { createCrew } from '../worker/crew.js';
 
-export const HIGH = 0.95;
+export const HIGH = 0.9;
 
 export function createAct({ x = 0, w = 1 } = {}) {
   let want = x;
   const carry = (worker, more) => {
     const { body } = worker,
       apart = Math.min(0.24, w / 2);
+    body.carry = true;
     body.hold = [1, -1].map(s => [body.x + s * apart * (Math.cos(body.now.turn) < 0 ? -1 : 1), HIGH + body.hop, body.z - 0.02]);
     return { ...STAND, grip: 1, wide: 0.11, ...more };
   };

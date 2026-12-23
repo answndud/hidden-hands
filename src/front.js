@@ -70,11 +70,27 @@ export function readInk(root, origin) {
       line.text += node.data[i];
     }
   }
-  return lines.map(({ text, x, y, style }) => ({
-    text,
-    x,
-    y,
-    font: `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`,
-    spacing: style.letterSpacing,
-  }));
+  const marks = [...root.querySelectorAll('.soft, .round, .picks button')].map(el => {
+    const r = el.getBoundingClientRect(),
+      style = getComputedStyle(el);
+    return {
+      text: el.textContent,
+      x: r.left - origin.left,
+      y: r.top - origin.top,
+      w: r.width,
+      h: r.height,
+      round: Math.min(r.height / 2, parseFloat(style.borderRadius) || 0),
+      font: `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`,
+    };
+  });
+  return {
+    marks,
+    lines: lines.map(({ text, x, y, style }) => ({
+      text,
+      x,
+      y,
+      font: `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`,
+      spacing: style.letterSpacing,
+    })),
+  };
 }

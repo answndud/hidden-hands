@@ -44,21 +44,32 @@ function front(spec) {
     return widths.get(ch);
   };
   let version = -1,
-    shown = null;
+    shown = null,
+    measured = null,
+    starts = [0],
+    scrolled = 0; // 글이 길어 왼쪽으로 밀린 거리
   return {
     el,
     target,
     box,
     // i번째 글자가 놓일 자리. 입력창의 왼쪽에서 잰 px
-    place: i => {
-      const before = letters(target.value).slice(0, i);
-      return parseFloat(getComputedStyle(target).paddingLeft) + before.reduce((sum, ch) => sum + width(ch), 0) - target.scrollLeft;
+    place(i) {
+      // 연기가 1초에 수백 번 묻는다. 글이나 글꼴이 바뀌었을 때만 다시 잰다
+      if (measured !== target.value + target.offsetWidth) {
+        measured = target.value + target.offsetWidth;
+        starts = [parseFloat(getComputedStyle(target).paddingLeft)];
+        for (const ch of letters(target.value)) starts.push(starts.at(-1) + width(ch));
+      }
+      return starts[Math.min(i, starts.length - 1)] - scrolled;
     },
     listen(emit) {
       box.classList.add('inked'); // 이제부터 글자는 일꾼이 찍는 대로 보인다
       const send = () => emit('value', letters(target.value));
       target.addEventListener('input', send);
-      target.addEventListener('scroll', () => (line.style.left = `${-target.scrollLeft}px`));
+      target.addEventListener('scroll', () => {
+        scrolled = target.scrollLeft;
+        line.style.left = `${-scrolled}px`;
+      });
       if (target.value) send();
     },
     leak(act) {
@@ -74,7 +85,8 @@ function front(spec) {
           return s;
         }),
       );
-      line.style.left = `${-target.scrollLeft}px`;
+      scrolled = target.scrollLeft;
+      line.style.left = `${-scrolled}px`;
     },
     poke: () => target.focus({ preventScroll: true }),
   };
@@ -99,13 +111,13 @@ function back({ w, unit, spec, front }) {
     paper = new THREE.Mesh(new THREE.PlaneGeometry(w, 1), glowing(map));
   paper.position.set(0, 0.5, 0.012);
   paper.receiveShadow = true;
+  const { fontWeight, fontSize, fontFamily, paddingLeft } = getComputedStyle(front.target);
   let version = -1;
   function print() {
     version = act.version;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.fillStyle = '#eef3fd';
     c.fillRect(0, 0, cw, ch);
-    const { fontWeight, fontSize, fontFamily, paddingLeft } = getComputedStyle(front.target);
     // 뒤에서 보므로 좌우를 뒤집는다. 여기부터 앞면의 px
     c.setTransform(-R, 0, 0, R, cw, 0);
     c.font = `${fontWeight} ${fontSize} ${fontFamily}`;

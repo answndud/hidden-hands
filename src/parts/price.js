@@ -64,9 +64,10 @@ function back({ w, h, unit, spec, front: f }) {
     );
   const draw = () => {
     tag.write(act.value);
-    put(tag, x, y - act.off * 0.3, 0.1 + act.off * 0.32);
-    tag.rotation.y = act.off * 0.5;
-    tag.rotation.x = -act.off * 0.4;
+    put(tag, x, y - act.off * 0.3, 0.1 + act.off * 0.14);
+    tag.rotation.y = act.off * 0.14;
+    tag.rotation.x = -act.off * 0.1;
+    tag.rotation.z = act.off * 0.12;
     strings.forEach((m, i) => {
       m.visible = act.off < 0.02;
       m.span([x + (i ? 1 : -1) * wide * 0.4, y + tall / 2, 0.1], [x, y + tall / 2 + 0.3, 0.13]);

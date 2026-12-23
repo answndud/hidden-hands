@@ -181,9 +181,18 @@ export function createDoll({ band: stripe = '#ffffff', size = [1, 1] } = {}) {
   // grounded가 거짓이면 바닥에서 떨어져 있어 그늘을 지운다
   function pose(body, face, grounded = true) {
     const n = body.now,
-      hip = n.y + body.hop + body.up;
+      hip = body.hip() + body.hop + body.up,
+      [left, right] = body.feet,
+      ahead = f => (f.x - body.x) * Math.sin(n.turn) + (f.z - body.z) * Math.cos(n.turn),
+      swing = clamp(ahead(left) - ahead(right), -0.35, 0.35) * body.gait; // 왼발이 앞서면 +
     torso.position.set(body.x, hip, body.z);
-    torso.rotation.set(n.lean, n.turn, n.roll, 'YXZ');
+    // 걸을 때는 어깨가 발과 엇갈려 돌고, 든 발 쪽으로 기운다
+    torso.rotation.set(
+      n.lean + body.gait * 0.1,
+      n.turn + swing * 0.7 * (1 - clamp(n.grip, 0, 1)),
+      n.roll + (right.y - left.y) * body.gait * 0.7,
+      'YXZ',
+    );
     yoke.forEach((m, i) => m.position.set((i ? -1 : 1) * 0.085, 0.215 + n.shrug * 0.8, 0));
     torso.updateMatrix();
 
@@ -204,11 +213,13 @@ export function createDoll({ band: stripe = '#ffffff', size = [1, 1] } = {}) {
       const side = i ? -1 : 1,
         [x, y, z] = i ? [n.rx, n.ry, n.rz] : [n.lx, n.ly, n.lz];
       from.set(side * SHOULDER, 0.205 + n.shrug, 0).applyMatrix4(torso.matrix);
-      to.set(side * x, y, z)
+      // 빈손으로 늘어뜨린 팔은 걸음에 맞춰 흔든다
+      const loose = clamp((-0.1 - y) / 0.12, 0, 1);
+      to.set(side * x, y + Math.abs(swing) * loose * 0.18, z - side * swing * loose * 0.75)
         .applyAxisAngle(UP, n.turn)
         .add(from);
       const grip = clamp(n.grip, 0, 1);
-      if (body.hold) way.set(...body.hold[i]);
+      if (body.hold) way.set(...body.hold[body.swap ? 1 - i : i]);
       else way.set(body.x + side * n.gx * (Math.cos(n.turn) < 0 ? -1 : 1), n.gy + body.hop + body.up, face + 0.045);
       if (grip > 0) to.lerp(way, grip);
       to.y = Math.max(body.up + 0.05, to.y);

@@ -7,8 +7,8 @@ export function createAct({ x = 0, y = 1, w = 1.5 } = {}) {
   const home = { x: x - w / 2 + 0.1, z: 0.62 };
   const press = (k, more = {}) => {
     k.body.hold = [
-      [home.x + 0.1, Math.min(y, 0.95), 0.16 + act.peel * 0.3],
-      [home.x - 0.12, Math.min(y, 0.95) - 0.12, 0.16 + act.peel * 0.3],
+      [home.x + 0.1, Math.min(y, 0.86), 0.16 + act.peel * 0.3],
+      [home.x - 0.12, Math.min(y, 0.86) - 0.12, 0.16 + act.peel * 0.3],
     ];
     return { ...STAND, y: 0.39, turn: Math.PI, lean: 0.12, grip: 1, wide: 0.13, nod: -0.2, ...more };
   };
@@ -40,6 +40,7 @@ export function createAct({ x = 0, y = 1, w = 1.5 } = {}) {
       },
       play: {
         slap(k, t, dt) {
+          act.walk(k, home, dt);
           act.pose(k, t < 0.25 ? press(k, { lean: -0.3, y: 0.4 }) : press(k, { lean: 0.4, y: 0.35 }));
           if (t >= 0.25 && t - dt < 0.25) act.sounds.push('stamp');
           if (t > 0.9) act.done(k);

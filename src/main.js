@@ -8,7 +8,7 @@ import { createSound } from './sound.js';
 import { watch } from './watch.js';
 
 const STEP = 1 / 120,
-  CALM = 1 / 30, // 쉬고 있을 때는 덜 계산하고 덜 그린다
+  CALM = 1 / 30, // 앞면에서 쉬고 있을 때는 덜 계산한다. 뒷면은 구경하는 화면이라 늘 다 그린다
   YAW = 28,
   query = new URLSearchParams(location.search),
   still = query.has('still'), // 검사용. 저절로 움직이지 않고 app.step으로 한 장씩 넘긴다
@@ -38,6 +38,7 @@ let back = null,
   keyed = false, // 마지막 손짓이 키보드였는가
   quiet = false, // 놀라게 하지 않고 입력창을 고른다
   clock = 0,
+  ready3d = false, // 뒷면을 미리 다 그려 두었는가
   asleep = 0; // 마지막 사건 뒤로 지난 시간
 const wake = () => (asleep = 0),
   behind = () => isBack(pose),
@@ -274,6 +275,7 @@ if (back) {
     timer = setTimeout(() => {
       build();
       for (const { front } of parts) if (front.target?.value) front.target.dispatchEvent(new Event('input'));
+      ready3d = false;
       wake();
     }, 150);
   });
@@ -283,13 +285,24 @@ if (back) {
   back.draw();
   step(0);
   if (!still) {
+    // 뒷면이 계속 밀리면 화면을 조금씩 덜 촘촘하게 그린다. 1초 가까이 지켜본 가운뎃값으로 정한다
+    const paces = [];
+    const pace = ms => {
+      if (flip.k < 1 || document.hidden) return (paces.length = 0);
+      if (paces.push(ms) < 50) return;
+      if (paces.sort((a, b) => a - b)[25] > 21) back.soften();
+      paces.length = 0;
+    };
     let before = performance.now(),
       owed = 0;
     const frame = now => {
       requestAnimationFrame(frame);
+      pace(now - before);
       owed += Math.min(0.05, (now - before) / 1000);
       before = now;
-      if (asleep > 6 && owed < CALM) return;
+      if (!flip.k && asleep > 6 && owed < CALM) return;
+      // 앞면에 손을 대지 않는 틈에 뒷면을 조금씩 미리 그려 둔다
+      if (!flip.k && !ready3d && asleep > 0.25) ready3d = back.warm();
       const goal = flip.goal;
       step(owed);
       if (goal !== corner.classList.contains('home') * 1) label();
