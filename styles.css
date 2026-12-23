@@ -1,0 +1,136 @@
+:root {
+  --blue: #1f5eff;
+  --ink: #0d1420;
+  --soft: #5c6675;
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+body {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 100dvh;
+  overflow: hidden;
+  background: #fff;
+  color: var(--ink);
+  font-family: Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif;
+  word-break: keep-all;
+  -webkit-font-smoothing: antialiased;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* 앞면 */
+#front {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  position: relative;
+  padding: 0 clamp(24px, 5vw, 88px);
+}
+.brand {
+  position: absolute;
+  top: 32px;
+  font-weight: 700;
+  font-size: 20px;
+}
+h1 {
+  font-size: clamp(34px, 4.3vw, 68px);
+  font-weight: 700;
+  line-height: 1.16;
+  letter-spacing: -0.035em;
+}
+.lead {
+  margin: 20px 0 40px;
+  color: var(--soft);
+  font-size: 18px;
+  line-height: 1.6;
+}
+.part.button button {
+  --in: 0;
+  height: 60px;
+  padding: 0 40px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 600;
+  box-shadow: 0 calc(8px * (1 - var(--in))) calc(20px * (1 - var(--in))) -6px rgb(31 94 255 / 0.55);
+  transform: translateY(calc(var(--in) * 2px)) scale(calc(1 - var(--in) * 0.035));
+  filter: brightness(calc(1 - var(--in) * 0.14));
+  user-select: none;
+  -webkit-user-select: none;
+}
+.no-back .part.button button:active {
+  --in: 1;
+}
+.done {
+  height: 24px;
+  margin-top: 18px;
+  color: var(--soft);
+  font-size: 15px;
+}
+
+/* 뒷면 */
+#back {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: #dfe6ef;
+}
+#view {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#zoom {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+#zoom[aria-pressed='true'] {
+  background: var(--ink);
+  color: #fff;
+}
+.no-back {
+  grid-template-columns: 1fr;
+}
+.no-back #back {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  body {
+    grid-template: 1fr 1fr / 1fr;
+  }
+  .no-back {
+    grid-template-rows: 1fr;
+  }
+  .brand {
+    top: 20px;
+  }
+  .lead {
+    margin: 12px 0 24px;
+    font-size: 16px;
+  }
+}
