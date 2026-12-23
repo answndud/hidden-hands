@@ -37,3 +37,11 @@ export function wood(light, dark, { seed = 1, lines = 46, repeat = [1, 1] } = {}
 }
 export const paint = (color, roughness) => new THREE.MeshStandardMaterial({ color, roughness });
 export const brass = () => new THREE.MeshStandardMaterial({ color: '#b98a35', roughness: 0.35, metalness: 0.6 });
+
+// 깎은 나무토막 하나
+export function block(sx, sy, sz, x, y, z, material) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), material);
+  m.position.set(x, y, z);
+  m.castShadow = m.receiveShadow = true;
+  return m;
+}

@@ -1,5 +1,7 @@
 // 연기 계산 검사. 브라우저 없이 Node만으로 1초 안팎에 끝난다: npm test
 import { createAct, faceAt } from '../src/parts/button-act.js';
+import { createAct as createInput } from '../src/parts/input-act.js';
+import { createAct as createScroll } from '../src/parts/scroll-act.js';
 import { random } from '../src/util.js';
 
 let failed = 0;
@@ -116,6 +118,86 @@ ok('60번 괴롭힘: 선반에서 떨어지지 않는다', !bad.shelf, `가장 �
 ok('60번 괴롭힘: 발이 몸을 놓치지 않는다', leg < 0.75, `가장 벌어진 발 ${f(leg)}`);
 ok('60번 괴롭힘: 순간 이동하지 않는다', fast < 0.09, `한 장에 ${f(fast)}`);
 ok('60번 괴롭힘: 놓아두면 제자리로 돌아와 쉰다', !bad.jump);
+
+/* 입력창 */
+const typed = (act, text) => act.on('value', [...text]);
+{
+  const act = createInput({ w: 7, place: i => 3 - i * 0.3 });
+  let slow = 0;
+  for (let i = 1; i <= 12; i++) {
+    typed(act, '사람 없이 돌아가는 글'.slice(0, i));
+    run(act, 0.12, () => (slow = Math.max(slow, act.glyphs.filter(g => !g.shown).length)));
+  }
+  run(act, 1.5);
+  const text = act.glyphs.map(g => g.ch).join('');
+  ok('빨리 쳐도 글자가 빠짐없이 차례대로 찍힌다', text === '사람 없이 돌아가는 글' && act.glyphs.every(g => g.shown && !g.wrong), text);
+  ok('찍는 일꾼이 많이 밀리지 않는다', slow <= 5, `가장 밀렸을 때 ${slow}자`);
+  typed(act, '사람');
+  run(act, 0.2);
+  ok('지우면 바로 지워진다', act.glyphs.length === 2);
+}
+{
+  const act = createInput({ w: 7, place: i => 3 - i * 0.3 });
+  typed(act, 'ㅎ');
+  run(act, 0.6);
+  typed(act, '하');
+  typed(act, '한');
+  ok('한글을 짜 맞추는 동안 다시 찍지 않는다', act.glyphs.length === 1 && act.glyphs[0].ch === '한' && act.glyphs[0].shown);
+}
+{
+  let upside = 0;
+  const act = createInput({ w: 7, place: i => 3 - i * 0.12 });
+  for (let i = 1; i <= 50; i++) {
+    typed(act, '가'.repeat(i));
+    run(act, 0.12);
+    if (act.glyphs.some(g => g.wrong)) upside++;
+  }
+  ok('빨리 치면 가끔 거꾸로 찍힌다', upside > 5, `50자 가운데 ${upside}번 보임`);
+}
+
+/* 스크롤 */
+{
+  const act = createScroll();
+  let rode = false,
+    jolt = 0;
+  for (let i = 1; i <= 30; i++) {
+    act.on('scroll', i * 0.35);
+    run(act, 1 / 60);
+    rode ||= act.workers[1].state === 'ride';
+  }
+  run(act, 6, () => (jolt = Math.max(jolt, Math.abs(act.jolt))));
+  ok('빨리 내리면 한 명이 바퀴에 매달려 돈다', rode);
+  ok('세게 감다가 멈추면 앞면이 덜컥한다', jolt > 3, `${f(jolt)}px`);
+  ok('놓아두면 똑바로 서서 쉰다', act.ride === 0 && act.jolt === 0 && act.workers.every(w => w.state === 'rest'));
+}
+
+/* 들킴. 세 부품의 다섯 명 */
+{
+  const acts = [createAct(), createInput({ w: 7, place: () => 2 }), createScroll()],
+    bodies = acts.flatMap(a => a.workers.map(w => w.body)),
+    eye = 0.49;
+  acts.forEach(a => run(a, 0.5));
+  let order = 0;
+  for (const act of acts) (act.caught({ first: true, order, eye }), (order += act.workers.length));
+  const all = s => acts.forEach(a => run(a, s)),
+    where = () => bodies.map(b => [b.x, b.z, b.now.y, b.now.lean]);
+  all(0.6);
+  const before = where();
+  ok('들키면 다섯 명 모두 이쪽을 본다', bodies.length === 5 && bodies.every(b => Math.abs(b.now.turn + b.now.look - eye) < 0.12));
+  all(0.9);
+  const moved = Math.max(...where().flatMap((w, i) => w.map((v, k) => Math.abs(v - before[i][k]))));
+  ok('그대로 얼어붙는다', moved < 0.02, f(moved));
+  all(1);
+  ok(
+    '2초 뒤 모두 허둥지둥 움직인다',
+    bodies.every((b, i) => Math.hypot(...where()[i].map((v, k) => v - before[i][k])) > 0.1),
+  );
+  all(6);
+  ok(
+    '일하는 척을 마치고 쉰다',
+    acts.every(a => !a.scene && a.state === 'rest'),
+  );
+}
 
 console.log(failed ? `${failed}개 실패` : '모두 통과');
 process.exit(failed ? 1 : 0);

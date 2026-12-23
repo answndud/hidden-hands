@@ -31,8 +31,8 @@ export function createBody(pose) {
   const to = { ...pose },
     now = { ...pose },
     speed = Object.fromEntries(Object.keys(CHANNELS).map(k => [k, 0]));
-  // z는 벽에서 떨어진 거리, hop은 뛰어오른 높이, slip은 디딘 발이 몸과 함께 미끄러지는 정도, stride는 한 걸음의 시간
-  const body = { now, to, speed, x: 0, z: 0, vz: 0, hop: 0, vh: 0, slip: 0, stride: 0.17, feet: [] };
+  // x는 옆으로, z는 벽에서 떨어진 거리, hold는 두 손이 붙은 자리(없으면 gx, gy를 쓴다), hop은 뛰어오른 높이, slip은 디딘 발이 몸과 함께 미끄러지는 정도, stride는 한 걸음의 시간
+  const body = { now, to, speed, x: 0, vx: 0, z: 0, vz: 0, hold: null, hop: 0, vh: 0, slip: 0, stride: 0.17, feet: [] };
 
   // 발이 있어야 할 자리. side 1은 왼발(+x)
   const home = side => {
@@ -52,12 +52,13 @@ export function createBody(pose) {
         // 디딜 자리는 몸이 가는 쪽으로 조금 앞선다
         foot.t = Math.min(1, foot.t + dt / body.stride);
         const k = ease(foot.t);
-        foot.x = foot.from[0] + (x - foot.from[0]) * k;
+        foot.x = foot.from[0] + (x + body.vx * body.stride * 0.35 - foot.from[0]) * k;
         foot.z = foot.from[1] + (z + body.vz * body.stride * 0.35 - foot.from[1]) * k;
         foot.y = Math.sin(foot.t * Math.PI) * 0.09;
         continue;
       }
       foot.y = 0;
+      foot.x += body.vx * dt * body.slip;
       foot.z += body.vz * dt * body.slip;
       // 디딘 발은 미끄러지지 않는다. 한 발씩 떼되, 너무 멀어지면 다른 발이 떠 있어도 뗀다
       if (Math.hypot(x - foot.x, z - foot.z) > (other.t < 1 ? 0.3 : 0.06)) {
@@ -81,6 +82,7 @@ export function createBody(pose) {
       now[name] += speed[name] * dt;
     }
     now.y = clamp(now.y, 0.12, 0.46);
+    body.x += body.vx * dt;
     body.z += body.vz * dt;
     body.vh -= 9 * dt;
     body.hop = Math.max(0, body.hop + body.vh * dt);

@@ -1,7 +1,7 @@
 // 단추 한 벌: 앞모습 + 뒷면의 연기. 앞에서는 매끈한 단추, 뒤에서는 일꾼이 받치고 있는 나무 상자.
 import * as THREE from 'three';
 import { createDoll } from '../worker/doll.js';
-import { drawn, paint, wood } from '../worker/material.js';
+import { block, drawn, paint, wood } from '../worker/material.js';
 import { createAct, faceAt } from './button-act.js';
 
 function front(spec) {
@@ -15,9 +15,10 @@ function front(spec) {
   done.setAttribute('role', 'status');
   target.onclick = () => (done.textContent = spec.done);
   el.append(target, done);
+  const listen = () => target.classList.add('worked');
   // 뒤에서 일꾼이 밀어 넣는 만큼만 단추가 돌아온다. 뒷면이 없으면 CSS의 :active가 대신한다
   const leak = act => target.style.setProperty('--in', act.depth.toFixed(3));
-  return { el, target, leak };
+  return { el, target, listen, leak, poke: () => target.click() };
 }
 
 function back({ w, unit, spec }) {
@@ -31,12 +32,7 @@ function back({ w, unit, spec }) {
     rail = wood('#c99a62', '#9a6d3c', { seed: 6, repeat: [1, 1] }),
     blue = paint('#1f5eff', 0.6),
     T = 0.085;
-  const bar = (sx, sy, sz, x, y, z, material) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), material);
-    m.position.set(x, y, z);
-    m.castShadow = m.receiveShadow = true;
-    box.add(m);
-  };
+  const bar = (...size) => box.add(block(...size));
   const deep = 0.62;
   // 옆면은 앞에서 흘러온 파란 칠
   bar(w - 0.01, 0.99, deep, 0, 0.5, -deep / 2 - 0.05, blue);

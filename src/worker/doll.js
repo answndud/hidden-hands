@@ -38,10 +38,12 @@ const stick = (length, top, bottom) => {
   );
 };
 
-export function createDoll() {
+// band는 헬멧의 띠 색(담당 부품), size는 [몸통의 굵기, 머리의 크기]
+export function createDoll({ band: stripe = '#ffffff', size = [1, 1] } = {}) {
   const group = new THREE.Group(),
     add = (...m) => (group.add(m[0]), m[0]);
-  const { birch, cloth, worn, boot, hat, band, pin } = materials;
+  const { birch, cloth, worn, boot, hat, pin } = materials,
+    band = paint(stripe, 0.5);
 
   /* 윗몸 */
   const torso = add(new THREE.Group());
@@ -52,7 +54,7 @@ export function createDoll() {
     ),
     cloth,
   );
-  trunk.scale.z = 0.8;
+  trunk.scale.set(size[0], 1, 0.8 * size[0]);
   torso.add(trunk, mesh(new THREE.BoxGeometry(0.085, 0.07, 0.012), worn, 0, 0.13, 0.084));
   const yoke = [1, -1].map(() => mesh(new THREE.SphereGeometry(0.056, 14, 10), cloth));
   torso.add(...yoke);
@@ -71,6 +73,7 @@ export function createDoll() {
   crest.rotation.y = Math.PI / 2;
   crest.scale.set(1.12, 1.02, 1);
   head.add(skull, dome, brim, visor, crest);
+  head.scale.setScalar(size[1]);
 
   /* 팔다리. 마디마다 황동 핀이 보인다 */
   const limb = (upper, lower, end) => ({ upper: add(upper), lower: add(lower), end: add(end), joint: add(mesh(new THREE.SphereGeometry(0.03, 10, 8), pin)) }); // prettier-ignore
@@ -137,7 +140,9 @@ export function createDoll() {
         .applyAxisAngle(UP, n.turn)
         .add(from);
       const grip = clamp(n.grip, 0, 1);
-      if (grip > 0) to.lerp(way.set(body.x + side * n.gx * (Math.cos(n.turn) < 0 ? -1 : 1), n.gy + body.hop, face + 0.045), grip);
+      if (body.hold) way.set(...body.hold[i]);
+      else way.set(body.x + side * n.gx * (Math.cos(n.turn) < 0 ? -1 : 1), n.gy + body.hop, face + 0.045);
+      if (grip > 0) to.lerp(way, grip);
       to.y = Math.max(0.05, to.y);
       pole.set(side * 0.7, -0.5, -0.6).applyAxisAngle(UP, n.turn);
       reach(arm, ARM);
@@ -155,5 +160,7 @@ export function createDoll() {
       leg.end.rotation.set(foot.y * 4, n.turn + side * 0.25, 0, 'YXZ');
     });
   }
-  return { group, pose };
+  // 손에 든 물건을 놓을 자리
+  const palms = at => at.addVectors(arms[0].end.position, arms[1].end.position).multiplyScalar(0.5);
+  return { group, pose, palms };
 }

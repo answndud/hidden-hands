@@ -3,6 +3,7 @@
 //   hit   눌려서 밀려난다           push  돌아서서 단추를 도로 밀어 넣는다
 //   sigh  커서가 떠났다. 한숨을 쉰다
 import { createBody } from '../worker/body.js';
+import { caught, glide, hands, sigh, tremble as shiver } from '../worker/moves.js';
 import { clamp } from '../util.js';
 
 const LIP = 0.14, // 단추의 뒤가 벽에서 나온 두께
@@ -12,7 +13,6 @@ const LIP = 0.14, // 단추의 뒤가 벽에서 나온 두께
 const EDGE = 1.9; // 아무리 떠밀려도 넘지 않는 선반의 끝
 export const faceAt = depth => LIP + depth * TRAVEL;
 
-const hands = (x, y, z) => ({ lx: x, ly: y, lz: z, rx: x, ry: y, rz: z });
 export const POSES = {
   rest: { y: 0.37, lean: -0.38, roll: 0, shrug: -0.01, look: 0.15, nod: 0.12, turn: -0.3, grip: 0, gx: 0.3, gy: 0.45, wide: 0.07, ahead: 0.17, cross: 1, ...hands(-0.07, -0.17, 0.15) }, // prettier-ignore
   tense: { y: 0.27, lean: -0.16, roll: 0, shrug: 0.12, look: 1.9, nod: -0.1, turn: 0, grip: 1, gx: 0.36, gy: 0.5, wide: 0.23, ahead: 0.12, cross: 0, ...hands(0.3, -0.1, -0.1) }, // prettier-ignore
@@ -21,8 +21,6 @@ export const POSES = {
   caught: { y: 0.27, lean: 0.35, roll: 0, shrug: 0.03, look: 2.1, nod: 0, turn: 0, grip: 0, gx: 0.3, gy: 0.5, wide: 0.22, ahead: 0, cross: 0, ...hands(0.3, 0.06, 0.06) }, // prettier-ignore
   run: { y: 0.36, lean: 0.4, roll: 0, shrug: 0.02, look: 0, nod: 0.1, turn: Math.PI, grip: 0, gx: 0.15, gy: 0.55, wide: 0.08, ahead: 0, cross: 0, ...hands(0.02, -0.05, 0.3) }, // prettier-ignore
   strain: { y: 0.3, lean: 0.85, roll: 0, shrug: 0.05, look: 0, nod: 0.75, turn: Math.PI, grip: 1, gx: 0.15, gy: 0.52, wide: 0.1, ahead: -0.24, cross: 0, ...hands(0, 0, 0.3) }, // prettier-ignore
-  inhale: { y: 0.41, lean: -0.22, roll: 0, shrug: 0.12, look: 0, nod: -0.45, turn: -0.45, grip: 0, gx: 0.3, gy: 0.4, wide: 0.09, ahead: 0, cross: 0, ...hands(0.1, -0.28, -0.08) }, // prettier-ignore
-  slump: { y: 0.385, lean: 0.5, roll: 0, shrug: -0.07, look: 0, nod: 0.95, turn: -0.45, grip: 0, gx: 0.3, gy: 0.4, wide: 0.09, ahead: 0.03, cross: 0, ...hands(-0.01, -0.325, 0.07) }, // prettier-ignore
 };
 // 자세마다 엉덩이가 단추의 뒤에서 떨어진 거리
 const GAP = { rest: 0.22, tense: 0.13, push: 0.47, sigh: 0.3 };
@@ -31,7 +29,7 @@ export function createAct() {
   const body = createBody(POSES.rest);
   body.z = faceAt(0) + GAP.rest;
   body.plant();
-  const act = { body, state: 'rest', t: 0, depth: 0, near: false, held: false };
+  const act = { body, state: 'rest', t: 0, depth: 0, near: false, held: false, workers: [{ body }], sounds: [], scene: null };
   let speed = 0, // 단추가 움직이는 빠르기
     aim = 0, // 손을 뗀 단추가 머무는 자리
     clock = 0,
@@ -44,16 +42,15 @@ export function createAct() {
   const enter = state => {
     act.state = state;
     act.t = 0;
+    if (state === 'tense') act.sounds.push('oop');
+    if (state === 'hit') act.sounds.push('hit');
+    if (state === 'sigh') act.sounds.push('sigh');
     body.slip = 0;
     body.stride = 0.17;
   };
   // 엉덩이를 단추의 뒤에서 gap만큼 떨어진 자리로 옮긴다. 남은 거리를 돌려준다
-  const goto = (gap, dt, fast = 9, most = 3.2) => {
-    const far = faceAt(act.depth) + gap - body.z;
-    body.vz += (clamp(far * fast, -most, most) - body.vz) * Math.min(1, dt * 22);
-    return Math.abs(far);
-  };
-  const tremble = (size, fast = 1) => Math.sin(clock * 83 * fast) * size + Math.sin(clock * 131 * fast) * size * 0.5;
+  const goto = (gap, dt, fast, most) => glide(body, 'z', faceAt(act.depth) + gap, dt, fast, most);
+  const tremble = (size, fast) => shiver(clock, size, fast);
 
   const play = {
     rest(t, dt) {
@@ -128,6 +125,7 @@ export function createAct() {
         if (beat >= 0.45 && heaves <= count) {
           heaves = count + 1;
           aim = aim > 0.35 ? aim - 0.29 : 0;
+          act.sounds.push(aim ? 'creak' : 'thud');
         }
         done = 0;
         return;
@@ -139,14 +137,7 @@ export function createAct() {
     sigh(t, dt) {
       if (act.near) return enter('tense');
       goto(GAP.sigh, dt, 6, 1.1);
-      if (t < 0.12) return; // 정말 갔나, 한 박자 굳어 있다
-      if (t < 0.72) body.set(POSES.inhale);
-      else if (t < 2.3) {
-        // 어깨가 툭 떨어지고, 팔이 덜렁거린다
-        const swing = Math.sin((t - 0.72) * 6) * 0.07 * Math.exp(-(t - 0.72) * 1.4),
-          z = POSES.slump.lz + swing;
-        body.set({ ...POSES.slump, lz: z, rz: z });
-      } else enter('rest');
+      if (sigh(body, t)) enter('rest');
     },
   };
 
@@ -158,11 +149,13 @@ export function createAct() {
       high = value.y;
     } else if (name === 'near') {
       act.near = true;
+      act.scene = null;
       if (act.state === 'rest' || act.state === 'sigh') enter('tense');
     } else if (name === 'leave') act.near = false;
     else if (name === 'release') act.held = false;
     else if (name === 'press') {
       act.held = true;
+      act.scene = null;
       aim = HALF;
       heaves = 0;
       done = 0;
@@ -176,6 +169,9 @@ export function createAct() {
       body.speed.nod -= 9 * back;
     }
   };
+  act.caught = scene => {
+    act.scene = { t: 0, ...scene };
+  };
   act.step = dt => {
     act.t += dt;
     clock += dt;
@@ -185,7 +181,17 @@ export function createAct() {
       to = pressed ? 1 : aim;
     speed += (w * w * (to - act.depth) - 1.7 * w * speed) * dt;
     act.depth = clamp(act.depth + speed * dt, 0, 1.06);
-    play[act.state](act.t, dt);
+    if (act.scene) {
+      act.scene.t += dt;
+      if (caught(body, act.scene.t, dt, { ...act.scene, home: { x: 0, z: faceAt(0) + 0.45 } })) {
+        act.scene = null;
+        aim = 0;
+        enter(act.near ? 'tense' : 'rest');
+      }
+    } else {
+      play[act.state](act.t, dt);
+      glide(body, 'x', 0, dt);
+    }
     body.step(dt);
     // 단추 속으로 들어가지 않는다
     const wall = faceAt(act.depth) + 0.11;
