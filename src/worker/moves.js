@@ -42,7 +42,7 @@ export const SEEN = 1.25, // 첫 일꾼이 알아챈다
 export function caught(body, scene, dt, { order, slack, work }) {
   const { t, first, eye } = scene,
     notice = first ? SEEN + NOTICE[order % 5] : 0,
-    rush = (first ? RUSH : 0.6) + order * 0.06,
+    rush = (first ? RUSH : 0.6) + (order % 12) * 0.06,
     peek = first ? PEEK : rush + 1.2,
     over = first ? OVER : peek;
   const stare = () => body.set({ look: eye - body.to.turn, nod: -0.1 });

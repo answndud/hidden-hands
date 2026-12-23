@@ -2,7 +2,7 @@
 // 1은 헬멧 끝까지의 키. 얼굴이 없으므로 헬멧의 챙이 보는 쪽을 알려 준다.
 import * as THREE from 'three';
 import { clamp } from '../util.js';
-import { block, brass, paint, smudge, wood } from './material.js';
+import { block, brass, fuse, paint, smudge, wood } from './material.js';
 
 const TORSO = 0.25, // 엉덩이에서 어깨까지
   SHOULDER = 0.125,
@@ -121,7 +121,7 @@ export function createDoll({ band: stripe = '#ffffff', size = [1, 1] } = {}) {
     palm.scale.set(0.82, 1.18, 1);
     thumb.scale.set(1, 1.5, 1);
     thumb.rotation.x = -0.5;
-    return (g.add(palm, thumb), g);
+    return (g.add(palm, thumb), fuse(g));
   };
   const arms = [1, -1].map(() => limb(mesh(stick(ARM[0], 0.05, 0.045), shirt), mesh(stick(ARM[1], 0.033, 0.028), birch), hand()));
   const legs = [1, -1].map(() => {
@@ -131,6 +131,7 @@ export function createDoll({ band: stripe = '#ffffff', size = [1, 1] } = {}) {
     const under = mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.016, 18), sole, 0, -ANKLE + 0.008, 0.025);
     under.scale.set(0.9, 1, 1.46);
     foot.add(shoe, under);
+    fuse(foot);
     const shin = mesh(stick(LEG[1], 0.05, 0.053), cloth),
       cuff = mesh(new THREE.TorusGeometry(0.05, 0.013, 8, 18), worn, 0, -LEG[1] + 0.035, 0); // 접어 올린 바짓단
     cuff.rotation.x = Math.PI / 2;
@@ -148,6 +149,9 @@ export function createDoll({ band: stripe = '#ffffff', size = [1, 1] } = {}) {
     m.position.y = 0.004;
     group.add(m);
   }
+
+  fuse(head);
+  fuse(torso, yoke);
 
   const from = new THREE.Vector3(),
     to = new THREE.Vector3(),
@@ -177,7 +181,7 @@ export function createDoll({ band: stripe = '#ffffff', size = [1, 1] } = {}) {
   // grounded가 거짓이면 바닥에서 떨어져 있어 그늘을 지운다
   function pose(body, face, grounded = true) {
     const n = body.now,
-      hip = n.y + body.hop;
+      hip = n.y + body.hop + body.up;
     torso.position.set(body.x, hip, body.z);
     torso.rotation.set(n.lean, n.turn, n.roll, 'YXZ');
     yoke.forEach((m, i) => m.position.set((i ? -1 : 1) * 0.085, 0.215 + n.shrug * 0.8, 0));
@@ -192,6 +196,7 @@ export function createDoll({ band: stripe = '#ffffff', size = [1, 1] } = {}) {
         lift = body.hop + (at.y || 0);
       m.position.x = at.x;
       m.position.z = Math.max(face + 0.05, at.z);
+      m.position.y = body.up + 0.004;
       m.visible = grounded;
       m.material.opacity = (i < 2 ? 0.55 : 0.3) / (1 + lift * 14);
     });
@@ -204,9 +209,9 @@ export function createDoll({ band: stripe = '#ffffff', size = [1, 1] } = {}) {
         .add(from);
       const grip = clamp(n.grip, 0, 1);
       if (body.hold) way.set(...body.hold[i]);
-      else way.set(body.x + side * n.gx * (Math.cos(n.turn) < 0 ? -1 : 1), n.gy + body.hop, face + 0.045);
+      else way.set(body.x + side * n.gx * (Math.cos(n.turn) < 0 ? -1 : 1), n.gy + body.hop + body.up, face + 0.045);
       if (grip > 0) to.lerp(way, grip);
-      to.y = Math.max(0.05, to.y);
+      to.y = Math.max(body.up + 0.05, to.y);
       pole.set(side * 0.7, -0.5, -0.6).applyAxisAngle(UP, n.turn);
       reach(arm, ARM);
       arm.end.quaternion.copy(arm.lower.quaternion);
@@ -218,7 +223,7 @@ export function createDoll({ band: stripe = '#ffffff', size = [1, 1] } = {}) {
         .set(side * 0.058, -0.02, 0)
         .applyAxisAngle(UP, n.turn)
         .add(torso.position);
-      to.set(foot.x, ANKLE + foot.y + body.hop, foot.z);
+      to.set(foot.x, ANKLE + foot.y + body.hop + body.up, foot.z);
       pole.set(side * 0.25, 0.1, 1).applyAxisAngle(UP, n.turn);
       reach(leg, LEG);
       leg.end.rotation.set(foot.y * 4, n.turn + side * 0.25, 0, 'YXZ');
@@ -226,5 +231,6 @@ export function createDoll({ band: stripe = '#ffffff', size = [1, 1] } = {}) {
   }
   // 손에 든 물건을 놓을 자리
   const palms = at => at.addVectors(arms[0].end.position, arms[1].end.position).multiplyScalar(0.5);
-  return { group, pose, palms };
+  // head에는 가발을 씌우고, grips는 두 손의 자리(왼손, 오른손)
+  return { group, pose, palms, head, grips: arms.map(a => a.end.position) };
 }

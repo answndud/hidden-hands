@@ -62,20 +62,21 @@ export function watch(el, emit, page) {
   });
   const up = e => {
     if (e.pointerType === 'touch' && held) timer = setTimeout(gone, LINGER);
-    if (held && behind && e.type === 'pointerup') page.poke();
+    if (held && behind && e.type === 'pointerup') page.poke(e);
     release();
   };
   addEventListener('pointerup', up);
   addEventListener('pointercancel', up);
 
-  const presses = e => (e.key === 'Enter' || e.key === ' ') && el.tagName === 'BUTTON'; // 입력창의 빈칸은 글자다
-  el.addEventListener('focus', () => {
+  const presses = e => (e.key === 'Enter' || e.key === ' ') && !e.target.matches?.('input[type=text], textarea'); // 입력창의 빈칸은 글자다
+  el.addEventListener('focusin', e => {
     if (page.quiet?.()) return;
-    focus = el.matches(':focus-visible');
+    focus = e.target.matches(':focus-visible');
     if (focus) emit('move', { x: 0, y: 0 });
     update();
   });
-  el.addEventListener('blur', () => {
+  el.addEventListener('focusout', e => {
+    if (el.contains(e.relatedTarget)) return;
     focus = false;
     release();
     update();

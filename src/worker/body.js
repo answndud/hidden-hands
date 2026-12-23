@@ -31,8 +31,8 @@ export function createBody(pose) {
   const to = { ...pose },
     now = { ...pose },
     speed = Object.fromEntries(Object.keys(CHANNELS).map(k => [k, 0]));
-  // x는 옆으로, z는 벽에서 떨어진 거리, hold는 두 손이 붙은 자리(없으면 gx, gy를 쓴다), hop은 뛰어오른 높이, slip은 디딘 발이 몸과 함께 미끄러지는 정도, stride는 한 걸음의 시간
-  const body = { now, to, speed, x: 0, vx: 0, z: 0, vz: 0, hold: null, hop: 0, vh: 0, slip: 0, stride: 0.17, feet: [] };
+  // x는 옆으로, z는 벽에서 떨어진 거리, hold는 두 손이 붙은 자리(없으면 gx, gy를 쓴다), up은 딛고 선 높이, hop은 뛰어오른 높이, slip은 디딘 발이 몸과 함께 미끄러지는 정도, stride는 한 걸음의 시간
+  const body = { now, to, speed, x: 0, vx: 0, z: 0, vz: 0, hold: null, up: 0, hop: 0, vh: 0, slip: 0, stride: 0.17, feet: [] };
 
   // 발이 있어야 할 자리. side 1은 왼발(+x)
   const home = side => {

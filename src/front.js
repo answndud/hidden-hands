@@ -18,18 +18,32 @@ export function buildFront(root, content) {
   const header = make('header');
   header.append(make('p', 'brand', content.name));
   root.append(header);
+  // 구역 하나가 뒷면의 한 층이다. rows의 한 줄은 아래를 맞춰 나란히 놓여 선반 하나를 함께 쓴다
   content.sections.forEach((spec, i) => {
     const section = make('section', spec.kind);
+    if (spec.id) section.id = spec.id;
     if (spec.title) {
       const title = make(i ? 'h2' : 'h1');
       spec.title.forEach((line, n) => title.append(...(n ? [' ', document.createElement('br')] : []), line));
       section.append(title);
+      // 담당이 따로 없는 제목은 누군가 그냥 들고 서 있다
+      built.push({ spec: { kind: 'hold', seed: i }, kind: parts.hold, front: parts.hold.front({ el: title }) });
     }
-    if (spec.figure) section.append(make('p', 'figure', spec.figure));
-    if (spec.text) section.append(make('p', 'text', spec.text));
-    for (const part of spec.parts ?? []) add(part, section);
+    if (spec.figure) {
+      const figure = make('p', 'figure', spec.figure);
+      section.append(figure);
+      built.push({ spec: { kind: 'hold', seed: i }, kind: parts.hold, front: parts.hold.front({ el: figure }) });
+    }
+    if (spec.text && spec.kind !== 'footer') section.append(make('p', 'text', spec.text));
+    for (const row of spec.rows ?? []) {
+      const line = make('div', `row n${row.length}`);
+      for (const part of row) add(part, line);
+      section.append(line);
+    }
+    if (spec.text && spec.kind === 'footer') section.append(make('p', 'text', spec.text)); // 저작권은 맨 끝에 온다
     root.append(section);
   });
+  for (const part of content.header ?? []) add(part, header);
   for (const part of content.parts ?? []) add(part, root);
   return { header, parts: built };
 }
@@ -41,7 +55,7 @@ export function readInk(root, origin) {
     range = document.createRange();
   for (let node; (node = walker.nextNode());) {
     const parent = node.parentElement;
-    if (!node.data.trim() || parent.closest('button, .box, .done')) continue;
+    if (!node.data.trim() || parent.closest('button, .box, .done, .live, select')) continue;
     const style = getComputedStyle(parent);
     let line = null;
     for (let i = 0; i < node.data.length; i++) {

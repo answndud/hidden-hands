@@ -74,7 +74,7 @@ export function block(sx, sy, sz, x, y, z, material) {
         v = p.getComponent(i, k),
         inner = Math.sign(v) * (half - round);
       at[k] = inner;
-      out[k] = Math.abs(v) > half - 1e-6 ? Math.sign(v) : 0;
+      out[k] = Math.abs(v) > half * 0.999 ? Math.sign(v) : 0;
     }
     const length = Math.hypot(...out);
     for (let k = 0; k < 3; k++) {
@@ -115,6 +115,54 @@ export function smudge(color, opacity, w, h) {
   return m;
 }
 
-// 앞에서 드는 빛이 비치는 종이
-export const glowing = map =>
-  new THREE.MeshStandardMaterial({ map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.42, roughness: 1 });
+// 앞에서 드는 빛이 비치는 종이. 앞면이 어두워지면 함께 어두워진다
+const papers = new Set();
+export function glowing(map) {
+  const m = new THREE.MeshStandardMaterial({ map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.42, roughness: 1 });
+  papers.add(m);
+  m.addEventListener('dispose', () => papers.delete(m));
+  return m;
+}
+export const shine = k => papers.forEach(m => (m.emissiveIntensity = k));
+
+// 움직이지 않는 조각들을 재료마다 하나로 합친다. 일꾼이 마흔 명이어도 그릴 것이 적어진다. keep은 따로 움직이는 조각
+export function fuse(group, keep = []) {
+  group.updateMatrixWorld(true);
+  const home = group.matrixWorld.clone().invert(),
+    piles = new Map();
+  group.traverse(m => {
+    if (!m.isMesh || keep.includes(m) || m.children.length || m.material.transparent || m.print) return;
+    const kind = m.material.uuid + m.castShadow;
+    if (!piles.has(kind)) piles.set(kind, []);
+    piles.get(kind).push(m);
+  });
+  for (const pile of piles.values()) {
+    if (pile.length < 2) continue;
+    const data = { position: [], normal: [], uv: [] },
+      index = [],
+      v = new THREE.Vector3(),
+      turn = new THREE.Matrix3();
+    for (const m of pile) {
+      const { attributes: a, index: order } = m.geometry,
+        matrix = home.clone().multiply(m.matrixWorld),
+        base = data.position.length / 3;
+      turn.getNormalMatrix(matrix);
+      for (let i = 0; i < a.position.count; i++) {
+        data.position.push(...v.fromBufferAttribute(a.position, i).applyMatrix4(matrix).toArray());
+        data.normal.push(...v.fromBufferAttribute(a.normal, i).applyMatrix3(turn).normalize().toArray());
+        data.uv.push(a.uv.getX(i), a.uv.getY(i));
+      }
+      for (let i = 0; i < order.count; i++) index.push(base + order.getX(i));
+      m.removeFromParent();
+      m.geometry.dispose();
+    }
+    const geometry = new THREE.BufferGeometry();
+    for (const name in data) geometry.setAttribute(name, new THREE.Float32BufferAttribute(data[name], name === 'uv' ? 2 : 3));
+    geometry.setIndex(index);
+    const one = new THREE.Mesh(geometry, pile[0].material);
+    one.castShadow = pile[0].castShadow;
+    one.receiveShadow = true;
+    group.add(one);
+  }
+  return group;
+}

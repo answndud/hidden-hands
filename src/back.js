@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { EYE } from './sheet.js';
 import { clamp, ease, random } from './util.js';
-import { block, drawn, glowing, paint, smudge, wood } from './worker/material.js';
+import { block, drawn, fuse, glowing, paint, shine, smudge, wood } from './worker/material.js';
 
 const DEEP = 2.3; // 일꾼이 딛는 선반의 깊이
 
@@ -64,6 +64,10 @@ export function createBack(canvas, { unit, yaw }) {
   lamp.shadow.radius = 2.2;
   lamp.shadow.normalBias = 0.045;
 
+  // 앞면이 어두워지면 켜지는 작업등. 화면에 가까운 층부터 셋만 진짜로 비춘다
+  const lights = [0, 1, 2].map(() => new THREE.PointLight('#ffb765', 0, 16, 1));
+  let gloom = 0;
+
   const pine = wood('#c9aa82', '#93744f', { seed: 9 }),
     planks = [wood('#cdb08a', '#8f7150', { seed: 12 }), wood('#c2a37c', '#846645', { seed: 21 }), wood('#d6bc98', '#98795a', { seed: 33 })],
     sack = paint('#b7a27c', 1),
@@ -101,29 +105,40 @@ export function createBack(canvas, { unit, yaw }) {
     H = 1,
     view = { w: 1, h: 1 },
     parts = [],
+    rows = [], // 화면 밖에 있으면 그리지 않는 것들 [{ group, y, tall }]
+    lamps = [], // 작업등의 자리
     crew = null; // 화면을 따라다니는 부품(스크롤)
 
   // 앞면의 글자가 비치는 벽. 앞면과 같은 방향으로 그리고, 뒤에서 보는 판에는 좌우를 뒤집어 붙인다
   function wall(ink) {
-    const r = Math.min(1.5, 4000 / Math.max(W, H)),
-      map = drawn(Math.round(W * r), Math.round(H * r), (c, w, h) => {
+    const all = new THREE.Group(),
+      n = Math.ceil(H / 1300),
+      high = H / n,
+      r = Math.min(1.5, 4000 / W);
+    // 길게 이어진 종이라 여러 장으로 나눠 그린다. 그래야 글자가 흐려지지 않는다
+    for (let i = 0; i < n; i++) {
+      const map = drawn(Math.round(W * r), Math.round(high * r), (c, w, h) => {
         c.fillStyle = '#d6e0f3';
         c.fillRect(0, 0, w, h);
         c.scale(r, r);
+        c.translate(0, -i * high);
         c.fillStyle = '#a3b2d0';
         c.textBaseline = 'middle';
         for (const line of ink) {
+          if (line.y < i * high - 200 || line.y > (i + 1) * high + 200) continue;
           c.font = line.font;
           c.letterSpacing = line.spacing === 'normal' ? '0px' : line.spacing;
           c.fillText(line.text, line.x, line.y);
         }
       });
-    map.wrapS = THREE.RepeatWrapping;
-    map.repeat.x = -1;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(W / unit, H / unit), glowing(map));
-    m.position.set(-W / unit / 2, -H / unit / 2, 0);
-    m.receiveShadow = true;
-    return m;
+      map.wrapS = THREE.RepeatWrapping;
+      map.repeat.x = -1;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(W / unit, high / unit), glowing(map));
+      m.position.set(-W / unit / 2, -((i + 0.5) * high) / unit, 0);
+      m.receiveShadow = true;
+      all.add(m);
+    }
+    return all;
   }
 
   // 얼룩이 종이나 선반 밖으로 새지 않게 양옆을 자른다
@@ -144,69 +159,94 @@ export function createBack(canvas, { unit, yaw }) {
     for (let i = 0; i < n; i++) to.add(block(wide, 0.1, each - 0.012, x, y - 0.05, z + (i + 0.5) * each, planks[(i * 2 + seed) % 3]));
   }
 
-  // 한 층: 선반, 받침, 작업등, 그리고 일꾼이 닿지 않는 자리의 잡동사니
-  function floor(x, y, w, seed) {
-    const left = Math.max(x - w / 2 - 3.2, -W / unit + 0.12),
-      right = Math.min(x + w / 2 + 3.2, -0.12),
+  // 담당이 따로 없는 것을 드는 일꾼의 좁은 발판
+  function ledge(x, y, seed) {
+    const g = new THREE.Group();
+    boards(g, 1.7, 0.95, x, y, 0, seed);
+    for (const s of [-1, 1]) {
+      const brace = block(0.07, 0.85, 0.07, x + s * 0.6, y - 0.38, 0.36, pine);
+      brace.rotation.x = 0.85;
+      g.add(brace);
+    }
+    const nook = smudge('#3a2412', 0.45, 2, 0.5);
+    nook.rotation.x = -Math.PI / 2;
+    nook.position.set(x, y + 0.003, 0);
+    trim(nook, x - 0.85, x + 0.85);
+    return fuse(g).add(nook);
+  }
+
+  // 한 층: 선반, 받침, 작업등, 그리고 일꾼이 닿지 않는 자리의 잡동사니. from과 to는 부품들의 양 끝, room은 위 선반까지의 높이
+  function floor(from, to, y, room, seed) {
+    const g = new THREE.Group(),
+      roomy = W / unit > 18,
+      side = roomy ? 4 : 0.12, // 넓은 화면에서는 바퀴 돌리는 발판의 자리를 비워 둔다
+      left = Math.max(from - 3.2, Math.min(from - 0.3, side - W / unit)),
+      right = Math.min(to + 3.2, -0.12),
       wide = right - left,
       mid = (left + right) / 2,
       r = random(seed);
-    boards(rear, wide, DEEP, mid, y, 0, seed);
-    rear.add(block(wide, 0.13, 0.08, mid, y - 0.16, DEEP - 0.12, pine));
+    boards(g, wide, DEEP, mid, y, 0, seed);
+    g.add(block(wide, 0.13, 0.08, mid, y - 0.16, DEEP - 0.12, pine));
     // 벽과 선반이 만나는 구석, 선반 밑의 그늘
     const nook = smudge('#3a2412', 0.5, wide * 1.1, 0.7),
-      under = smudge('#4a4f66', 0.5, wide * 1.15, 1.5);
+      under = smudge('#4a4f66', 0.5, wide * 1.15, 1.5),
+      stains = [nook, under];
     nook.rotation.x = -Math.PI / 2;
     nook.position.set(mid, y + 0.003, 0);
     under.position.set(mid, y - 0.2, 0.006);
     trim(nook, left, right);
     trim(under, 0.16 - W / unit, -0.16);
-    rear.add(nook, under);
-    for (const p of [Math.max(left + 0.1, x - w / 2 - 1.6), Math.min(right - 0.1, x + w / 2 + 1.6)]) {
+    for (const p of [Math.max(left + 0.1, from - 1.6), Math.min(right - 0.1, to + 1.6)]) {
       const brace = block(0.09, 1.9, 0.09, p, y - 0.78, 0.85, pine);
       brace.rotation.x = 0.95;
-      rear.add(brace);
+      g.add(brace);
     }
-    // 작업등
-    const lx = x + w / 2 + (r() - 0.5) * 0.6,
-      shade = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.2, 20, 1, true), iron),
-      bulb = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 8), glow);
-    shade.position.set(lx, y + 2.35, 1.1);
-    bulb.position.set(lx, y + 2.27, 1.1);
-    // 작업등이 벽과 바닥에 번진다
-    const wash = smudge('#ffe2ab', 0.42, 5, 4.4),
-      pool = smudge('#ffe2ab', 0.3, 3.2, 2.3);
-    wash.position.set(lx - 0.55, y + 1.75, 0.008);
-    pool.rotation.x = -Math.PI / 2;
-    pool.position.set(lx, y + 0.005, 1.1);
-    trim(wash, 0.16 - W / unit, -0.16);
-    trim(pool, left, right);
-    rear.add(wash, pool);
-    rear.add(shade, bulb, block(0.015, 1.2, 0.015, lx, y + 3, 1.1, iron), block(0.07, 0.07, 1.2, lx, y + 3.6, 0.6, pine));
+    // 작업등. 위 선반이 가까우면 짧게 매단다
+    const lx = clamp(to + (r() - 0.5) * 0.6, left + 0.4, right - 0.3),
+      top = Math.min(3.6, room - 0.55);
+    if (top > 1.9 && (roomy || seed % 2)) {
+      const at = Math.min(2.35, top - 0.35),
+        shade = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.2, 20, 1, true), iron),
+        bulb = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 8), glow);
+      shade.position.set(lx, y + at, 1.1);
+      bulb.position.set(lx, y + at - 0.08, 1.1);
+      // 작업등이 벽과 바닥에 번진다
+      const wash = smudge('#ffe2ab', 0.42, 5, Math.min(4.4, room)),
+        pool = smudge('#ffe2ab', 0.3, 3.2, 2.3);
+      wash.position.set(lx - 0.55, y + Math.min(1.75, room / 2), 0.008);
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(lx, y + 0.005, 1.1);
+      trim(wash, 0.16 - W / unit, -0.16);
+      trim(pool, left, right);
+      stains.push(wash, pool);
+      const cord = top - at + 0.05;
+      g.add(shade, bulb, block(0.015, cord, 0.015, lx, y + at + cord / 2, 1.1, iron), block(0.07, 0.07, 1.2, lx, y + top, 0.6, pine));
+      lamps.push([lx, y + at - 0.25, 1.25]);
+    }
     // 모래주머니와 사다리. 자리가 있을 때만
-    const clear = w / 2 + 1.35;
-    if (right > x + clear + 0.9)
-      for (const [dx, dy, dz] of [
-        [0, 0.1, 0.5],
-        [0.4, 0.1, 0.6],
-        [0.2, 0.28, 0.55],
-      ]) {
-        // prettier-ignore
+    const pile = [
+      [0, 0.1, 0.5],
+      [0.4, 0.1, 0.6],
+      [0.2, 0.28, 0.55],
+    ];
+    if (right > to + 2.3)
+      for (const [dx, dy, dz] of pile) {
         const bag = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 10), sack);
         bag.scale.set(1, 0.44, 0.7);
         bag.rotation.y = r() - 0.5;
-        bag.position.set(x + clear + 0.3 + dx, y + dy, dz);
+        bag.position.set(to + 1.65 + dx, y + dy, dz);
         bag.castShadow = bag.receiveShadow = true;
-        rear.add(bag);
+        g.add(bag);
       }
-    if (left < x - clear - 1) {
+    if (left < from - 2.4 && room > 2.8) {
       const ladder = new THREE.Group();
       for (const s of [-1, 1]) ladder.add(block(0.05, 2.1, 0.06, s * 0.2, 1.05, 0, pine));
       for (let i = 0; i < 6; i++) ladder.add(block(0.4, 0.045, 0.045, 0, 0.25 + i * 0.32, 0, pine));
-      ladder.position.set(x - clear - 0.6, y, 0.75);
+      ladder.position.set(from - 1.95, y, 0.75);
       ladder.rotation.x = -0.3;
-      rear.add(ladder);
+      g.add(ladder);
     }
+    return fuse(g).add(...stains);
   }
 
   return {
@@ -216,7 +256,7 @@ export function createBack(canvas, { unit, yaw }) {
       rear.traverse(m => {
         if (m === finger || !m.isMesh) return;
         m.geometry.dispose();
-        m.material.map?.dispose();
+        for (const one of [m.material].flat()) one.map?.dispose();
       });
       rear.clear();
       parts = list;
@@ -229,15 +269,38 @@ export function createBack(canvas, { unit, yaw }) {
         h = H / unit;
       for (const x of [-0.08, -w + 0.08]) rear.add(block(0.16, h, 0.5, x, -h / 2, 0.25, pine));
       for (const y of [-0.08, -h + 0.08]) rear.add(block(w, 0.16, 0.5, -w / 2, y, 0.25, pine));
+      rows = [];
+      lamps = [];
+      const shelves = [];
       list.forEach(({ part, rect }, i) => {
-        const { group } = part.back;
+        const { group, at = 0 } = part.back;
         rear.add(group);
         if (!rect) return (crew = { group, w: 2.7 });
         const x = -(rect.left + rect.width / 2) / unit,
-          y = -(rect.top + rect.height) / unit;
+          y = -(rect.top + rect.height) / unit,
+          half = rect.width / unit / 2,
+          tall = rect.height / unit;
         group.position.set(x, y, 0);
-        floor(x, y, rect.width / unit, i + 3);
+        rows.push({ group, y, tall });
+        if (part.kind.ledge) {
+          const g = ledge(x + at, y, i);
+          rear.add(g);
+          rows.push({ group: g, y, tall });
+          return;
+        }
+        if (part.kind.hung) return;
+        // 아래를 나란히 맞춘 부품들은 선반 하나를 함께 쓴다
+        const same = shelves.find(s => Math.abs(s.y - y) < 0.35 && x - half < s.to + 7 && x + half > s.from - 7);
+        if (same) Object.assign(same, { y: Math.min(same.y, y), from: Math.min(same.from, x - half), to: Math.max(same.to, x + half) });
+        else shelves.push({ y, from: x - half, to: x + half });
       });
+      shelves.forEach((s, i) => {
+        const above = shelves.filter(o => o.y > s.y + 0.4).map(o => o.y - s.y),
+          g = floor(s.from, s.to, s.y, Math.min(9, ...above), i + 3);
+        rear.add(g);
+        rows.push({ group: g, y: s.y, tall: 4 });
+      });
+      rear.add(...lights);
       if (!crew) return;
       // 바퀴를 돌리는 일꾼들의 발판. 두 줄에 매달려 화면을 따라 오르내린다
       boards(crew.group, crew.w, 1.4, 0, 0, 0.05, 2);
@@ -273,7 +336,14 @@ export function createBack(canvas, { unit, yaw }) {
       if (crew) {
         const w = W / unit;
         // 앞면의 스크롤 막대가 있는 쪽. 좁은 화면에서는 부품과 겹치지 않게 위로 올라간다
-        crew.group.position.set(-w + Math.max(crew.w / 2 + 0.25, w * 0.14), -(y - shown * (w > 12 ? 0.3 : 0.66)) / unit, 0);
+        crew.group.position.set(-w + Math.max(crew.w / 2 + 0.25, w * 0.14), -(y - shown * (w > 12 ? 0.3 : 0.36)) / unit, 0);
+      }
+      // 화면 밖의 층은 그리지 않는다
+      const reach = shown / unit + 1.5;
+      for (const { group, y: at, tall } of rows) group.visible = at < reach - y / unit && at + tall > -reach - y / unit;
+      if (gloom > 0.01) {
+        const close = [...lamps].sort((a, b) => Math.abs(a[1] + y / unit) - Math.abs(b[1] + y / unit));
+        lights.forEach((l, i) => close[i] && l.position.set(...close[i]));
       }
       lamp.target.position.set(-x / unit, -y / unit, 0);
       lamp.position.copy(lamp.target.position).add(new THREE.Vector3(6, 12, 15));
@@ -281,6 +351,18 @@ export function createBack(canvas, { unit, yaw }) {
       Object.assign(lamp.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: 50 });
       lamp.shadow.camera.updateProjectionMatrix();
       sheet.updateMatrixWorld(true);
+    },
+    // 앞면이 어두워지면 창에서 드는 빛이 사라지고 작업등만 남는다
+    mood(dark, dt) {
+      const to = dark ? 1 : 0;
+      if (gloom === to) return;
+      gloom += clamp(to - gloom, -dt * 3, dt * 3);
+      const k = 1 - gloom;
+      lamp.intensity = 0.3 + 1.8 * k;
+      scene.environmentIntensity = 0.24 + 0.61 * k;
+      scene.backgroundIntensity = 0.25 + 0.75 * k;
+      shine(0.07 + 0.35 * k);
+      for (const l of lights) l.intensity = gloom * 7;
     },
     // 화면의 한 점이 종이의 어디인가. 앞면의 px로 돌려준다
     at({ clientX, clientY }) {
@@ -310,7 +392,7 @@ export function createBack(canvas, { unit, yaw }) {
       finger.position.set(-at.x / unit, -at.y / unit + 1.95, over ? over.part.back.face() + 0.01 : 0.02);
     },
     draw() {
-      for (const { part } of parts) part.back.draw();
+      for (const { part } of parts) if (part.back.group.visible) part.back.draw();
       renderer.render(scene, camera);
     },
   };

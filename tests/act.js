@@ -2,6 +2,7 @@
 import { createAct, faceAt } from '../src/parts/button-act.js';
 import { createAct as createInput } from '../src/parts/input-act.js';
 import { createAct as createScroll } from '../src/parts/scroll-act.js';
+import { readdirSync } from 'node:fs';
 import { PEEK, RUSH, SEEN, STILL } from '../src/worker/moves.js';
 import { random } from '../src/util.js';
 
@@ -220,6 +221,101 @@ const typed = (act, text) => act.on('value', [...text]);
   typed(act, '가');
   run(act, 0.4);
   ok('얼어붙은 동안 글자를 쳐도 바로 찍는다', act.glyphs[0].shown && !act.scene && act.seat === 0);
+}
+
+/* 나머지 부품 모두: 반응하고, 괴롭혀도 멀쩡하고, 놓아두면 쉰다 */
+const GIVE = {
+  board: ['open'],
+  check: ['check', true],
+  chat: ['ask', 20],
+  closed: ['press'],
+  hold: ['press'],
+  menu: ['at', -2],
+  notice: ['cookie', true],
+  orb: ['spin'],
+  price: ['price', '15,200원'],
+  progress: ['start'],
+  review: ['turn', 1],
+  save: ['value', 9],
+  score: ['check'],
+  select: ['pick', 2],
+  slider: ['at', -1],
+  sound: ['sound', false],
+  sync: ['shape', 2],
+  terms: ['scroll', 2],
+  theme: ['dark', true],
+  toggle: ['flip', true],
+  visitors: ['roll'],
+};
+const LATER = {
+  check: a => a.ink === 1,
+  chat: a => a.answered >= 1,
+  menu: a => Math.abs(a.workers[0].body.x + 2) < 0.1,
+  price: a => a.value === '15,200원',
+  progress: a => a.percent() === 100,
+  review: a => a.shown === 1,
+  save: a => a.left === 0,
+  score: a => a.slip < 0.4,
+  select: a => Math.abs(a.at - 2) < 0.02,
+  slider: a => Math.abs(a.x + 1) < 0.01,
+  sound: a => a.plug === 1,
+  sync: a => a.drawn.every(k => k === 1),
+  theme: a => a.dark === true,
+  toggle: a => a.at > 0.95,
+  visitors: a => a.value !== 1284,
+};
+const kinds = readdirSync(new URL('../src/parts/', import.meta.url))
+  .filter(name => name.endsWith('-act.js'))
+  .map(name => name.slice(0, -7));
+const missing = kinds.filter(k => !GIVE[k] && !['button', 'input', 'scroll'].includes(k));
+ok('검사하지 않은 연기가 없다', !missing.length, missing.join());
+for (const kind of Object.keys(GIVE)) {
+  const { createAct: create } = await import(`../src/parts/${kind}-act.js`),
+    give = GIVE[kind],
+    trouble = new Set();
+  const look = act => {
+    for (const { body } of act.workers) {
+      if (
+        ![body.x, body.z, body.up, body.hop, ...Object.values(body.now), ...body.feet.flatMap(q => [q.x, q.y, q.z])].every(Number.isFinite)
+      )
+        trouble.add('숫자가 아닌 값');
+      if (body.z < 0.15 || body.z > 2.05) trouble.add('선반 밖(앞뒤)');
+      if (Math.abs(body.x) > 6) trouble.add('선반 밖(옆)');
+    }
+  };
+  const act = create({ w: 6 });
+  run(act, 1);
+  const quiet = act.workers.map(w => ({ ...w.body.now, x: w.body.x }));
+  act.on(...give);
+  let most = 0;
+  run(act, 0.6, () => {
+    look(act);
+    act.workers.forEach(
+      ({ body }, i) =>
+        (most = Math.max(most, Math.hypot(body.x - quiet[i].x, body.hop, ...Object.keys(body.now).map(k => body.now[k] - quiet[i][k])))),
+    );
+  });
+  if (most < 0.28) trouble.add(`몸짓이 작다 ${f(most)}`);
+  run(act, 10, () => look(act));
+  if (LATER[kind] && !LATER[kind](act)) trouble.add('일을 마치지 못했다');
+
+  // 마구 괴롭힌다. 들킨 장면이 끼어들어도 마친다
+  const r = random(kind.length);
+  for (let i = 0; i < 80; i++) {
+    const roll = r();
+    if (roll < 0.35) act.on(...give);
+    else if (roll < 0.9) act.on(['near', 'leave', 'press', 'release'][Math.floor(r() * 4)]);
+    else act.caught({ first: r() < 0.5, order: 3, eye: 0.49 });
+    run(act, r() ** 2, () => look(act));
+  }
+  act.on(...give);
+  (act.on('release'), act.on('leave'));
+  run(act, 16, () => look(act));
+  if (LATER[kind] && !LATER[kind](act)) trouble.add('괴롭힌 뒤에 일을 마치지 못했다');
+  let rested = false;
+  run(act, 6, () => (rested ||= act.workers.every(w => w.state === 'rest')));
+  if (!rested) trouble.add(`쉬지 않는다 ${act.workers.map(w => w.state)}`);
+  ok(`${kind}: 반응하고, 견디고, 쉬러 돌아간다`, !trouble.size, [...trouble].join(', '));
 }
 
 console.log(failed ? `${failed}개 실패` : '모두 통과');

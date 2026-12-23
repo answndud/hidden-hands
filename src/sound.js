@@ -63,16 +63,21 @@ export function createSound() {
     hit: () => (tone('sine', 150, 55, 0.2, 1), hiss(420, 0.09, 0.7), tone('sawtooth', 300 * vary(), 150, 0.3, 0.5, 700)),
     thud: () => (tone('sine', 120, 50, 0.18, 1), hiss(300, 0.07, 0.6)),
     stamp: () => (tone('sine', 210 * vary(), 90, 0.08, 0.7), hiss(900, 0.04, 0.4)),
+    click: () => tone('square', 900, 500, 0.04, 0.3),
+    tick: () => hiss(1900 * vary(), 0.03, 0.35),
+    scratch: () => hiss(1300 * vary(), 0.07, 0.22),
+    dice: () => [0, 90, 210].forEach(ms => setTimeout(() => sound.on && hiss(1500 * vary(), 0.04, 0.5), ms)),
+    splash: () => (tone('sine', 420 * vary(), 160, 0.16, 0.5), hiss(700, 0.2, 0.3)),
+    bell: () => tone('sine', 1480, 1400, 0.35, 0.3),
     creak: () => tone('sawtooth', 95 * vary(), 128, 0.22, 0.35, 520),
     sigh: () => setTimeout(() => sound.on && hiss(520, 0.9, 0.5, 0.18), 700),
   };
   sound.play = name => {
     if (audio?.state === 'running' && sound.on) sounds[name]?.();
   };
-  sound.toggle = () => {
-    sound.on = !sound.on;
+  sound.turn = on => {
+    sound.on = on;
     if (sound.on) sound.start();
-    return sound.on;
   };
   return sound;
 }
