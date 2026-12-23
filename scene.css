@@ -1,0 +1,296 @@
+/* 앞면. 한 화면이 종이 한 장이다. 글자 크기는 여섯 단계, 색은 흰색과 먹색과 파랑 하나만 쓴다 */
+:root {
+  --u: clamp(64px, min(10svh, 6.4vw), 160px); /* 일꾼의 키. 단추의 크기가 여기서 나온다(opening.js의 BUTTON) */
+  --blue: #1f5eff;
+  --ink: #14161c;
+  --soft: #6a7080;
+  --s1: calc(var(--u) * 0.155);
+  --s2: calc(var(--u) * 0.2);
+  --s3: calc(var(--u) * 0.27);
+  --s4: calc(var(--u) * 0.31);
+  --s5: calc(var(--u) * 1.62);
+  font-family: Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  color: var(--ink);
+  background: #0f0c0a;
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+#view {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+#front {
+  position: fixed;
+  inset: 0;
+  background: linear-gradient(#ffffff 55%, #f1f3f8);
+  backface-visibility: hidden;
+  word-break: keep-all;
+}
+.turned #front {
+  will-change: transform;
+}
+.turned #front::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #1a1410;
+  opacity: var(--dim, 0);
+  pointer-events: none;
+}
+.behind #front {
+  visibility: hidden;
+}
+/* 뒤에서도 키보드로 단추를 누를 수 있게, 보이지만 않게 둔다 */
+.behind #start {
+  visibility: visible;
+  opacity: 0;
+  pointer-events: none;
+}
+
+header {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: calc(var(--u) * 0.36) calc(var(--u) * 0.5);
+}
+.brand {
+  font-size: var(--s3);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.state {
+  display: flex;
+  gap: calc(var(--u) * 0.3);
+  font-size: var(--s1);
+  font-weight: 500;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.state b {
+  font-weight: 700;
+  color: var(--ink);
+}
+.open::before {
+  content: '';
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: 0.5em;
+  border-radius: 50%;
+  background: var(--blue);
+  vertical-align: 0.08em;
+}
+
+.opening {
+  position: absolute;
+  inset: 0;
+  text-align: center;
+}
+h1 {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(33svh + var(--u) * 2.35);
+  font-size: var(--s5);
+  font-weight: 800;
+  line-height: 1.06;
+  letter-spacing: -0.055em;
+}
+h1 br {
+  display: none;
+}
+.lead {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(33svh + var(--u) * 1.42);
+  font-size: var(--s3);
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: -0.02em;
+  color: var(--soft);
+}
+/* 단추. 화면에서 유일하게 만질 수 있는 물건이라 진짜 물건처럼 두께와 그늘을 준다 */
+.hold {
+  position: absolute;
+  left: 50%;
+  bottom: 21svh;
+  width: calc(var(--u) * 3.5);
+  height: calc(var(--u) * 0.84);
+  margin-left: calc(var(--u) * -1.75);
+  border-radius: calc(var(--u) * 0.24);
+  background: #0c2f94;
+  box-shadow: inset 0 0.06em 0.2em rgb(4 14 52 / 0.9);
+  font-size: var(--s4);
+}
+#start {
+  --in: 0; /* 뒤에서 일꾼이 덜 밀어 넣은 만큼 */
+  --rise: calc((1 - var(--in)) * var(--u) * 0.085);
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  border-radius: inherit;
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #fff;
+  background: linear-gradient(#4a80ff, var(--blue) 42%, #1a52e6);
+  transform: translateY(calc(var(--rise) * -1)) scale(calc(1 - var(--in) * 0.018));
+  box-shadow:
+    inset 0 1.5px 0 rgb(255 255 255 / 0.5),
+    inset 0 -1.5px 0 rgb(6 28 110 / 0.5),
+    0 calc(var(--rise) * 0.5) 0 #1743bd,
+    0 var(--rise) 0 #12379f,
+    0 calc(var(--rise) * 2) calc(var(--rise) * 2) rgb(22 58 170 / 0.28),
+    0 calc(var(--rise) * 5) calc(var(--rise) * 6) rgb(22 58 170 / 0.24);
+  filter: brightness(calc(1 - var(--in) * 0.16));
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.no-back #start:active {
+  --in: 1;
+}
+#start:focus-visible,
+#corner:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 5px;
+}
+.said {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(79svh + var(--u) * 0.36);
+  font-size: var(--s2);
+  font-weight: 500;
+  color: var(--soft);
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 0.5s,
+    transform 0.5s;
+}
+.said.on {
+  opacity: 1;
+  transform: none;
+}
+
+/* 들뜬 모서리. 이 종이가 뒤집힌다는 유일한 단서다 */
+#corner {
+  --c: calc(var(--u) * 0.78);
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  gap: calc(var(--u) * 0.16);
+  padding: calc(var(--u) * 0.3) 0 0 calc(var(--u) * 0.3);
+  border: 0;
+  background: none;
+  font:
+    600 var(--s1) / 1 Pretendard,
+    'Apple SD Gothic Neo',
+    'Noto Sans KR',
+    'Malgun Gothic',
+    sans-serif;
+  color: var(--soft);
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#corner .label {
+  padding-bottom: calc(var(--u) * 0.36);
+}
+#corner i {
+  width: var(--c);
+  height: var(--c);
+  background: linear-gradient(135deg, transparent 50%, #17120e 50.5%), linear-gradient(135deg, transparent 38%, rgb(20 24 40 / 0.16) 50%);
+  position: relative;
+  transition:
+    width 0.35s cubic-bezier(0.3, 1.5, 0.5, 1),
+    height 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+#corner i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(0 100%, 100% 0, 0 0);
+  background: linear-gradient(135deg, #ffffff 10%, #dfe3ec 38%, #b9c0cf 49%);
+  border-radius: 0 0 40% 0;
+  filter: drop-shadow(-2px -2px 5px rgb(20 24 40 / 0.2));
+}
+#corner:hover i,
+#corner:focus-visible i {
+  width: calc(var(--c) * 1.45);
+  height: calc(var(--c) * 1.45);
+}
+.turned #corner i {
+  display: none;
+}
+.turned #corner {
+  opacity: 0;
+  pointer-events: none;
+}
+.settled #corner {
+  opacity: 1;
+  pointer-events: auto;
+  right: calc(var(--u) * 0.36);
+  bottom: calc(var(--u) * 0.32);
+  padding: 0.85em 1.25em;
+  border-radius: 9em;
+  color: #f2e8da;
+  background: rgb(18 13 10 / 0.72);
+  transition: opacity 0.6s;
+}
+.settled #corner .label {
+  padding: 0;
+}
+.no-back #corner {
+  display: none;
+}
+
+@media (max-aspect-ratio: 4/5) {
+  :root {
+    --u: clamp(56px, min(9.6svh, 20vw), 150px);
+    --s5: calc(var(--u) * 1.06);
+    --s3: calc(var(--u) * 0.24);
+    --s1: calc(var(--u) * 0.18);
+  }
+  h1 {
+    bottom: calc(33svh + var(--u) * 2.5);
+  }
+  h1 br {
+    display: inline;
+  }
+  .lead br {
+    display: none;
+  }
+  .lead {
+    padding: 0 calc(var(--u) * 0.45);
+    bottom: calc(33svh + var(--u) * 0.95);
+  }
+  .state span:first-child {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .said,
+  #corner i {
+    transition: none;
+  }
+}
