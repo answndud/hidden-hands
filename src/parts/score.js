@@ -59,4 +59,4 @@ function back({ w, h, unit, front: f }) {
   };
   return { group: g, act, on: act.on, step: act.step, draw, face: () => 0.2 };
 }
-export const score = { front, back };
+export const score = { front, back, free: true };

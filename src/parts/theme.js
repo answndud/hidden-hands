@@ -46,11 +46,11 @@ function back({ front: f }) {
     cap = put(round(0.07, 0.12, brass()), LADDER.x, BULB + 0.17, BULB_Z),
     cord = rod(0.012, oak).span([LADDER.x, BULB + 0.2, BULB_Z], [LADDER.x, BULB + 3, BULB_Z]);
   const draw = () => {
-    bulb.material = act.dark ? off : lit;
+    bulb.material = act.dark || act.off ? off : lit;
     bulb.castShadow = false;
     bulb.rotation.z = act.workers[0].state === 'twist' ? Math.sin(act.clock * 26) * 0.2 : 0;
     doll.pose(act.workers[0].body, 0, act.workers[0].body.up < 0.03);
   };
   return { group: group(fuse(ladder), bulb, cap, cord, doll.group), act, on: act.on, step: act.step, draw, face: () => 0.02 };
 }
-export const theme = { front, back };
+export const theme = { front, back, free: true };

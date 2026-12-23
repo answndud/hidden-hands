@@ -56,7 +56,7 @@ export function createAct({ on = false } = {}) {
     tick(a, dt) {
       let to = -want * 0.24;
       const { scene } = a;
-      if (scene?.first && scene.t < 1.3) to += Math.sin(scene.t * 6) * 0.14;
+      if ((scene?.first && scene.t < 1.3) || (scene?.lazy && !(scene.seen < scene.t))) to += Math.sin(scene.t * 6) * 0.14;
       if (a.state === 'hop' && a.workers[0].t < 0.2) to = a.tilt; // 뛰어올랐다가 떨어질 때 기운다
       speed += ((to - a.tilt) * 330 - speed * 15) * dt;
       a.tilt += speed * dt;

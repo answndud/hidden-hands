@@ -58,4 +58,4 @@ function back({ front: f }) {
   };
   return { group: group(horn, stand, crank, pillow, doll.group), act, on: act.on, step: act.step, draw, face: () => 0.02 };
 }
-export const sound = { front, back };
+export const sound = { front, back, free: true };

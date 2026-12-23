@@ -55,7 +55,7 @@ export function readInk(root, origin) {
     range = document.createRange();
   for (let node; (node = walker.nextNode());) {
     const parent = node.parentElement;
-    if (!node.data.trim() || parent.closest('button, .box, .done, .live, select')) continue;
+    if (!node.data.trim() || parent.closest('.shut, button, .box, .done, .live, select')) continue;
     const style = getComputedStyle(parent);
     let line = null;
     for (let i = 0; i < node.data.length; i++) {

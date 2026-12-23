@@ -50,4 +50,4 @@ function back({ w, unit, h, front: f }) {
     face: () => 0.36,
   };
 }
-export const slider = { front, back };
+export const slider = { front, back, free: [1] };

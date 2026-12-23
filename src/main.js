@@ -1,5 +1,11 @@
 // 시작하는 곳. 내용 파일로 앞면을 짓고, 같은 부품의 뒷면을 놓고, 둘을 사건으로 잇고, 한 장으로 뒤집는다.
+import { createAlbum } from './album.js';
+import { CARDS } from './cards.js';
 import { content } from './content.js';
+import { createDay, hoursAt } from './day.js';
+import { createEnding } from './ending.js';
+import { mealSign } from './parts/kit.js';
+import { createRoster } from './roster.js';
 import { createBack } from './back.js';
 import { createFlip } from './flip.js';
 import { buildFront, readInk } from './front.js';
@@ -13,6 +19,9 @@ const STEP = 1 / 120,
   query = new URLSearchParams(location.search),
   still = query.has('still'), // 검사용. 저절로 움직이지 않고 app.step으로 한 장씩 넘긴다
   root = document.documentElement,
+  // 시간과 결말을 미리 본다: ?at=12:30, ?at=23:00, ?ending
+  [hour, minute = 0] = (query.get('at') ?? '').split(':').map(Number),
+  now = () => (query.get('at') ? new Date(2026, 0, 1, hour || 0, minute || 0) : new Date()),
   $ = id => document.getElementById(id);
 
 const main = $('front'),
@@ -34,16 +43,78 @@ let back = null,
   last = null, // 마지막에 다룬 부품
   finger = null, // 커서가 가리키는 종이 위의 자리
   over = false, // 종이 위에 커서가 있는가
-  seen = false, // 한 번이라도 뒤집었는가
   keyed = false, // 마지막 손짓이 키보드였는가
   quiet = false, // 놀라게 하지 않고 입력창을 고른다
   clock = 0,
   ready3d = false, // 뒷면을 미리 다 그려 두었는가
-  asleep = 0; // 마지막 사건 뒤로 지난 시간
+  asleep = 0, // 마지막 사건 뒤로 지난 시간
+  shop = 'open', // 불을 끄면 leaving(모두 퇴근하는 중), 그다음 closed
+  gone = 0, // 퇴근을 시작한 뒤 지난 시간
+  dwell = 0, // 한 일꾼 곁에 머문 시간
+  hours = hoursAt(now()),
+  checked = 0, // 시계를 본 때
+  offered = 1.2; // 다 만난 뒤 앞면에서 그림이 나올 때까지
 const wake = () => (asleep = 0),
   behind = () => isBack(pose),
   // 좁은 화면에서는 덜 물러나야 몸짓이 읽힌다
   far = () => (innerWidth < 760 ? 0.9 : 0.85);
+
+/* ---------- 하루, 사원증, 결말 ---------- */
+const day = createDay({ hours: () => hours, eye: (YAW * Math.PI) / 180 }),
+  storage = (() => {
+    try {
+      return query.has('ending') ? null : localStorage;
+    } catch {
+      return null; // 막혀 있으면 이번 방문 동안만 기억한다
+    }
+  })(),
+  roster = createRoster(
+    storage,
+    CARDS.map(c => c.kind),
+  ),
+  looks = {}, // 부품마다 그 일꾼의 띠 색과 체형
+  album = createAlbum(content.cards, {
+    roster,
+    look: kind => looks[kind] ?? { band: '#8793a8', size: [1, 1] },
+    photo(card) {
+      const picture = back.photo({ ...looks[card.kind], pose: card.pose, seed: card.years });
+      draw(); // 사진관으로 쓴 귀퉁이를 바로 덮는다
+      return picture;
+    },
+    again: () => {
+      flip.goal = 0;
+      ending.shown = false;
+      offered = 0.5;
+    },
+  }),
+  ending = createEnding(content.ending, {
+    off() {
+      if (!back || shop !== 'open') return;
+      shop = 'leaving';
+      gone = 0;
+      flip.goal = 1;
+    },
+    on() {
+      shop = 'open';
+      roster.open();
+      day.back();
+      shut(false);
+      main.querySelector('button')?.focus({ preventScroll: true });
+    },
+  });
+if (query.has('ending')) for (const { kind } of CARDS) roster.meet(kind);
+const shut = on => {
+  ending.night.hidden = !on;
+  root.classList.toggle('closed', on);
+};
+main.prepend(ending.night);
+document.body.append(ending.gift, album.opener, album.box);
+album.refresh();
+function meet({ spec: { kind } }) {
+  if (shop !== 'open' || !roster.meet(kind)) return;
+  album.refresh(kind);
+  sound.play('card');
+}
 
 /* ---------- 뒷면 짓기 ---------- */
 function build() {
@@ -68,8 +139,17 @@ function build() {
       front: part.front,
     });
     part.front.start?.(part.back.act);
+    Object.assign(part, { act: part.back.act, free: part.kind.free });
+    part.back.group.traverse(m => m.userData.band && (looks[part.spec.kind] ??= m.userData));
     return { part, rect: part.rect ?? null };
   });
+  day.staff(parts);
+  for (const part of parts) {
+    if (!part.eats || part.spec.kind !== 'button') continue;
+    part.sign = mealSign(unit);
+    part.sign.position.set(Math.min(part.rect.width / unit / 2 + 0.42, 2.4), 1.05, 0.12);
+    part.back.group.add(part.sign);
+  }
   back.resize();
   back.build(list, size, readInk(main, origin));
   main.style.transform = before;
@@ -91,8 +171,10 @@ function connect(part) {
     if (name === 'move') value = back.toBack(value, part.rect.height);
     if (['press', 'value', 'near'].includes(name)) last = part;
     if (name !== 'move') part.used = clock;
-    part.back.on(name, value);
     wake();
+    if (shop !== 'open') return;
+    if (behind() && !['near', 'leave', 'move', 'release'].includes(name)) meet(part);
+    if (day.takes(part, name, value)) part.back.on(name, value);
   };
   part.front.listen?.(emit);
   if (part.front.target)
@@ -164,12 +246,32 @@ function ready() {
 function follow(dt) {
   const part = last ?? parts.find(p => p.rect),
     { x, y } = middle(part),
-    way = part.kind.wander ? part.back.act.workers[0].body.x * unit : 0,
+    aside = part.kind.wander ? part.back.act.workers[0].body.x * unit : 0,
     k = focus ? 1 - Math.exp(-dt * 5) : 1;
-  focus ??= { x: x - way, y: y - unit * 0.3 };
-  focus.x += (x - way - focus.x) * k;
+  focus ??= { x: x - aside, y: y - unit * 0.3 };
+  focus.x += (x - aside - focus.x) * k;
   focus.y += (y - unit * 0.3 - focus.y) * k;
   focus.top = scrollY;
+}
+
+// 퇴근. 발판에 선 일꾼은 갈 데가 없어 손만 흔들고, 나머지는 가까운 끝으로 걸어간다
+function way(part) {
+  if (!part.rect || part.kind.ledge || part.kind.hung) return 0;
+  const { x } = middle(part),
+    out = x > size.w / 2 ? -1 : 1;
+  // 종이의 끝에 있으면 안쪽으로 걷는다. 허공으로 나가지 않는다
+  return Math.min(x, size.w - x) < unit * 5 ? -out : out;
+}
+function leave(dt) {
+  const was = gone;
+  gone += dt;
+  if (was < 4.6 && gone >= 4.6) sound.play('off');
+  if (gone < 7) return;
+  shop = 'closed';
+  gone = 0;
+  roster.close();
+  shut(true);
+  flip.goal = 0;
 }
 
 /* ---------- 진행 ---------- */
@@ -188,19 +290,28 @@ function step(dt) {
 
   // 앞면이 막 사라졌다. 들켰다
   if (was < 100 && pose.turn >= 100 && flip.goal) {
-    let order = 0;
     // 화면 가운데에 가까운 일꾼부터 차례를 준다
     const away = p => (p.rect ? Math.abs(middle(p).y - scrollY - innerHeight / 2) : 0);
-    for (const { back: b } of parts.toSorted((a, b) => away(a) - away(b))) {
-      b.act.caught({ first: !seen, order, eye: (YAW * Math.PI) / 180 });
-      order += b.act.workers.length;
+    if (shop === 'leaving') day.home(way);
+    else if (shop === 'open') {
+      day.flip(parts.toSorted((a, b) => away(a) - away(b)));
+      ready();
     }
-    seen = true;
-    ready();
   }
   clock += dt;
+  if (clock > checked + 20) ((checked = clock), (hours = hoursAt(now())));
+  if (shop === 'open') {
+    day.step(dt, { quiet: asleep, back: behind() });
+    // 뒷면에서 곁에 머물거나 일을 시키면 만난 것이다
+    const beside = behind() && flip.k === 1 ? parts.filter(p => p.back.act.near) : [];
+    dwell = beside.length ? dwell + dt : 0;
+    if (dwell > 0.35) beside.forEach(meet);
+    if (roster.full() && !ending.shown && !flip.k && (offered -= dt) < 0) ending.slide();
+  } else if (shop === 'leaving' && flip.k === 1) leave(dt);
+  for (const part of parts) if (part.sign) part.sign.visible = day.eats(part);
   for (const part of parts) {
-    if (!awake(part)) continue;
+    part.act.off = shop === 'closed' || gone > 4.6;
+    if (shop === 'closed' || !awake(part)) continue; // 퇴근한 뒤에는 아무도 움직이지 않는다
     for (let left = dt; left > 1e-6; left -= STEP) part.back.step(Math.min(STEP, left));
     part.front.leak(part.back.act);
     for (const name of part.back.act.sounds.splice(0)) sound.play(name);
@@ -217,7 +328,7 @@ function step(dt) {
   } else main.style.transform = '';
   const night = parts.some(p => p.back.act.dark);
   root.classList.toggle('dark', night);
-  back.mood(night, dt);
+  back.mood(night ? 1 : hours === 'night' ? 0.55 : 0, dt, shop === 'closed' || gone > 4.6 ? 1 : 0);
   back.look(pose, scrollY, scale, big && focus);
   back.point(finger, over || parts.some(p => p.back.act.near));
 }
@@ -226,6 +337,41 @@ const draw = force => (force || flip.k > 0) && back.draw();
 
 if (back) {
   parts.forEach(connect);
+  if (roster.closed()) {
+    shop = 'closed';
+    back.mood(1, 9, 1);
+    shut(true);
+  }
+  // 창을 떠났다 돌아오면 그사이 딴짓을 하고 있다
+  let left = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) left = performance.now();
+    else if (shop === 'open' && performance.now() - left > 3000) day.alone();
+  });
+  // 휴대폰을 엎어 두었다가 들어도 같다. 허락을 받지 않아도 되는 기기에서만 저절로 된다
+  let down = 0;
+  const lying = e => {
+    const flat = Math.abs(e.beta ?? 0) > 150;
+    if (flat) down ||= performance.now();
+    else {
+      if (down && performance.now() - down > 1500 && shop === 'open') day.alone();
+      down = 0;
+    }
+  };
+  const ask = globalThis.DeviceOrientationEvent?.requestPermission;
+  if (!ask) addEventListener('deviceorientation', lying);
+  else {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'watch';
+    button.textContent = content.cards.watch;
+    button.onclick = async () => {
+      if ((await DeviceOrientationEvent.requestPermission().catch(() => '')) !== 'granted') return;
+      addEventListener('deviceorientation', lying);
+      button.remove();
+    };
+    album.box.append(button);
+  }
   addEventListener('pointermove', e => {
     over = e.target === canvas || main.contains(e.target);
     if (over) finger = where(e);
@@ -256,7 +402,7 @@ if (back) {
     corner.classList.toggle('home', !!flip.goal);
   };
   // 뒷면을 누르거나 단추를 눌러도 치던 자리를 잃지 않는다
-  for (const el of [canvas, corner, zoom]) el.addEventListener('mousedown', e => e.preventDefault());
+  for (const el of [canvas, corner, zoom, album.opener]) el.addEventListener('mousedown', e => e.preventDefault());
   addEventListener('sound', e => sound.turn(e.detail));
   zoom.onclick = () => {
     const on = zoom.getAttribute('aria-pressed') !== 'true';
@@ -312,7 +458,7 @@ if (back) {
     requestAnimationFrame(frame);
     setTimeout(sound.prepare, 600);
   }
-  window.app = { parts, back, flip, step, draw, label, sheet: () => ({ pose, size, unit }) };
+  window.app = { day, roster, album, ending, shop: () => shop, parts, back, flip, step, draw, label, sheet: () => ({ pose, size, unit }) };
 }
 root.classList.add('ready');
 if (still) root.classList.add('still');

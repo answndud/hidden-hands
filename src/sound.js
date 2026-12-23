@@ -68,6 +68,10 @@ export function createSound() {
     scratch: () => hiss(1300 * vary(), 0.07, 0.22),
     dice: () => [0, 90, 210].forEach(ms => setTimeout(() => sound.on && hiss(1500 * vary(), 0.04, 0.5), ms)),
     splash: () => (tone('sine', 420 * vary(), 160, 0.16, 0.5), hiss(700, 0.2, 0.3)),
+    // 라디오에서 새어 나오는 가락 한 도막
+    radio: () => [0, 210, 420, 840].forEach((ms, i) => setTimeout(() => sound.on && tone('square', [392, 494, 587, 440][(i + Math.floor(Math.random() * 4)) % 4], 392, 0.17, 0.07, 1300), ms)), // prettier-ignore
+    card: () => (tone('sine', 880, 1320, 0.12, 0.25), hiss(2400, 0.05, 0.3)),
+    off: () => (hiss(1100, 0.05, 0.9), tone('sine', 90, 45, 0.5, 0.9)),
     bell: () => tone('sine', 1480, 1400, 0.35, 0.3),
     creak: () => tone('sawtooth', 95 * vary(), 128, 0.22, 0.35, 520),
     sigh: () => setTimeout(() => sound.on && hiss(520, 0.9, 0.5, 0.18), 700),

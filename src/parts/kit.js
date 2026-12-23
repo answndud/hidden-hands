@@ -100,3 +100,32 @@ export function stand(x, up, z, wide = 0.95, deep = 0.62) {
   }
   return fuse(g);
 }
+// 밥그릇을 그린 팻말. 고리가 원점
+export const mealSign = unit =>
+  group(
+    block(0.62, 0.5, 0.05, 0, -0.42, 0, pale),
+    put(
+      sheet(0.54, 0.42, unit, (c, pw, ph) => {
+        c.fillStyle = '#fffaf0';
+        c.fillRect(0, 0, pw, ph);
+        c.fillStyle = '#e2452f';
+        c.beginPath();
+        c.arc(pw / 2, ph * 0.52, pw * 0.28, 0, Math.PI);
+        c.fill();
+        c.fillRect(pw * 0.4, ph * 0.86, pw * 0.2, 2);
+        c.strokeStyle = '#9aa3b2';
+        c.lineWidth = 1.6;
+        for (const dx of [-5, 0, 5]) {
+          c.beginPath();
+          c.moveTo(pw / 2 + dx, ph * 0.42);
+          c.quadraticCurveTo(pw / 2 + dx + 3, ph * 0.3, pw / 2 + dx, ph * 0.15);
+          c.stroke();
+        }
+      }),
+      0,
+      -0.42,
+      0.03,
+    ),
+    rod(0.008, oak).span([-0.26, -0.18, 0], [0, 0, 0]),
+    rod(0.008, oak).span([0.26, -0.18, 0], [0, 0, 0]),
+  );

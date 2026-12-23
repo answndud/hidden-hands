@@ -74,4 +74,4 @@ function back({ w, h, unit, spec }) {
     face: () => 0.1,
   };
 }
-export const board = { front, back };
+export const board = { front, back, free: true };

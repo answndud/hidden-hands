@@ -31,7 +31,8 @@ export function createBody(pose) {
   const to = { ...pose },
     now = { ...pose },
     speed = Object.fromEntries(Object.keys(CHANNELS).map(k => [k, 0]));
-  // x는 옆으로, z는 벽에서 떨어진 거리, hold는 두 손이 붙은 자리(없으면 gx, gy를 쓴다), up은 딛고 선 높이, hop은 뛰어오른 높이, slip은 디딘 발이 몸과 함께 미끄러지는 정도, stride는 한 걸음의 시간, gait는 걷는 정도(0은 선 것), swap은 두 손의 자리를 바꿔 잡았는가, lend는 손이 닿게 더 다가선 거리, carry는 든 물건이 몸을 따라오는가(다가설 필요가 없다), walks는 지금 자리로 걷는 중인가
+  // x는 옆으로, z는 벽에서 떨어진 거리, hold는 두 손이 붙은 자리(없으면 gx, gy를 쓴다), up은 딛고 선 높이, hop은 뛰어오른 높이, slip은 디딘 발이 몸과 함께 미끄러지는 정도, stride는 한 걸음의 시간, gait는 걷는 정도(0은 선 것), swap은 두 손의 자리를 바꿔 잡았는가, lend는 손이 닿게 더 다가선 거리, carry는 든 물건이 몸을 따라오는가(다가설 필요가 없다), walks는 지금 자리로 걷는 중인가,
+  // toy는 손에 든 소품의 이름, time은 딴짓을 한 시간, kick은 들어 올린 발의 높이. 딴짓을 그만두면(wants와 kick을 더 적지 않으면) 저절로 사라진다
   const body = {
     now,
     to,
@@ -50,6 +51,11 @@ export function createBody(pose) {
     swap: false,
     lend: { x: 0, z: 0 },
     carry: false,
+    toy: null,
+    wants: null,
+    time: 0,
+    kick: [0, 0],
+    lift: null,
     walks: false,
     feet: [],
   };
@@ -112,6 +118,10 @@ export function createBody(pose) {
     if (!body.hop) body.vh = 0;
     walk(dt);
     reach(dt);
+    body.toy = body.wants;
+    body.wants = null;
+    body.lift = body.kick;
+    body.kick = [0, 0];
   };
   // 엉덩이가 있을 수 있는 가장 높은 자리. 다리는 늘어나지 않으므로 발이 벌어지면 몸이 내려온다. 걸을 때 저절로 오르내린다
   body.hip = () => {

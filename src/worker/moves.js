@@ -1,8 +1,9 @@
 // 어느 부품의 일꾼이든 함께 쓰는 몸짓: 떨기, 걷기, 한숨, 들킨 척. 화면과 상관없는 계산만 한다.
 import { clamp } from '../util.js';
+import { BYE, leave, LEISURE, pant, strike } from './leisure.js';
+import { hands, STAND } from './stand.js';
+export { hands, STAND };
 
-export const hands = (x, y, z) => ({ lx: x, ly: y, lz: z, rx: x, ry: y, rz: z });
-export const STAND = { y: 0.4, lean: 0, roll: 0, shrug: 0, look: 0, nod: 0, turn: 0, grip: 0, gx: 0.15, gy: 0.5, wide: 0.09, ahead: 0, cross: 0, ...hands(0.05, -0.3, 0.03) }; // prettier-ignore
 const INHALE = { ...STAND, y: 0.41, lean: -0.22, shrug: 0.12, nod: -0.45, ...hands(0.1, -0.28, -0.08) },
   SLUMP = { ...STAND, y: 0.385, lean: 0.5, shrug: -0.07, nod: 0.95, ahead: 0.03, ...hands(-0.01, -0.325, 0.07) };
 
@@ -39,18 +40,53 @@ export const SEEN = 1.25, // 첫 일꾼이 알아챈다
   OVER = PEEK + 0.75;
 
 // order는 몇 번째 일꾼인가, eye는 보는 사람이 있는 쪽. slack(t)은 딴짓, work(s)는 일하는 척. 끝나면 true
+// scene.lazy는 아무도 안 볼 때의 딴짓. seen이 적힐 때까지 계속된다. toys[i]는 함께 쓰는 딴짓의 이름(없으면 slack)
+// scene.strike는 파업, scene.pant는 헉헉대기, scene.home은 퇴근(walk는 걸어갈 쪽)
+export const STRIKE = 4.2;
 export function caught(body, scene, dt, { order, slack, work }) {
-  const { t, first, eye } = scene,
-    notice = first ? SEEN + NOTICE[order % 5] : 0,
-    rush = (first ? RUSH : 0.6) + (order % 12) * 0.06,
+  const { t, first, eye, lazy, seen = Infinity, toys } = scene,
+    late = lazy ? seen + (order % 5) * 0.12 : 0,
+    notice = first ? SEEN + NOTICE[order % 5] : late,
+    rush = first ? RUSH + (order % 12) * 0.06 : lazy ? late + 0.95 : 0.6 + (order % 12) * 0.06,
     peek = first ? PEEK : rush + 1.2,
     over = first ? OVER : peek;
+  // 물건을 놓고 딴 일을 한다. 있던 자리에서 멈춘다
+  const act = (pose, toy) => {
+    body.hold = null;
+    body.set(pose);
+    body.wants = toy ?? null;
+    body.time = t + order * 0.7;
+    body.vx *= Math.exp(-8 * dt);
+    body.vz *= Math.exp(-8 * dt);
+  };
+  if (scene.strike) {
+    if (t < STRIKE) act(strike(t + order, body), 'fist');
+    return t > STRIKE;
+  }
+  if (scene.pant) {
+    if (t < 2.6) act(pant(t));
+    return t > 2.6;
+  }
+  if (scene.home) {
+    const going = t > BYE + (order % 7) * 0.22;
+    act(leave(going ? BYE + 1 : Math.min(t, BYE - 0.01), body, scene.walk), going && scene.walk ? 'bag' : null);
+    if (going && scene.walk) {
+      body.stride = 0.15;
+      body.vx = scene.walk * (0.85 + (order % 3) * 0.1);
+      body.vz = (1.25 - body.z) * 2;
+    }
+    return false;
+  }
+  const toy = toys?.[order - scene.order];
   const stare = () => body.set({ look: eye - body.to.turn, nod: -0.1 });
   if (t < notice) {
-    slack(t);
+    if (toy) act({ ...LEISURE[toy](t + order * 0.7, body), turn: eye * 0.6 + ((order % 3) - 1) * 0.3 }, toy);
+    else slack(t);
     return false;
   }
   if (t < rush) {
+    // 들켰는데 냄비는 아직 손에 있다
+    if (toy) body.wants = toy;
     if (t - dt < notice) {
       // 손발은 하던 그대로 굳고, 헬멧만 홱 돈다
       body.set({ ...body.now });

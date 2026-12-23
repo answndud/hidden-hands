@@ -3,6 +3,9 @@
 import * as THREE from 'three';
 import { EYE } from './sheet.js';
 import { clamp, ease, random } from './util.js';
+import { createBody } from './worker/body.js';
+import { createDoll } from './worker/doll.js';
+import { STAND } from './worker/stand.js';
 import { block, drawn, fuse, glowing, paint, shine, smudge, wood } from './worker/material.js';
 
 const DEEP = 2.3; // 일꾼이 딛는 선반의 깊이
@@ -58,7 +61,9 @@ export function createBack(canvas, { unit, yaw }) {
   page.add(rear);
 
   /* 빛: 종이 창에서 비쳐 드는 찬 빛과 매달린 작업등의 따뜻한 빛 */
-  const lamp = new THREE.DirectionalLight('#fff4e6', 2.1);
+  const LAMP = new THREE.Color('#fff4e6'),
+    MOON = new THREE.Color('#9db8ff'),
+    lamp = new THREE.DirectionalLight('#fff4e6', 2.1);
   lamp.castShadow = true;
   lamp.shadow.mapSize.set(2048, 2048);
   lamp.shadow.radius = 2.2;
@@ -66,7 +71,11 @@ export function createBack(canvas, { unit, yaw }) {
 
   // 앞면이 어두워지면 켜지는 작업등. 화면에 가까운 층부터 셋만 진짜로 비춘다
   const lights = [0, 1, 2].map(() => new THREE.PointLight('#ffb765', 0, 16, 1));
-  let gloom = 0;
+  let gloom = 0, // 어두운 정도
+    out = 0, // 불이 꺼진 정도. 모두 집에 갔다
+    dolls = [],
+    washes = [], // 작업등이 번진 자리
+    booth = null; // 증명사진을 찍는 자리
 
   const pine = wood('#c9aa82', '#93744f', { seed: 9 }),
     planks = [wood('#cdb08a', '#8f7150', { seed: 12 }), wood('#c2a37c', '#846645', { seed: 21 }), wood('#d6bc98', '#98795a', { seed: 33 })],
@@ -256,6 +265,7 @@ export function createBack(canvas, { unit, yaw }) {
       trim(wash, 0.16 - W / unit, -0.16);
       trim(pool, left, right);
       stains.push(wash, pool);
+      washes.push([wash.material, 0.42], [pool.material, 0.3]);
       const cord = top - at + 0.05;
       g.add(shade, bulb, block(0.015, cord, 0.015, lx, y + at + cord / 2, 1.1, iron), block(0.07, 0.07, 1.2, lx, y + top, 0.6, pine));
       lamps.push([lx, y + at - 0.25, 1.25]);
@@ -309,6 +319,7 @@ export function createBack(canvas, { unit, yaw }) {
       for (const y of [-0.08, -h + 0.08]) rear.add(block(w, 0.16, 0.5, -w / 2, y, 0.25, pine));
       rows = sheets.children.map((group, i, { length: n }) => ({ group, y: (-(i + 1) * H) / n / unit, tall: H / n / unit }));
       lamps = [];
+      washes = [];
       warmed = 0;
       const shelves = [];
       list.forEach(({ part, rect }, i) => {
@@ -340,6 +351,9 @@ export function createBack(canvas, { unit, yaw }) {
         rows.push({ group: g, y: s.y, tall: 4 });
       });
       rear.add(...lights);
+      dolls = [];
+      rear.traverse(m => m.userData.band && dolls.push(m));
+      for (const d of dolls) d.visible = out < 0.97;
       if (!crew) return;
       // 바퀴를 돌리는 일꾼들의 발판. 두 줄에 매달려 화면을 따라 오르내린다
       boards(crew.group, crew.w, 1.4, 0, 0, 0.05, 2);
@@ -391,17 +405,23 @@ export function createBack(canvas, { unit, yaw }) {
       sheet.updateMatrixWorld(true);
     },
     // 앞면이 어두워지면 창에서 드는 빛이 사라지고 작업등만 남는다
-    mood(dark, dt) {
-      const to = dark ? 1 : 0;
-      if (gloom === to) return;
-      gloom += clamp(to - gloom, -dt * 3, dt * 3);
-      const k = 1 - gloom;
+    // dark는 0(낮)에서 1(어두운 앞면)까지, off는 불이 꺼졌는가
+    mood(dark, dt, off = 0) {
+      if (gloom === Math.max(dark, off) && out === off) return;
+      gloom += clamp(Math.max(dark, off) - gloom, -dt * 3, dt * 3);
+      out += clamp(off - out, -dt * 1.1, dt * 1.1);
+      for (const d of dolls) d.visible = out < 0.97; // 다 어두워지면 집에 갔다
+      for (const [m, opacity] of washes) m.opacity = opacity * (1 - out * 0.95);
+      const k = 1 - gloom,
+        lit = 1 - out * 0.86;
       switchOn(gloom > 0);
-      lamp.intensity = 0.3 + 1.8 * k;
-      scene.environmentIntensity = 0.24 + 0.61 * k;
+      lamp.intensity = (0.3 + 1.8 * k) * lit;
+      lamp.color.set(LAMP).lerp(MOON, out);
+      scene.environmentIntensity = (0.24 + 0.61 * k) * lit;
       scene.backgroundIntensity = 0.25 + 0.75 * k;
-      shine(0.07 + 0.35 * k);
-      for (const l of lights) l.intensity = gloom * 7;
+      shine((0.07 + 0.35 * k) * lit);
+      glow.color.set('#ffe9b8').multiplyScalar(1 - out * 0.93);
+      for (const l of lights) l.intensity = gloom * 7 * (1 - out);
     },
     // 화면의 한 점이 종이의 어디인가. 앞면의 px로 돌려준다
     at({ clientX, clientY }) {
@@ -459,6 +479,39 @@ export function createBack(canvas, { unit, yaw }) {
       if (sharp < 0.55) return;
       sharp *= 0.85;
       fit();
+    },
+    // 증명사진. 작은 사진관을 따로 두고 한 귀퉁이에 그린 것을 옮겨 담는다. 사진마다 자세가 다르다
+    photo({ band, size, pose, seed }, px = 220) {
+      booth ??= new THREE.Scene();
+      booth.environment = scene.environment;
+      booth.background = new THREE.Color('#dfe8fb');
+      const doll = createDoll({ band, size }),
+        body = createBody({ ...STAND, ...pose }),
+        light = new THREE.DirectionalLight('#fff4e6', 1.6),
+        eye = new THREE.PerspectiveCamera(17, 1, 0.1, 10),
+        picture = document.createElement('canvas'),
+        ratio = renderer.getPixelRatio(),
+        side = Math.min(px, view.w, view.h),
+        dots = Math.round(side * ratio);
+      body.plant();
+      for (let i = 0; i < 90; i++) body.step(1 / 60);
+      doll.pose(body, 0);
+      light.position.set(1.5 - (seed % 3) * 0.4, 2, 2.5);
+      eye.position.set(0, 0.74, 2.6);
+      eye.lookAt(0, 0.71, 0);
+      booth.add(doll.group, light, light.target);
+      renderer.setViewport(0, 0, side, side);
+      renderer.setScissor(0, 0, side, side);
+      renderer.setScissorTest(true);
+      renderer.render(booth, eye);
+      picture.width = picture.height = px;
+      picture.getContext('2d').drawImage(canvas, 0, canvas.height - dots, dots, dots, 0, 0, px, px);
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, view.w, view.h);
+      renderer.setScissor(0, 0, view.w, view.h);
+      booth.clear();
+      doll.group.traverse(m => m.geometry?.dispose());
+      return picture;
     },
     draw() {
       for (const { part } of parts) if (part.back.group.visible) part.back.draw();

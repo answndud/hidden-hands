@@ -83,4 +83,4 @@ function back({ w, h, unit, spec, front: f }) {
     face: () => 0.12,
   };
 }
-export const price = { front, back, hung: true };
+export const price = { front, back, free: true, hung: true };

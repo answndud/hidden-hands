@@ -32,7 +32,8 @@ const ok = (name, value, note = '') => {
   if (!value) failed++;
   console.log(value ? '통과' : '실패', name, note);
 };
-async function visit(name, options, test, before) {
+async function visit(name, options, test, before, query = '') {
+  if (process.argv[2] && !name.includes(process.argv[2])) return; // 하나만 골라 본다: npm run test:page -- 결말
   const context = await browser.newContext(options),
     page = await context.newPage(),
     outside = [];
@@ -41,7 +42,7 @@ async function visit(name, options, test, before) {
   page.on('pageerror', e => ok(`${name}: 오류 ${e.message}`, false));
   page.on('console', m => m.type() === 'error' && ok(`${name}: 콘솔 ${m.text().slice(0, 300)}`, false));
   await before?.(page);
-  await page.goto(`${site}?still`);
+  await page.goto(`${site}?still${query.includes('at=') ? '' : '&at=10:00'}${query}`);
   await page.waitForSelector('html.ready');
   await test(page);
   ok(`${name}: 바깥으로 나가는 요청 없음`, !outside.length, outside.join());
@@ -424,6 +425,98 @@ try {
     ); // prettier-ignore
     ok('뒷면의 부품이 화면 안에 있고 일꾼의 키가 44px를 넘는다', seen);
   });
+
+  await visit('딴짓과 사원증', { viewport: { width: 1440, height: 900 } }, async page => {
+    await page.mouse.move(700, 300);
+    await step(page, 20);
+    await page.mouse.move(1400, 860, { steps: 6 });
+    await page.locator('#corner').click();
+    const lazy = await page.evaluate(() =>
+      app.parts.filter(p => p.rect && p.rect.top < innerHeight && app.day.lazy(p)).map(p => p.spec.kind),
+    );
+    await step(page, 1.7);
+    const caught = await page.evaluate(() => app.parts.filter(p => p.act.scene?.first && p.act.scene.t < 1.25).length);
+    ok('20초 동안 조작하지 않고 뒤집으면 딴짓하던 일꾼이 보인다', lazy.length >= 3 && caught > 30, lazy.join());
+    const cards = page.locator('#cards');
+    ok('아직 아무도 만나지 않았다', (await cards.textContent()).endsWith('0/24'));
+    await step(page, 8);
+    const at = await page.evaluate(() => {
+      const r = app.parts.find(p => p.spec.kind === 'button').rect;
+      return app.back.project(r.left + r.width / 2, r.top + r.height / 2);
+    });
+    await page.mouse.move(...at, { steps: 3 });
+    await step(page, 0.6);
+    ok('뒷면에서 곁에 머물면 만난다', await page.evaluate(() => app.roster.has('button')));
+    const met = await cards.textContent();
+    await cards.click();
+    await page.waitForSelector('#album[open] li canvas');
+    const card = await page.evaluate(() => {
+        const c = document.querySelector('#album canvas'),
+          { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height),
+          colors = new Set();
+        for (let i = 0; i < data.length; i += 400) colors.add(data.slice(i, i + 3).join());
+        return { colors: colors.size, blank: document.querySelectorAll('#album .blank').length, said: document.querySelector('#album .unseen').textContent };
+      }); // prettier-ignore
+    ok(
+      '만난 일꾼만 카드가 있고 증명사진이 찍혀 있다',
+      card.colors > 30 && card.blank === 24 - parseInt(met.split(' ')[1]),
+      JSON.stringify(card),
+    );
+    await page.keyboard.press('Escape');
+    ok('Esc는 사원증만 닫는다', !(await page.locator('#album').evaluate(d => d.open)) && (await page.evaluate(() => app.flip.goal)) === 1);
+    await page.reload();
+    await page.waitForSelector('html.ready');
+    ok('다시 와도 사원증이 남아 있다', (await cards.textContent()) === met, met);
+  });
+
+  await visit(
+    '결말',
+    { viewport: { width: 1440, height: 900 } },
+    async page => {
+      await step(page, 3);
+      ok('다 만나면 앞면으로 그림이 밀려 나온다', await page.locator('#gift').isVisible());
+      await page.waitForTimeout(2400);
+      await page.getByRole('button', { name: '불 끄기' }).click();
+      await step(page, 4.5);
+      ok('불을 끄면 뒤집혀 모두 퇴근한다', await page.evaluate(() => app.flip.k === 1 && app.parts.every(p => p.act.scene?.home)));
+      await step(page, 6);
+      ok('앞면은 영업 종료가 된다', (await page.locator('.shut').isVisible()) && (await turned(page)) === 0);
+      ok('닫힌 동안 앞면의 단추는 숨는다', !(await page.locator('.hero button').first().isVisible()));
+      await page.locator('#corner').click();
+      await step(page, 1.6);
+      ok('닫혀도 뒷면은 볼 수 있다', (await turned(page)) === 1);
+      const home = await page.evaluate(() => {
+        let n = 0;
+        for (const p of app.parts) p.back.group.traverse(m => m.userData.band && m.visible && n++);
+        return n;
+      });
+      ok('뒷면에는 아무도 없다', home === 0, `${home}명`);
+      await page.locator('#corner').click();
+      await step(page, 1.6);
+      await page.getByRole('button', { name: '다시 켜기' }).click();
+      await step(page, 4);
+      ok(
+        '다시 켜면 앞면이 돌아온다',
+        (await page.locator('.hero button').first().isVisible()) && !(await page.locator('.shut').isVisible()),
+      );
+      ok('미리 보기는 기록을 남기지 않는다', (await page.evaluate(() => localStorage.length)) === 0);
+    },
+    null,
+    '&ending',
+  );
+
+  await visit(
+    '저장이 막힌 브라우저, 밤',
+    { viewport: { width: 1280, height: 800 } },
+    async page => {
+      await page.locator('#corner').click();
+      await step(page, 4);
+      ok('저장할 수 없어도 뒤집힌다', (await turned(page)) === 1);
+      ok('밤에는 라디오를 듣는 일꾼이 있다', await page.evaluate(() => app.parts.some(p => p.act.workers[0].body.toy === 'radio')));
+    },
+    page => page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('막힘'); } })), // prettier-ignore
+    '&at=23:00',
+  );
 
   await visit(
     'WebGL 없음',

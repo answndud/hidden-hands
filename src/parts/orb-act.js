@@ -53,7 +53,13 @@ export function createAct({ r = 1.2 } = {}) {
         act.workers[0].body.vh = 1.4;
       },
       tick(a, dt) {
-        const pushing = a.scene ? (a.scene.first && a.scene.t < 4 ? 0.05 : 1.4) : a.near ? 0.06 : 0.55;
+        const pushing = a.scene
+          ? (a.scene.first && a.scene.t < 4) || (a.scene.lazy && !(a.scene.seen < a.scene.t)) || a.scene.home
+            ? 0.05
+            : 1.4
+          : a.near
+            ? 0.06
+            : 0.55;
         spin += (pushing - spin) * dt * (spin > 1 ? 1.1 : 3);
         a.angle += spin * dt;
         sway += (-38 * a.tilt - 2.2 * sway) * dt;

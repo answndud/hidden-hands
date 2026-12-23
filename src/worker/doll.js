@@ -2,6 +2,7 @@
 // 1은 헬멧 끝까지의 키. 얼굴이 없으므로 헬멧의 챙이 보는 쪽을 알려 준다.
 import * as THREE from 'three';
 import { clamp } from '../util.js';
+import { createToys } from './toys.js';
 import { block, brass, fuse, paint, smudge, wood } from './material.js';
 
 const TORSO = 0.25, // 엉덩이에서 어깨까지
@@ -234,14 +235,22 @@ export function createDoll({ band: stripe = '#ffffff', size = [1, 1] } = {}) {
         .set(side * 0.058, -0.02, 0)
         .applyAxisAngle(UP, n.turn)
         .add(torso.position);
-      to.set(foot.x, ANKLE + foot.y + body.hop + body.up, foot.z);
+      const lift = body.lift?.[i] ?? 0;
+      to.set(foot.x + Math.sin(n.turn) * lift * 0.6, ANKLE + foot.y + lift + body.hop + body.up, foot.z + Math.cos(n.turn) * lift * 0.6);
       pole.set(side * 0.25, 0.1, 1).applyAxisAngle(UP, n.turn);
       reach(leg, LEG);
       leg.end.rotation.set(foot.y * 4, n.turn + side * 0.25, 0, 'YXZ');
     });
+    if (body.toy || group.userData.toys) {
+      group.userData.toys ??= createToys(group);
+      group.userData.toys(body, grips);
+    }
   }
+  const grips = arms.map(a => a.end.position);
+  // 사원증의 사진을 찍을 때 누구인지 알아본다
+  group.userData = { band: stripe, size };
   // 손에 든 물건을 놓을 자리
   const palms = at => at.addVectors(arms[0].end.position, arms[1].end.position).multiplyScalar(0.5);
   // head에는 가발을 씌우고, grips는 두 손의 자리(왼손, 오른손)
-  return { group, pose, palms, head, grips: arms.map(a => a.end.position) };
+  return { group, pose, palms, head, grips };
 }

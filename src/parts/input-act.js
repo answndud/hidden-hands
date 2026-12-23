@@ -222,10 +222,16 @@ export function createAct({ w, place }) {
       const { first, t } = act.scene;
       act.scene.t += dt;
       // 깔고 앉았던 활자는 일하는 척할 때 집어 든다. 떨어뜨린 활자는 바닥에 남는다
-      act.seat = first ? clamp((RUSH + 0.18 - t) / 0.18, 0, 1) : 0;
+      const { lazy, seen = Infinity } = act.scene;
+      act.seat = first || lazy ? clamp(((lazy ? seen + 0.95 : RUSH) + 0.18 - t) / 0.18, 0, 1) : 0;
       if (first) act.spilled = act.scene.t;
+      else if (lazy) act.spilled = t < seen ? 0.01 + (t % (2 / 1.75)) : SEEN + t - seen;
       for (const [at, name] of [[SEEN, 'oop'], [SEEN + 0.4, 'thud'], [SLIP + 0.47, 'thud']]) if (first && t < at && t + dt >= at) act.sounds.push(name); // prettier-ignore
-    } else [due, dig, toss, wipe] = [due - dt, dig - dt, toss - dt, wipe - dt];
+    } else {
+      // 저글링하다 바로 불려 가면 활자가 그대로 떨어진다
+      if (act.spilled) act.spilled = Math.max(SEEN, act.spilled) + dt;
+      [due, dig, toss, wipe] = [due - dt, dig - dt, toss - dt, wipe - dt];
+    }
     act.flying = act.flying.filter(f => (f.t += dt / FLIGHT) < 1);
     workers.forEach((worker, i) => {
       const { body } = worker;

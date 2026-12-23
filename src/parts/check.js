@@ -90,4 +90,4 @@ function back({ w, unit, h, front: f }) {
   };
   return { group: group(paper, handle, hair, rag, pot, doll.group), act, on: act.on, step: act.step, draw, face: () => 0.11 };
 }
-export const check = { front, back };
+export const check = { front, back, free: true };

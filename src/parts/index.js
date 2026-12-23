@@ -6,6 +6,7 @@
 //   back({ w, h, unit, spec, front }) 뒷면의 연기. { group, act, on(사건, 값), step(초), draw(), face() }
 //   hung                          매달린 발판에 서므로 선반이 필요 없다
 //   ledge                         선반 대신 좁은 발판에 선다
+//   free                          두 손이 비어 함께 쓰는 딴짓(leisure.js)과 파업을 할 수 있다. 몇 번째 일꾼만이면 그 번호의 목록
 //   wander                        첫 일꾼이 부품 안을 돌아다닌다. 크게 볼 때 따라간다
 // act.workers는 이 부품의 일꾼들, act.caught(scene)은 뒤집혀서 들켰을 때, act.sounds는 낼 소리.
 // 사건 가운데 near, move, press, release, leave는 watch.js가 모든 부품에 똑같이 보내고, 나머지는 listen이 보낸다.

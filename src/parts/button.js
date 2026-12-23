@@ -70,4 +70,4 @@ function back({ w, unit, spec }) {
   return { group, act, on: act.on, step: act.step, draw, face: () => faceAt(act.depth) };
 }
 
-export const button = { front, back };
+export const button = { front, back, free: true };

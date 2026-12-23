@@ -116,4 +116,4 @@ function back({ w, unit, front: f }) {
     face: () => 0.11,
   };
 }
-export const sync = { front, back };
+export const sync = { front, back, free: true };

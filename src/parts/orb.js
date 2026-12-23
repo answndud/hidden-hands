@@ -57,4 +57,4 @@ function back({ h, w }) {
   };
   return { group: g, act, on: act.on, step: act.step, draw, face: () => 0.7 + r * 0.62 };
 }
-export const orb = { front, back };
+export const orb = { front, back, free: true };

@@ -31,7 +31,8 @@ function back({ w, spec }) {
   const g = group(plank, broom, brush, doll.group);
   const draw = () => {
     const { scene } = act,
-      propped = !!scene?.first && scene.t < 4,
+      propped =
+        !!scene && (scene.first ? scene.t < 4 : scene.lazy ? scene.t < (scene.seen ?? Infinity) + 1.2 : !!scene.home || !!scene.strike),
       x = at + (propped ? 0.36 : 0.72);
     plank.position.y = -act.sag;
     // 혼자 받치고 있는 빗자루. 들키면 치워 둔다
@@ -41,4 +42,4 @@ function back({ w, spec }) {
   };
   return { group: g, act, at, on: act.on, step: act.step, draw, face: () => 0.02 };
 }
-export const hold = { front, back, ledge: true };
+export const hold = { front, back, free: true, ledge: true };

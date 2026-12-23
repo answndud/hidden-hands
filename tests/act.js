@@ -3,6 +3,8 @@ import { createAct, faceAt } from '../src/parts/button-act.js';
 import { createAct as createInput } from '../src/parts/input-act.js';
 import { createAct as createScroll } from '../src/parts/scroll-act.js';
 import { readdirSync } from 'node:fs';
+import { createDay, hoursAt } from '../src/day.js';
+import { createRoster } from '../src/roster.js';
 import { PEEK, RUSH, SEEN, STILL } from '../src/worker/moves.js';
 import { random } from '../src/util.js';
 
@@ -315,7 +317,19 @@ for (const kind of Object.keys(GIVE)) {
     const roll = r();
     if (roll < 0.35) act.on(...give);
     else if (roll < 0.9) act.on(['near', 'leave', 'press', 'release'][Math.floor(r() * 4)]);
-    else act.caught({ first: r() < 0.5, order: 3, eye: 0.49 });
+    else
+      act.caught({
+        order: 3,
+        eye: 0.49,
+        ...[
+          { first: true },
+          { first: false },
+          { lazy: true, toys: ['ramen', 'jegi'] },
+          { lazy: true, seen: 0.3, toys: ['cards'] },
+          { strike: true },
+          { pant: true },
+        ][Math.floor(r() * 6)],
+      });
     run(act, r() ** 2, () => look(act));
   }
   act.on(...give);
@@ -326,6 +340,136 @@ for (const kind of Object.keys(GIVE)) {
   run(act, 6, () => (rested ||= act.workers.every(w => w.state === 'rest')));
   if (!rested) trouble.add(`쉬지 않는다 ${act.workers.map(w => w.state)}`);
   ok(`${kind}: 반응하고, 견디고, 쉬러 돌아간다`, !trouble.size, [...trouble].join(', '));
+}
+
+/* 하루: 딴짓, 들킴, 지침, 점심, 밤, 퇴근. 부품 전부로 */
+{
+  const staff = async () => {
+    const list = [];
+    for (const kind of ['hold', 'button', ...kinds.filter(k => !['hold', 'button'].includes(k))]) {
+      const { createAct: create } = await import(`../src/parts/${kind}-act.js`),
+        act = create(kind === 'input' ? { w: 7, place: () => 2 } : { w: 6 });
+      list.push({ act, spec: { kind }, free: ['button', 'check', 'hold', 'sync', 'toggle'].includes(kind) && kind !== 'toggle' });
+    }
+    return list;
+  };
+  const open = async when => {
+    const list = await staff(),
+      world = { list, hours: when, quiet: 0, back: false, bad: 0 };
+    world.day = createDay({ hours: () => world.hours, eye: 0.49 });
+    world.day.staff(list);
+    world.run = seconds => {
+      for (let t = 0; t < seconds; t += DT) {
+        world.quiet += DT;
+        world.day.step(DT, world);
+        for (const { act } of list) {
+          act.step(DT);
+          for (const { body } of act.workers) if (![body.x, body.z, ...Object.values(body.now)].every(Number.isFinite)) world.bad++;
+        }
+      }
+    };
+    world.lazy = () => list.filter(world.day.lazy).length;
+    world.of = kind => list.find(c => c.spec.kind === kind);
+    return world;
+  };
+  const a = await open('day');
+  a.run(6);
+  ok('금방은 딴짓하지 않는다', a.lazy() === 0, `${a.lazy()}`);
+  a.run(14);
+  const most = a.lazy();
+  ok('20초 조용하면 거의 모두 딴짓을 한다', most > a.list.length * 0.75, `${a.list.length}개 가운데 ${most}개`);
+  a.quiet = 0;
+  a.run(2);
+  ok('모서리까지 커서를 옮겨 뒤집는 동안에는 들키지 않는다', a.lazy() > most * 0.9, `${a.lazy()}`);
+  a.back = true;
+  a.quiet = 0;
+  a.day.flip(a.list);
+  ok('처음 뒤집으면 모두 들키는 장면을 한다', a.list.every(c => c.act.scene?.first)); // prettier-ignore
+  a.run(9);
+  ok('들킨 뒤에는 딴짓하지 않는다', a.lazy() === 0);
+  a.run(16);
+  ok('뒷면을 보면서도 가만히 있으면 다시 딴짓한다', a.lazy() > a.list.length * 0.4, `${a.lazy()}`);
+  a.quiet = 0;
+  a.run(1);
+  ok('그러다 움직이면 들킨다', a.lazy() === 0);
+
+  const b = a.of('button');
+  a.run(6);
+  let struck = false,
+    panted = false;
+  for (let i = 0; i < 40; i++) {
+    a.quiet = 0;
+    for (const name of ['press', 'release']) if (a.day.takes(b, name)) b.act.on(name);
+    a.run(i % 9 === 8 ? 1.3 : 0.12);
+    struck ||= !!b.act.scene?.strike;
+    panted ||= !!b.act.scene?.pant;
+  }
+  ok('연타하면 헉헉대고, 계속하면 파업한다', struck && panted, `파업 ${struck}, 헉헉 ${panted}`);
+  const c = a.of('check');
+  a.run(12);
+  c.act.caught({ strike: true, order: 1, eye: 0.49 });
+  const took = a.day.takes(c, 'check', true);
+  a.run(12);
+  ok('파업하는 동안 시킨 일은 끝나고 한다', !took && c.act.ink === 1);
+
+  const noon = await open('lunch');
+  noon.run(5);
+  const eaters = noon.list.filter(noon.day.eats);
+  ok('점심에는 절반이 밥을 먹는다', eaters.length > 0 && eaters.every(noon.day.lazy), eaters.map(x => x.spec.kind).join());
+  noon.back = true;
+  noon.day.flip(noon.list);
+  noon.run(9);
+  noon.quiet = 0;
+  noon.day.flip(noon.list);
+  noon.run(0.5);
+  ok('밥 먹는 일꾼은 들켜도 당당하다', eaters.every(noon.day.lazy));
+  noon.hours = 'day';
+  noon.run(3);
+  ok('점심이 끝나면 일어난다', !eaters.some(x => x.act.scene?.post));
+
+  const night = await open('night');
+  night.run(4);
+  night.back = true;
+  night.day.flip(night.list);
+  night.run(2);
+  ok('밤에는 한 명이 라디오를 듣는다', night.lazy() === 1 && night.list[0].act.scene?.toys[0] === 'radio');
+
+  night.day.home(x => (x.spec.kind === 'hold' ? 0 : 1));
+  night.run(6);
+  const walked = night.of('button').act.workers[0].body.x;
+  ok('불을 끄면 집으로 걸어간다', walked > 1 && walked < 4, f(walked));
+  night.day.back();
+  night.hours = 'day';
+  night.run(5);
+  ok('다시 켜면 자리로 돌아온다', Math.abs(night.of('button').act.workers[0].body.x) < 0.1);
+  ok('하루 내내 몸이 망가지지 않는다', !(a.bad + noon.bad + night.bad));
+  ok('시계를 읽는다', [11, 12, 13, 22, 3, 7].map(h => hoursAt(new Date(2026, 0, 1, h))).join() === 'day,lunch,day,night,night,day');
+}
+
+/* 사원증의 기록 */
+{
+  const fake = (text = null) => ({ text, getItem: () => fake.last ?? text, setItem: (k, v) => (fake.last = v) }),
+    all = ['button', 'scroll', 'hold'];
+  fake.last = null;
+  const one = createRoster(fake(), all);
+  ok('처음 만날 때만 새 카드다', one.meet('button') && !one.meet('button') && !one.meet('없는 부품') && one.count() === 1);
+  ok('저장 형식이 약속한 대로다', fake.last === '{"v":1,"met":["button"],"off":null}', fake.last);
+  const two = createRoster(fake(), all);
+  (one.meet('scroll'), two.meet('hold'));
+  ok('다른 탭에서 만난 일꾼을 지우지 않는다', createRoster(fake(), all).full());
+  one.close('2026-12-23');
+  const later = createRoster(fake(), all);
+  ok('불을 끈 날에만 닫혀 있다', later.closed('2026-12-23') && !later.closed('2026-12-24'));
+  fake.last = '{"v":1,"met":["나중에 생긴 부품",7,"button"],"off":3}';
+  const odd = createRoster(fake(), all);
+  odd.meet('hold');
+  ok('모르는 이름은 버리지 않고, 이상한 값은 무시한다', odd.count() === 2 && fake.last.includes('나중에 생긴 부품'), fake.last);
+  for (const text of ['', '{', 'null', '[]', '{"met":5}']) {
+    fake.last = text;
+    if (createRoster(fake(), all).count()) ok(`망가진 기록 ${text}`, false);
+  }
+  const blocked = createRoster(null, all);
+  ok('저장이 막혀 있어도 이번 방문 동안은 모인다', blocked.meet('button') && blocked.count() === 1);
 }
 
 console.log(failed ? `${failed}개 실패` : '모두 통과');

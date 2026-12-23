@@ -66,4 +66,4 @@ function back({ w, h, unit, spec, front: f }) {
   };
   return { group: group(scroll, ...rolls, ...frame, doll.group), act, on: act.on, step: act.step, draw, face: () => 0.2 };
 }
-export const select = { front, back };
+export const select = { front, back, free: true };

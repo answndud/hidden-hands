@@ -4,7 +4,7 @@ import { createDoll } from '../worker/doll.js';
 import { block, brass, paint } from '../worker/material.js';
 import { createAct } from './closed-act.js';
 import { html } from './dom.js';
-import { FONT, group, oak, pale, pane, put, rod, round, sheet } from './kit.js';
+import { FONT, group, mealSign, oak, pane, put, rod, round } from './kit.js';
 
 function front(spec) {
   const target = html('button', { type: 'button', disabled: true }, spec.label),
@@ -23,34 +23,7 @@ function back({ w, unit, spec }) {
       c.textBaseline = 'middle';
       c.fillText(spec.label, pw / 2, ph / 2);
     }),
-    // 밥그릇을 그린 팻말
-    sign = group(
-      block(0.62, 0.5, 0.05, 0, -0.42, 0, pale),
-      put(
-        sheet(0.54, 0.42, unit, (c, pw, ph) => {
-          c.fillStyle = '#fffaf0';
-          c.fillRect(0, 0, pw, ph);
-          c.fillStyle = '#e2452f';
-          c.beginPath();
-          c.arc(pw / 2, ph * 0.52, pw * 0.28, 0, Math.PI);
-          c.fill();
-          c.fillRect(pw * 0.4, ph * 0.86, pw * 0.2, 2);
-          c.strokeStyle = '#9aa3b2';
-          c.lineWidth = 1.6;
-          for (const dx of [-5, 0, 5]) {
-            c.beginPath();
-            c.moveTo(pw / 2 + dx, ph * 0.42);
-            c.quadraticCurveTo(pw / 2 + dx + 3, ph * 0.3, pw / 2 + dx, ph * 0.15);
-            c.stroke();
-          }
-        }),
-        0,
-        -0.42,
-        0.03,
-      ),
-      rod(0.008, oak).span([-0.26, -0.18, 0], [0, 0, 0]),
-      rod(0.008, oak).span([0.26, -0.18, 0], [0, 0, 0]),
-    ),
+    sign = mealSign(unit),
     seat = put(round(0.2, 0.26, oak, 0.18), -0.35, 0.13, 0.56),
     bowl = new THREE.Mesh(new THREE.SphereGeometry(0.1, 18, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), paint('#ffffff', 0.3)),
     rice = new THREE.Mesh(new THREE.SphereGeometry(0.092, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), paint('#fffdf2', 1)),

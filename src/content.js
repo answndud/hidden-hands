@@ -5,6 +5,15 @@ export const content = {
   name: '무인',
   flip: ['뒤집지 마세요', '앞면으로'],
   zoom: ['크게 보기', '전체 보기'],
+  cards: { open: '사원증', close: '닫기', again: '그림 다시 보기', watch: '엎어 두면 딴짓하기' },
+  ending: {
+    drawing: '크레용으로 그린 그림. 달 아래 집으로 걸어가는 작은 사람',
+    off: '불 끄기',
+    later: '나중에',
+    shut: '오늘 영업은 끝났습니다',
+    note: '자동으로 닫혔습니다. 사람이 퇴근한 것은 아닙니다.',
+    on: '다시 켜기',
+  },
   header: [
     {
       kind: 'menu',
