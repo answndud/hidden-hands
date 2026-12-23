@@ -2,6 +2,7 @@
 import { createAct, faceAt } from '../src/parts/button-act.js';
 import { createAct as createInput } from '../src/parts/input-act.js';
 import { createAct as createScroll } from '../src/parts/scroll-act.js';
+import { PEEK, RUSH, SEEN, STILL } from '../src/worker/moves.js';
 import { random } from '../src/util.js';
 
 let failed = 0;
@@ -180,23 +181,45 @@ const typed = (act, text) => act.on('value', [...text]);
   let order = 0;
   for (const act of acts) (act.caught({ first: true, order, eye }), (order += act.workers.length));
   const all = s => acts.forEach(a => run(a, s)),
-    where = () => bodies.map(b => [b.x, b.z, b.now.y, b.now.lean]);
+    where = () => bodies.map(b => [b.x, b.z, b.now.y, b.now.lean]),
+    seen = () => bodies.filter(b => Math.abs(b.now.turn + b.now.look - eye) < 0.12).length;
+  // 종이가 다 돌아오기 전에 이미 딴짓을 하고 있다
   all(0.6);
+  ok('뒤집히는 동안에는 딴짓을 한다', seen() < 5 && acts[1].workers[0].body.now.y < 0.3, `이쪽을 보는 일꾼 ${seen()}명`);
+  all(SEEN + 0.25 - 0.6);
+  const early = seen();
+  all(STILL + 0.3 - SEEN - 0.25);
+  ok('한 명이 먼저 알아채고 줄줄이 이쪽을 본다', bodies.length === 5 && early < 5 && seen() === 5, `${early}명에서 ${seen()}명`);
   const before = where();
-  ok('들키면 다섯 명 모두 이쪽을 본다', bodies.length === 5 && bodies.every(b => Math.abs(b.now.turn + b.now.look - eye) < 0.12));
-  all(0.9);
+  all(1.2);
   const moved = Math.max(...where().flatMap((w, i) => w.map((v, k) => Math.abs(v - before[i][k]))));
   ok('그대로 얼어붙는다', moved < 0.02, f(moved));
-  all(1);
+  all(RUSH + 0.7 - STILL - 1.5);
   ok(
-    '2초 뒤 모두 허둥지둥 움직인다',
+    '정적 2초 뒤 모두 허둥지둥 움직인다',
     bodies.every((b, i) => Math.hypot(...where()[i].map((v, k) => v - before[i][k])) > 0.1),
+  );
+  all(PEEK + 0.6 - RUSH - 0.7);
+  ok('갔는지 다시 한번 살핀다', seen() === 5, `${seen()}명`);
+  all(0.5);
+  ok(
+    '한숨을 쉰다',
+    acts.every(a => !a.scene && a.state === 'sigh'),
   );
   all(6);
   ok(
-    '일하는 척을 마치고 쉰다',
-    acts.every(a => !a.scene && a.state === 'rest'),
+    '쉬러 돌아간다',
+    acts.every(a => a.state === 'rest'),
   );
+}
+{
+  // 들킨 장면 한가운데에서 괴롭혀도 바로 일한다
+  const act = createInput({ w: 7, place: i => 3 - i * 0.3 });
+  act.caught({ first: true, order: 1, eye: 0.49 });
+  run(act, STILL + 0.5);
+  typed(act, '가');
+  run(act, 0.4);
+  ok('얼어붙은 동안 글자를 쳐도 바로 찍는다', act.glyphs[0].shown && !act.scene && act.seat === 0);
 }
 
 console.log(failed ? `${failed}개 실패` : '모두 통과');

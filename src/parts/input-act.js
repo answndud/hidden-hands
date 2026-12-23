@@ -3,7 +3,7 @@
 //   고르는 이(1) 활자 상자를 뒤져 하나씩 던져 준다
 // 칠 값은 건드리지 않는다. 늦게 찍히거나 거꾸로 찍히는 것은 앞면에 보이는 모양뿐이다.
 import { createBody } from '../worker/body.js';
-import { caught, glide, hands, sigh, STAND, tremble } from '../worker/moves.js';
+import { caught, glide, hands, RUSH, SEEN, sigh, STAND, STILL, tremble } from '../worker/moves.js';
 import { clamp, random } from '../util.js';
 
 const BEAT = 0.15, // 한 번 찍는 데 걸리는 시간
@@ -17,6 +17,32 @@ const IDLE = [
   STAMP = { ...READY, lean: 0.42, y: 0.32, nod: 0.3, ahead: -0.12, ...hands(-0.03, 0.05, 0.31) },
   DIG = { ...STAND, y: 0.3, lean: 0.95, turn: Math.PI / 2, nod: 1, shrug: 0.03, wide: 0.12 },
   THROW = { ...STAND, y: 0.4, lean: -0.2, turn: Math.PI / 2, shrug: 0.05, nod: -0.2, wide: 0.14, ...hands(0.05, 0.28, 0.14) };
+
+// 저글링하던 활자. 들키는 순간 두 개는 떨어지고, 하나는 헬멧 위에 얹혔다가 정적 속에서 미끄러져 떨어진다
+// 돌려주는 값은 일꾼의 자리에서 잰 [옆, 높이, 앞, 각도]
+export const SLIP = STILL + 0.95;
+const fall = (from, t) => {
+  const land = Math.sqrt((2 * (from - 0.08)) / 9),
+    after = t - land;
+  if (after < 0) return from - 4.5 * t * t;
+  return 0.08 + Math.max(0, 1.1 * after - 4.5 * after * after); // 한 번 튄다
+};
+export function juggled(i, t) {
+  if (t < SEEN) {
+    const p = (t * 1.75 + i / 3) % 1,
+      way = Math.floor(t * 1.75 + i / 3) % 2 ? 1 : -1;
+    return [way * (p - 0.5) * 0.34, 0.62 + 4 * p * (1 - p) * 0.75, 0.26, t * 9 + i];
+  }
+  const [x, y, z, a] = juggled(i, SEEN - 0.001);
+  if (i) {
+    const s = t - SEEN,
+      k = Math.min(s, 0.6);
+    return [x * (1 + k) + (i - 1.5) * k * 0.7, fall(y, s), z + k * 0.4, a + Math.min(s, 0.45) * 5];
+  }
+  if (t < SLIP) return [0, 1.06, 0.02, 0.2];
+  const s = t - SLIP;
+  return [Math.min(s, 0.7) * 0.75, fall(1.06, s), 0.1 + Math.min(s, 0.7) * 0.6, 0.2 - Math.min(s, 0.47) * 7];
+}
 
 export function createAct({ w, place }) {
   // place(i)는 i번째 글자가 놓일 x. 앞면에서 잰다
@@ -32,7 +58,7 @@ export function createAct({ w, place }) {
     }),
     [stamper, picker] = workers,
     roll = random(7);
-  const act = { workers, glyphs: [], version: 0, sounds: [], state: 'rest', near: false, flying: [], holding: true, scene: null };
+  const act = { workers, glyphs: [], version: 0, sounds: [], state: 'rest', near: false, flying: [], seat: 0, spilled: 0, scene: null };
   let clock = 0,
     due = 0, // 다음에 찍을 수 있을 때까지
     dig = 0, // 뒤지는 시간
@@ -67,6 +93,7 @@ export function createAct({ w, place }) {
       for (const worker of workers) if (worker.state !== 'work') enter(worker, 'work');
     }
     act.scene = null;
+    act.seat = 0;
     act.version++;
   }
 
@@ -140,12 +167,39 @@ export function createAct({ w, place }) {
     },
   };
 
+  /* 들켰을 때. 딴짓: 활자를 깔고 앉아 까딱거리고, 활자로 저글링한다. 일하는 척: 빈 종이를 찍고, 활자를 마구 던진다 */
+  const lounge = t => {
+    const s = Math.sin(t * 5.5);
+    stamper.body.set({ ...STAND, y: 0.25, lean: -0.38, roll: s * 0.05, turn: -0.75, nod: -0.3 + Math.abs(s) * 0.22, look: s * 0.2, shrug: 0, wide: 0.07, ahead: 0.3, ...hands(0.03, 0.17, -0.09) }); // prettier-ignore
+  };
+  const juggle = t => {
+    const a = t * 11;
+    picker.body.set({ ...STAND, y: 0.38 + Math.sin(a * 2) * 0.012, turn: 0.3, nod: -0.5, wide: 0.13, lx: 0.05, ly: -0.14 + Math.max(0, Math.sin(a)) * 0.14, lz: 0.22, rx: 0.05, ry: -0.14 + Math.max(0, -Math.sin(a)) * 0.14, rz: 0.22 }); // prettier-ignore
+  };
+  const pound = (s, dt) => {
+    const { body } = stamper;
+    body.stride = 0.08;
+    body.set((s * 4.5) % 1 < 0.5 ? RAISE : STAMP);
+    glide(body, 'x', stamper.home.x - 0.5 + Math.sin(s * 5) * 0.8, dt, 12, 4);
+    glide(body, 'z', 0.43, dt, 14);
+    if ((s * 4.5) % 1 < 0.5 !== ((s - dt) * 4.5) % 1 < 0.5 && (s * 4.5) % 1 >= 0.5) act.sounds.push('stamp');
+  };
+  const fling = (s, dt) => {
+    const beat = (s * 3.2) % 1,
+      a = clock * 26;
+    if (beat < 0.45)
+      picker.body.set({ ...DIG, lx: 0.05, ly: -0.2 + Math.sin(a) * 0.1, lz: 0.16, rx: 0.05, ry: -0.2 - Math.sin(a) * 0.1, rz: 0.16 });
+    else picker.body.set(THROW);
+    if (beat >= 0.45 && ((s - dt) * 3.2) % 1 < 0.45) act.flying.push({ t: 0, big: false });
+    glide(picker.body, 'x', picker.home.x, dt);
+    glide(picker.body, 'z', picker.home.z, dt);
+  };
+
   act.on = (name, value) => {
     if (name === 'value') type(value);
     else if (name === 'near') {
       act.near = true;
-      act.scene = null;
-      for (const worker of workers) if (worker.state === 'rest' || worker.state === 'sigh') enter(worker, 'tense');
+      for (const worker of workers) if (!act.scene && (worker.state === 'rest' || worker.state === 'sigh')) enter(worker, 'tense');
     } else if (name === 'leave') act.near = false;
     else if (name === 'press') {
       act.scene = null;
@@ -164,16 +218,28 @@ export function createAct({ w, place }) {
         g.wrong = 0;
         act.version++;
       }
-    if (act.scene) act.scene.t += dt;
-    else [due, dig, toss, wipe] = [due - dt, dig - dt, toss - dt, wipe - dt];
+    if (act.scene) {
+      const { first, t } = act.scene;
+      act.scene.t += dt;
+      // 깔고 앉았던 활자는 일하는 척할 때 집어 든다. 떨어뜨린 활자는 바닥에 남는다
+      act.seat = first ? clamp((RUSH + 0.18 - t) / 0.18, 0, 1) : 0;
+      if (first) act.spilled = act.scene.t;
+      for (const [at, name] of [[SEEN, 'oop'], [SEEN + 0.4, 'thud'], [SLIP + 0.47, 'thud']]) if (first && t < at && t + dt >= at) act.sounds.push(name); // prettier-ignore
+    } else [due, dig, toss, wipe] = [due - dt, dig - dt, toss - dt, wipe - dt];
     act.flying = act.flying.filter(f => (f.t += dt / FLIGHT) < 1);
     workers.forEach((worker, i) => {
       const { body } = worker;
       worker.t += dt;
       if (act.scene) {
-        if (caught(body, act.scene.t, dt, { ...act.scene, order: act.scene.order + i, home: worker.home }) && i === 1) {
+        const { scene } = act,
+          over = caught(body, scene, dt, {
+            order: scene.order + i,
+            slack: t => (i ? juggle(t) : lounge(t)),
+            work: s => (i ? fling(s, dt) : pound(s, dt)),
+          });
+        if (over && i === 1) {
           act.scene = null;
-          workers.forEach(w => enter(w, act.near ? 'tense' : 'rest'));
+          workers.forEach(w => enter(w, act.near ? 'tense' : scene.first ? 'sigh' : 'rest'));
         }
       } else play[worker.state](worker, i, dt);
       body.step(dt);

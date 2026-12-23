@@ -38,6 +38,8 @@ let back = null,
   finger = null, // 커서가 가리키는 종이 위의 자리
   over = false, // 종이 위에 커서가 있는가
   seen = false, // 한 번이라도 뒤집었는가
+  keyed = false, // 마지막 손짓이 키보드였는가
+  quiet = false, // 놀라게 하지 않고 입력창을 고른다
   asleep = 0; // 마지막 사건 뒤로 지난 시간
 const wake = () => (asleep = 0),
   behind = () => isBack(pose),
@@ -96,12 +98,33 @@ function connect(part) {
       {
         at: e => (behind() ? back.at(e) : { x: e.clientX, y: e.clientY + scrollY }),
         rect: () => part.rect,
+        quiet: () => quiet,
         back: e => behind() && e.target === canvas,
         poke: part.front.poke,
       },
     );
 }
 const middle = ({ rect: r }) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+
+// 뒤집은 채로도 바로 칠 수 있게 입력창을 골라 둔다. 키보드로 뒤집었으면 있던 자리를 지키고, 손가락이면 자판이 올라오므로 하지 않는다
+const field = parts.find(p => p.front.target?.tagName === 'INPUT')?.front.target;
+function ready() {
+  if (keyed || !matchMedia('(pointer: fine)').matches) return;
+  quiet = true;
+  field?.focus({ preventScroll: true });
+  quiet = false;
+}
+// 크게 볼 때는 지금 일하는 자리를 따라다닌다
+function follow(dt) {
+  const part = last ?? parts.find(p => p.rect),
+    { x, y } = middle(part),
+    way = part.kind.wander ? part.back.act.workers[0].body.x * unit : 0,
+    k = focus ? 1 - Math.exp(-dt * 5) : 1;
+  focus ??= { x: x - way, y: y - unit * 0.3 };
+  focus.x += (x - way - focus.x) * k;
+  focus.y += (y - unit * 0.3 - focus.y) * k;
+  focus.top = scrollY;
+}
 
 /* ---------- 진행 ---------- */
 function step(dt) {
@@ -111,6 +134,8 @@ function step(dt) {
   const zooming = zoom.getAttribute('aria-pressed') === 'true' && flip.goal ? 1 : 0;
   big += (zooming - big) * (1 - Math.exp(-dt * 7));
   if (big < 0.001) big = 0;
+  if (zooming || big) follow(dt);
+  else focus = null;
   const scale = far() + (2.6 - far()) * big;
   pose = lay(flip.k, { yaw: YAW, scale, width: size.w });
   if (flip.k > 0 && flip.k < 1) wake();
@@ -123,6 +148,7 @@ function step(dt) {
       order += b.act.workers.length;
     }
     seen = true;
+    ready();
   }
   for (const part of parts) {
     for (let left = dt; left > 1e-6; left -= STEP) part.back.step(Math.min(STEP, left));
@@ -137,6 +163,7 @@ function step(dt) {
   if (turned) {
     main.style.transformOrigin = `50% ${scrollY + canvas.clientHeight / 2}px`;
     main.style.transform = behind() ? 'none' : css(pose);
+    main.style.setProperty('--dim', (Math.min(1, pose.turn / 90) * 0.32).toFixed(3)); // 빛을 등질수록 어두워진다
   } else main.style.transform = '';
   back.look(pose, scrollY, scale, big && focus);
   back.point(finger, over || parts.some(p => p.back.act.near));
@@ -152,25 +179,34 @@ if (back) {
     wake();
   });
   addEventListener('pointerdown', () => {
+    keyed = false;
     sound.start();
     wake();
   });
   addEventListener('keydown', () => {
+    keyed = true;
     sound.start();
     wake();
   });
-  addEventListener('wheel', wake, { passive: true });
+  addEventListener(
+    'wheel',
+    () => {
+      keyed = false;
+      wake();
+    },
+    { passive: true },
+  );
   root.addEventListener('pointerleave', () => (over = false));
   corner.addEventListener('click', () => queueMicrotask(label));
   const label = () => {
     corner.querySelector('span').textContent = content.flip[flip.goal];
     corner.classList.toggle('home', !!flip.goal);
   };
+  // 뒷면을 누르거나 단추를 눌러도 치던 자리를 잃지 않는다
+  for (const el of [canvas, corner, zoom, mute]) el.addEventListener('mousedown', e => e.preventDefault());
   mute.onclick = () => (mute.textContent = content.sound[sound.toggle() ? 0 : 1]);
   zoom.onclick = () => {
-    const on = zoom.getAttribute('aria-pressed') !== 'true',
-      { x, y } = middle(last ?? parts.find(p => p.rect));
-    focus = { x, y: y - unit * 0.3, top: scrollY };
+    const on = zoom.getAttribute('aria-pressed') !== 'true';
     zoom.setAttribute('aria-pressed', on);
     zoom.textContent = content.zoom[on ? 1 : 0];
   };

@@ -28,7 +28,7 @@ export function createAct() {
     return { body, home, t: 0, state: 'rest' };
   });
   // angle은 바퀴의 각도, ride는 둘째가 바퀴에 매달려 돈 각도, jolt는 앞면이 덜컥하는 거리(px)
-  const act = { workers, angle: 0, speed: 0, ride: 0, jolt: 0, sounds: [], state: 'rest', scene: null };
+  const act = { workers, angle: 0, speed: 0, ride: 0, tug: 0, jolt: 0, sounds: [], state: 'rest', scene: null };
   let want = 0, // 앞면의 스크롤이 가리키는 각도
     quiet = 9, // 스크롤이 멈춘 뒤 지난 시간
     peak = 0, // 이번에 가장 빨랐던 빠르기
@@ -45,7 +45,7 @@ export function createAct() {
   // 손이 잡을 손잡이. 지나가면 다음 것으로 옮겨 잡는다
   const grab = (i, lag) => {
     const side = i ? 1 : -1,
-      a = act.angle * side - lag + SPOKE / 2,
+      a = (act.angle + act.tug) * side - lag + SPOKE / 2,
       up = a - Math.floor(a / SPOKE) * SPOKE - SPOKE / 2 + lag; // 바퀴 옆에서 위로 올라간 각도
     return [side * Math.cos(up) * RIM, HUB + Math.sin(up) * RIM, FACE + 0.1];
   };
@@ -137,24 +137,39 @@ export function createAct() {
     }
     shake = Math.max(0, shake - dt);
     act.jolt = shake ? Math.sin((0.5 - shake) * 38) * 9 * (shake / 0.5) ** 2 : 0;
+    act.tug *= Math.exp(-dt * 9);
     if (act.scene) act.scene.t += dt;
     workers.forEach((worker, i) => {
       const { body } = worker;
       worker.t += dt;
       body.hold = null;
       if (act.scene) {
-        if (
-          caught(body, act.scene.t, dt, {
-            ...act.scene,
-            order: act.scene.order + i,
-            home: { x: worker.home.x * 1.15, z: FACE + 0.35 },
-            room: 0.2,
-          }) &&
-          i === 1
-        ) {
-          // prettier-ignore
+        const { scene } = act,
+          over = caught(body, scene, dt, {
+            order: scene.order + i,
+            // 둘이 박자를 맞춰 춤춘다. 팔을 번갈아 들고 엉덩이를 흔든다
+            slack: t => {
+              const a = t * 7.5,
+                s = Math.sin(a);
+              body.set({ ...STAND, y: 0.37 + Math.abs(Math.cos(a)) * 0.04, turn: 0.35, roll: s * 0.24, look: s * 0.3, wide: 0.14, lx: 0.14, ly: 0.06 + s * 0.26, lz: 0.05, rx: 0.14, ry: 0.06 - s * 0.26, rz: 0.05 }); // prettier-ignore
+              glide(body, 'x', worker.home.x * 1.15 + s * 0.06, dt);
+              glide(body, 'z', FACE + 0.4, dt);
+            },
+            // 서로 반대로 돌린다. 바퀴는 제자리에서 덜컹거리기만 한다
+            work: s => {
+              const pull = Math.sin(s * 15);
+              body.set({ ...HAUL, turn: facing(i), y: 0.32 + pull * 0.04 * (i ? -1 : 1), lean: -0.18 + pull * 0.3, shrug: 0.09 });
+              body.hold = [grab(i, 0.12), grab(i, -0.4)];
+              glide(body, 'x', worker.home.x, dt);
+              glide(body, 'z', worker.home.z, dt);
+              if (i) return;
+              act.tug = pull * 0.16;
+              if (Math.sin((s - dt) * 15) < 0 && pull >= 0) act.sounds.push('creak');
+            },
+          });
+        if (over && i === 1) {
           act.scene = null;
-          workers.forEach(w => enter(w, 'rest'));
+          workers.forEach(w => enter(w, scene.first ? 'sigh' : 'rest'));
         }
       } else {
         play[worker.state](worker, i, dt);

@@ -184,7 +184,10 @@ try {
     await page.mouse.up();
     await step(page, 1.6);
     ok('놓으면 마저 뒤집힌다', (await turned(page)) === 1);
-    ok('다섯 명이 얼어붙어 있다', await page.evaluate(() => app.parts.every(p => p.back.act.scene?.first && p.back.act.scene.t < 2)));
+    ok('첫 장면이 시작된다', await page.evaluate(() => app.parts.every(p => p.back.act.scene?.first && p.back.act.scene.t < 4)));
+    ok('뒤집은 뒤에도 치던 입력창이 골라져 있다', await input.evaluate(i => i === document.activeElement));
+    await page.keyboard.type('?');
+    ok('뒤집자마자 친 글자도 들어간다', (await input.inputValue()).endsWith('hand?'));
     await step(page, 7);
 
     /* 뒷면에서 가리키고 누르고 치기 */
@@ -203,7 +206,7 @@ try {
     await page.mouse.click(...(await spot('input')));
     await page.keyboard.press('End');
     await page.keyboard.type('!');
-    ok('뒷면에서도 글자를 칠 수 있다', (await input.inputValue()).endsWith('hand!'));
+    ok('뒷면에서도 글자를 칠 수 있다', (await input.inputValue()).endsWith('hand?!'));
     await step(page, 1);
     await page.keyboard.press('Escape');
     await step(page, 1.6);

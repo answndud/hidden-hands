@@ -1,7 +1,7 @@
 // 단추 한 벌: 앞모습 + 뒷면의 연기. 앞에서는 매끈한 단추, 뒤에서는 일꾼이 받치고 있는 나무 상자.
 import * as THREE from 'three';
 import { createDoll } from '../worker/doll.js';
-import { block, drawn, paint, wood } from '../worker/material.js';
+import { block, drawn, glowing, paint, wood } from '../worker/material.js';
 import { createAct, faceAt } from './button-act.js';
 
 function front(spec) {
@@ -28,8 +28,8 @@ function back({ w, unit, spec }) {
 
   /* 상자: 파란 단추의 뒤. 나무 틀에 종이를 발라 앞면의 글자가 거꾸로 비친다 */
   const box = new THREE.Group(),
-    frame = wood('#c99a62', '#9a6d3c', { seed: 5 }),
-    rail = wood('#c99a62', '#9a6d3c', { seed: 6, repeat: [1, 1] }),
+    frame = wood('#cfa878', '#94703f', { seed: 5 }),
+    rail = wood('#cfa878', '#94703f', { seed: 6 }),
     blue = paint('#1f5eff', 0.6),
     T = 0.085;
   const bar = (...size) => box.add(block(...size));
@@ -41,21 +41,20 @@ function back({ w, unit, spec }) {
   for (const s of [-1, 1]) bar(T, 1 - T * 2, 0.07, s * (w / 2 - T / 2), 0.5, -0.035, frame);
   const paper = new THREE.Mesh(
     new THREE.PlaneGeometry(w - T * 2, 1 - T * 2),
-    new THREE.MeshStandardMaterial({
-      roughness: 1,
-      map: drawn(1024, Math.round((1024 * (1 - T * 2)) / (w - T * 2)), (c, cw, ch) => {
-        c.fillStyle = '#b9cdfb';
+    glowing(
+      drawn(1024, Math.round((1024 * (1 - T * 2)) / (w - T * 2)), (c, cw, ch) => {
+        c.fillStyle = '#a9c2ff';
         c.fillRect(0, 0, cw, ch);
         const px = cw / (w - T * 2) / unit; // 앞면의 1px
         c.translate(cw / 2, ch / 2);
         c.scale(-px, px);
-        c.fillStyle = '#eef3ff';
+        c.fillStyle = '#ffffff';
         c.font = '600 18px "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif';
         c.textAlign = 'center';
         c.textBaseline = 'middle';
         c.fillText(spec.label, 0, 0);
       }),
-    }),
+    ),
   );
   paper.position.set(0, 0.5, -0.045);
   paper.receiveShadow = true;

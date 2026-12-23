@@ -13,35 +13,108 @@ export function drawn(width, height, draw) {
   return texture;
 }
 
-// 세로로 흐르는 나뭇결
-export function wood(light, dark, { seed = 1, lines = 46, repeat = [1, 1] } = {}) {
-  const map = drawn(128, 256, (c, w, h) => {
+// 세로로 흐르는 나뭇결. 넓은 얼룩, 가는 결, 옹이의 차례로 덧그린다
+export function wood(light, dark, { seed = 1, lines = 60, rough = 0.62 } = {}) {
+  const map = drawn(256, 512, (c, w, h) => {
     const r = random(seed);
     c.fillStyle = light;
     c.fillRect(0, 0, w, h);
-    c.strokeStyle = dark;
-    for (let i = 0; i < lines; i++) {
-      const x = r() * w,
-        bend = (r() - 0.5) * 14;
-      c.globalAlpha = 0.08 + r() * 0.3;
-      c.lineWidth = 0.6 + r() * 1.8;
+    c.strokeStyle = c.fillStyle = dark;
+    const knots = Array.from({ length: 2 }, () => [r() * w, (0.15 + r() * 0.7) * h, 5 + r() * 6]);
+    // 결은 옹이를 비켜 흐른다. 위아래로 이어 붙여도 끊기지 않는다
+    const grain = (x, wave, phase) => {
       c.beginPath();
-      c.moveTo(x, -5);
-      c.bezierCurveTo(x + bend, h * 0.3, x - bend, h * 0.7, x, h + 5);
+      for (let y = -8; y <= h + 8; y += 8) {
+        let at = x + Math.sin((y / h) * Math.PI * 2 + phase) * wave;
+        for (const [kx, ky, size] of knots)
+          at += Math.sign(at - kx || 1) * size * 1.5 * Math.exp(-(((at - kx) / (size * 2.2)) ** 2) - ((y - ky) / (size * 3)) ** 2);
+        c.lineTo(at, y);
+      }
       c.stroke();
+    };
+    for (let i = 0; i < 12; i++) {
+      c.globalAlpha = 0.05 + r() * 0.08;
+      c.lineWidth = 10 + r() * 26;
+      grain(r() * w, 5, r() * 6);
     }
+    for (let i = 0; i < lines; i++) {
+      c.globalAlpha = 0.1 + r() * 0.28;
+      c.lineWidth = 0.6 + r() * 1.5;
+      grain((i / lines) * w + r() * 3, 3, 1);
+    }
+    for (const [x, y, size] of knots)
+      for (let k = 3; k > 0; k--) {
+        c.globalAlpha = 0.25;
+        c.beginPath();
+        c.ellipse(x, y, (size * k) / 4, (size * k) / 2.6, 0, 0, 7);
+        c.fill();
+      }
   });
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(...repeat);
-  return new THREE.MeshStandardMaterial({ map, roughness: 0.72 });
+  return new THREE.MeshStandardMaterial({ map, roughness: rough });
 }
 export const paint = (color, roughness) => new THREE.MeshStandardMaterial({ color, roughness });
-export const brass = () => new THREE.MeshStandardMaterial({ color: '#b98a35', roughness: 0.35, metalness: 0.6 });
+export const brass = () => new THREE.MeshStandardMaterial({ color: '#d3a04a', roughness: 0.28, metalness: 0.85 });
 
-// 깎은 나무토막 하나
+// 깎은 나무토막 하나. 모서리를 둥글려 빛이 걸리게 하고, 나뭇결은 어떤 크기든 같은 굵기로 긴 쪽을 따라 흐른다
 export function block(sx, sy, sz, x, y, z, material) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), material);
+  const size = [sx, sy, sz],
+    geometry = new THREE.BoxGeometry(sx, sy, sz, 3, 3, 3),
+    { position: p, normal: n, uv } = geometry.attributes,
+    round = Math.min(0.022, Math.min(...size) * 0.3),
+    long = size.indexOf(Math.max(...size)),
+    r = random(Math.round(x * 97 + y * 57 + z * 31 + sx * 13)),
+    shift = [r(), r()];
+  const at = [0, 0, 0],
+    out = [0, 0, 0];
+  for (let i = 0; i < p.count; i++) {
+    const face = [n.getX(i), n.getY(i), n.getZ(i)].findIndex(v => Math.abs(v) > 0.5);
+    for (let k = 0; k < 3; k++) {
+      const half = size[k] / 2,
+        v = p.getComponent(i, k),
+        inner = Math.sign(v) * (half - round);
+      at[k] = inner;
+      out[k] = Math.abs(v) > half - 1e-6 ? Math.sign(v) : 0;
+    }
+    const length = Math.hypot(...out);
+    for (let k = 0; k < 3; k++) {
+      p.setComponent(i, k, at[k] + (out[k] / length) * round);
+      n.setComponent(i, k, out[k] / length);
+    }
+    const along = face === long ? (long + 1) % 3 : long,
+      across = 3 - face - along;
+    uv.setXY(i, p.getComponent(i, across) * 0.9 + shift[0], p.getComponent(i, along) * 0.45 + shift[1]);
+  }
+  const m = new THREE.Mesh(geometry, material);
   m.position.set(x, y, z);
   m.castShadow = m.receiveShadow = true;
   return m;
 }
+
+// 번지는 얼룩. 발밑과 구석의 그늘, 작업등이 비춘 자리에 쓴다. 진짜로 계산한 빛보다 훨씬 가볍다
+let spot = null;
+export function smudge(color, opacity, w, h) {
+  spot ??= drawn(128, 128, (c, s) => {
+    const g = c.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+    for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, `rgb(255 255 255 / ${((1 - i / 8) ** 2 * (1 + i / 4)).toFixed(3)})`);
+    c.fillStyle = g;
+    c.fillRect(0, 0, s, s);
+  });
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, h),
+    new THREE.MeshBasicMaterial({
+      map: spot,
+      color,
+      opacity,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    }),
+  );
+  return m;
+}
+
+// 앞에서 드는 빛이 비치는 종이
+export const glowing = map =>
+  new THREE.MeshStandardMaterial({ map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.42, roughness: 1 });

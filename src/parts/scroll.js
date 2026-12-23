@@ -25,8 +25,8 @@ function back() {
 
   /* 바퀴. 여덟 손잡이 가운데 하나만 파랗게 칠해 도는 것이 보인다 */
   const wheel = new THREE.Group(),
-    oak = wood('#a9743f', '#6f4722', { seed: 4 }),
-    pale = wood('#d6ac74', '#a87a45', { seed: 8 }),
+    oak = wood('#a5805a', '#6b4c30', { seed: 4 }),
+    pale = wood('#d2b48c', '#9c7c56', { seed: 8 }),
     blue = paint('#1f5eff', 0.7);
   wheel.position.set(0, HUB, 0.34);
   const disc = (r, depth, z, material) => {
@@ -49,6 +49,7 @@ function back() {
   const rim = new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.032, 8, 40), oak);
   rim.castShadow = true;
   rim.position.z = 0.05;
+  rim.receiveShadow = true;
   wheel.add(rim);
   for (let i = 0; i < 8; i++) {
     const spoke = new THREE.Group();
@@ -77,9 +78,9 @@ function back() {
   lift.add(group);
 
   const draw = () => {
-    wheel.rotation.z = act.angle;
+    wheel.rotation.z = act.angle + act.tug;
     rider.rotation.z = act.ride;
-    dolls.forEach((doll, i) => doll.pose(act.workers[i].body, 0));
+    dolls.forEach((doll, i) => doll.pose(act.workers[i].body, 0, !i || !act.ride));
   };
   return { group: lift, act, on: act.on, step: act.step, draw, face: () => 0.02 };
 }

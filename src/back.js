@@ -3,18 +3,51 @@
 import * as THREE from 'three';
 import { EYE } from './sheet.js';
 import { clamp, ease, random } from './util.js';
-import { block, drawn, paint, wood } from './worker/material.js';
+import { block, drawn, glowing, paint, smudge, wood } from './worker/material.js';
 
 const DEEP = 2.3; // 일꾼이 딛는 선반의 깊이
+
+// 물건에 비치는 둘레: 위에는 따뜻한 작업등, 뒤에는 환한 종이 창, 아래에는 나무 바닥에서 되비친 빛.
+// 그림 파일 없이 작은 방을 지어 HDR 환경광으로 굽는다. 한 번만 구우므로 돌리는 동안에는 거의 공짜다
+function surroundings(renderer) {
+  const room = new THREE.Scene(),
+    put = (color, power, w, h, x, y, z) => {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, 0.1),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) }),
+      );
+      m.position.set(x, y, z);
+      m.lookAt(0, 0, 0);
+      room.add(m);
+    };
+  room.add(new THREE.Mesh(new THREE.SphereGeometry(20, 16, 12), new THREE.MeshBasicMaterial({ color: '#83838a', side: THREE.BackSide })));
+  put('#dfe9ff', 1.7, 26, 20, 0, 2, -10);
+  put('#b7a28c', 0.8, 30, 30, 0, -9, 4);
+  put('#fff8ee', 9, 5, 4, 5, 11, 7);
+  put('#ffeeda', 4, 3, 7, -10, 4, 7);
+  const baker = new THREE.PMREMGenerator(renderer),
+    { texture } = baker.fromScene(room, 0.03);
+  baker.dispose();
+  return texture;
+}
 
 export function createBack(canvas, { unit, yaw }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.toneMapping = THREE.NeutralToneMapping; // 밝은 데가 하얗게 뭉개지지 않는다
   const scene = new THREE.Scene(),
     camera = new THREE.PerspectiveCamera(30, 1, 1, 400);
-  scene.background = new THREE.Color('#2b2521');
+  // 뒤의 어두운 작업장. 가운데가 은은하게 밝다
+  scene.background = drawn(256, 256, (c, w, h) => {
+    const g = c.createRadialGradient(w / 2, h * 0.4, 0, w / 2, h / 2, w * 0.75);
+    g.addColorStop(0, '#4d3f34');
+    g.addColorStop(1, '#1d1713');
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+  });
+  scene.environment = surroundings(renderer);
+  scene.environmentIntensity = 0.85;
   // sheet는 화면의 가운데를 축으로 도는 종이, page는 앞면의 왼쪽 위가 원점, rear는 뒤에서 본 자리(x가 뒤집힌다)
   const sheet = new THREE.Group(),
     page = new THREE.Group(),
@@ -25,15 +58,14 @@ export function createBack(canvas, { unit, yaw }) {
   page.add(rear);
 
   /* 빛: 종이 창에서 비쳐 드는 찬 빛과 매달린 작업등의 따뜻한 빛 */
-  const lamp = new THREE.DirectionalLight('#fff0da', 1.9);
+  const lamp = new THREE.DirectionalLight('#fff4e6', 2.1);
   lamp.castShadow = true;
   lamp.shadow.mapSize.set(2048, 2048);
-  lamp.shadow.radius = 2;
-  lamp.shadow.normalBias = 0.02;
-  scene.add(new THREE.HemisphereLight('#ffffff', '#cdbba4', 1.7));
+  lamp.shadow.radius = 2.2;
+  lamp.shadow.normalBias = 0.045;
 
-  const pine = wood('#c8a274', '#9c7446', { seed: 9, repeat: [1, 8] }),
-    plank = wood('#b98d5b', '#80592f', { seed: 12, repeat: [5, 0.5] }),
+  const pine = wood('#c9aa82', '#93744f', { seed: 9 }),
+    planks = [wood('#cdb08a', '#8f7150', { seed: 12 }), wood('#c2a37c', '#846645', { seed: 21 }), wood('#d6bc98', '#98795a', { seed: 33 })],
     sack = paint('#b7a27c', 1),
     iron = paint('#3a4048', 0.5),
     glow = new THREE.MeshBasicMaterial({ color: '#ffe9b8' });
@@ -75,10 +107,10 @@ export function createBack(canvas, { unit, yaw }) {
   function wall(ink) {
     const r = Math.min(1.5, 4000 / Math.max(W, H)),
       map = drawn(Math.round(W * r), Math.round(H * r), (c, w, h) => {
-        c.fillStyle = '#e2eafa';
+        c.fillStyle = '#d6e0f3';
         c.fillRect(0, 0, w, h);
         c.scale(r, r);
-        c.fillStyle = '#b3c1da';
+        c.fillStyle = '#a3b2d0';
         c.textBaseline = 'middle';
         for (const line of ink) {
           c.font = line.font;
@@ -88,13 +120,28 @@ export function createBack(canvas, { unit, yaw }) {
       });
     map.wrapS = THREE.RepeatWrapping;
     map.repeat.x = -1;
-    const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(W / unit, H / unit),
-      new THREE.MeshStandardMaterial({ map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.4, roughness: 1 }),
-    );
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(W / unit, H / unit), glowing(map));
     m.position.set(-W / unit / 2, -H / unit / 2, 0);
     m.receiveShadow = true;
     return m;
+  }
+
+  // 얼룩이 종이나 선반 밖으로 새지 않게 양옆을 자른다
+  function trim(m, left, right) {
+    const { position: p, uv } = m.geometry.attributes,
+      { width } = m.geometry.parameters;
+    for (let i = 0; i < p.count; i++) {
+      const x = clamp(m.position.x + p.getX(i), left, right) - m.position.x;
+      p.setX(i, x);
+      uv.setX(i, x / width + 0.5);
+    }
+  }
+
+  // 널빤지를 나란히 깐 바닥. 조금씩 다른 나무라 이음매가 보인다
+  function boards(to, wide, deep, x, y, z, seed) {
+    const n = Math.round(deep / 0.36),
+      each = deep / n;
+    for (let i = 0; i < n; i++) to.add(block(wide, 0.1, each - 0.012, x, y - 0.05, z + (i + 0.5) * each, planks[(i * 2 + seed) % 3]));
   }
 
   // 한 층: 선반, 받침, 작업등, 그리고 일꾼이 닿지 않는 자리의 잡동사니
@@ -104,7 +151,17 @@ export function createBack(canvas, { unit, yaw }) {
       wide = right - left,
       mid = (left + right) / 2,
       r = random(seed);
-    rear.add(block(wide, 0.1, DEEP, mid, y - 0.05, DEEP / 2, plank), block(wide, 0.16, 0.08, mid, y - 0.13, DEEP - 0.06, pine));
+    boards(rear, wide, DEEP, mid, y, 0, seed);
+    rear.add(block(wide, 0.13, 0.08, mid, y - 0.16, DEEP - 0.12, pine));
+    // 벽과 선반이 만나는 구석, 선반 밑의 그늘
+    const nook = smudge('#3a2412', 0.5, wide * 1.1, 0.7),
+      under = smudge('#4a4f66', 0.5, wide * 1.15, 1.5);
+    nook.rotation.x = -Math.PI / 2;
+    nook.position.set(mid, y + 0.003, 0);
+    under.position.set(mid, y - 0.2, 0.006);
+    trim(nook, left, right);
+    trim(under, 0.16 - W / unit, -0.16);
+    rear.add(nook, under);
     for (const p of [Math.max(left + 0.1, x - w / 2 - 1.6), Math.min(right - 0.1, x + w / 2 + 1.6)]) {
       const brace = block(0.09, 1.9, 0.09, p, y - 0.78, 0.85, pine);
       brace.rotation.x = 0.95;
@@ -116,6 +173,15 @@ export function createBack(canvas, { unit, yaw }) {
       bulb = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 8), glow);
     shade.position.set(lx, y + 2.35, 1.1);
     bulb.position.set(lx, y + 2.27, 1.1);
+    // 작업등이 벽과 바닥에 번진다
+    const wash = smudge('#ffe2ab', 0.42, 5, 4.4),
+      pool = smudge('#ffe2ab', 0.3, 3.2, 2.3);
+    wash.position.set(lx - 0.55, y + 1.75, 0.008);
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(lx, y + 0.005, 1.1);
+    trim(wash, 0.16 - W / unit, -0.16);
+    trim(pool, left, right);
+    rear.add(wash, pool);
     rear.add(shade, bulb, block(0.015, 1.2, 0.015, lx, y + 3, 1.1, iron), block(0.07, 0.07, 1.2, lx, y + 3.6, 0.6, pine));
     // 모래주머니와 사다리. 자리가 있을 때만
     const clear = w / 2 + 1.35;
@@ -174,7 +240,7 @@ export function createBack(canvas, { unit, yaw }) {
       });
       if (!crew) return;
       // 바퀴를 돌리는 일꾼들의 발판. 두 줄에 매달려 화면을 따라 오르내린다
-      crew.group.add(block(crew.w, 0.1, 1.4, 0, -0.05, 0.75, plank));
+      boards(crew.group, crew.w, 1.4, 0, 0, 0.05, 2);
       for (const s of [-1, 1]) crew.group.add(block(0.03, 60, 0.03, s * (crew.w / 2 - 0.08), 30, 0.75, sack));
     },
     resize() {
@@ -210,7 +276,7 @@ export function createBack(canvas, { unit, yaw }) {
         crew.group.position.set(-w + Math.max(crew.w / 2 + 0.25, w * 0.14), -(y - shown * (w > 12 ? 0.3 : 0.66)) / unit, 0);
       }
       lamp.target.position.set(-x / unit, -y / unit, 0);
-      lamp.position.copy(lamp.target.position).add(new THREE.Vector3(5, 15, 12));
+      lamp.position.copy(lamp.target.position).add(new THREE.Vector3(6, 12, 15));
       const half = Math.min(15, Math.max(shown, Math.min(W, view.w / scale) / 2) / unit + 1);
       Object.assign(lamp.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: 50 });
       lamp.shadow.camera.updateProjectionMatrix();

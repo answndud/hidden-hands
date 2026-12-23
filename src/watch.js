@@ -70,6 +70,7 @@ export function watch(el, emit, page) {
 
   const presses = e => (e.key === 'Enter' || e.key === ' ') && el.tagName === 'BUTTON'; // 입력창의 빈칸은 글자다
   el.addEventListener('focus', () => {
+    if (page.quiet?.()) return;
     focus = el.matches(':focus-visible');
     if (focus) emit('move', { x: 0, y: 0 });
     update();

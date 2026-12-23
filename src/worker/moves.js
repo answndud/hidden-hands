@@ -29,51 +29,55 @@ export function sigh(body, t, turn = -0.45) {
 }
 
 /* ---------- 들킴 ---------- */
-export const FROZEN = 2; // 처음 뒤집었을 때 얼어붙어 있는 시간(초)
-const BUSY = 2.8; // 그 뒤에 일하는 척하는 시간
+// 처음 뒤집혔을 때의 차례(초). 0은 종이가 옆으로 선 순간이고, 0.5초쯤 뒤에 다 돌아온다.
+//   딴짓 → 한 명이 알아채고 줄줄이 굳는다 → 정적 → 한 명이 움찔하자 모두 일하는 척 → 갔나 살핀다 → 한숨
+const NOTICE = [0.62, 0.34, 0, 0.42, 0.5]; // 알아채는 차례. 활자로 저글링하던 이가 먼저, 졸던 이가 마지막
+export const SEEN = 1.25, // 첫 일꾼이 알아챈다
+  STILL = SEEN + 0.7, // 다섯 명이 모두 굳었다
+  RUSH = STILL + 2, // 허둥지둥 일하는 척한다
+  PEEK = RUSH + 2.7, // 멈추고 슬쩍 돌아본다
+  OVER = PEEK + 0.75;
 
-// 들킨 일꾼. first면 길게 얼어붙는다. order는 몇 번째 일꾼인가, eye는 보는 사람이 있는 쪽. 끝나면 true
-export function caught(body, t, dt, { first, order, eye, home, room = 0.45 }) {
-  const frozen = first ? FROZEN : 0.6,
-    start = frozen + order * 0.07,
-    end = start + (first ? BUSY : 1.3);
-  body.hold = null;
-  if (t < start) {
-    // 손발은 하던 그대로 굳고, 헬멧만 이쪽으로 돈다
-    if (t <= dt) body.set({ ...body.now, grip: 0, shrug: 0.09 });
-    body.vx = body.vz = 0;
-    body.set({ look: eye - body.to.turn, nod: -0.1 });
-    // 못 참고 한 명이 움찔한다. 그것을 보고 모두 움직인다
-    if (first && order === 0 && t > frozen - 0.32) body.set({ shrug: 0.15, lean: body.now.lean * 0.5 - 0.1 });
+// order는 몇 번째 일꾼인가, eye는 보는 사람이 있는 쪽. slack(t)은 딴짓, work(s)는 일하는 척. 끝나면 true
+export function caught(body, scene, dt, { order, slack, work }) {
+  const { t, first, eye } = scene,
+    notice = first ? SEEN + NOTICE[order % 5] : 0,
+    rush = (first ? RUSH : 0.6) + order * 0.06,
+    peek = first ? PEEK : rush + 1.2,
+    over = first ? OVER : peek;
+  const stare = () => body.set({ look: eye - body.to.turn, nod: -0.1 });
+  if (t < notice) {
+    slack(t);
     return false;
   }
-  if (t - dt < start) {
-    body.vh = 1.3;
-    body.stride = 0.09;
+  if (t < rush) {
+    if (t - dt < notice) {
+      // 손발은 하던 그대로 굳고, 헬멧만 홱 돈다
+      body.set({ ...body.now });
+      for (const name in body.speed) body.speed[name] = 0;
+      body.vx = body.vz = 0;
+      stare();
+      body.set({ shrug: Math.max(0.1, body.now.shrug) });
+    }
+    // 못 참고 한 명이 움찔한다. 그것을 보고 모두 움직인다
+    if (first && order === 0 && t > RUSH - 0.3) body.set({ shrug: 0.17, y: 0.33 });
+    return false;
   }
-  // 허둥지둥. 가끔 어깨 너머로 이쪽을 살핀다
-  const s = t - start,
-    peek = s % 1.05 > 0.72,
-    a = s * 24;
-  if (order % 3 === 0) {
-    // 멀쩡한 벽을 닦는다
-    body.set({ ...STAND, y: 0.36, lean: 0.25, turn: Math.PI, shrug: 0.05, wide: 0.13, lx: 0.1 + Math.sin(a) * 0.12, ly: 0.12 + Math.cos(a) * 0.12, lz: 0.26, rx: 0.1 - Math.sin(a) * 0.12, ry: 0.12 - Math.cos(a) * 0.12, rz: 0.26 }); // prettier-ignore
-    glide(body, 'x', home.x + Math.sin(s * 3) * room * 0.5, dt, 9, 1.6);
-    glide(body, 'z', home.z, dt);
-  } else if (order % 3 === 1) {
-    // 괜히 뛰어다닌다. 팔만 힘차다
-    const way = Math.sin(s * 4.2) > 0 ? 1 : -1;
-    body.stride = 0.08;
-    body.set({ ...STAND, y: 0.37, lean: 0.3, turn: (way * Math.PI) / 2, shrug: 0.06, lx: 0.06, ly: -0.12, lz: Math.sin(a * 0.8) * 0.24, rx: 0.06, ry: -0.12, rz: -Math.sin(a * 0.8) * 0.24 }); // prettier-ignore
-    glide(body, 'x', home.x + way * room, dt, 12, 2.4);
-    glide(body, 'z', home.z + 0.35, dt);
-  } else {
-    // 아무것도 없는 데를 두드린다
-    const beat = Math.max(0, Math.sin(a * 0.6));
-    body.set({ ...STAND, y: 0.33 - beat * 0.04, lean: 0.35 + beat * 0.3, turn: Math.PI - 0.7, shrug: 0.05, nod: 0.4, wide: 0.15, ...hands(0, 0.24 - beat * 0.4, 0.22) }); // prettier-ignore
-    glide(body, 'x', home.x, dt);
-    glide(body, 'z', home.z + 0.1, dt);
+  if (t < peek) {
+    if (t - dt < rush) {
+      body.vh = 1.3;
+      body.stride = 0.09;
+    }
+    const s = t - rush;
+    work(s);
+    if ((s + order * 0.23) % 1.1 > 0.82) stare(); // 가끔 어깨 너머로 이쪽을 살핀다
+    return false;
   }
-  if (peek) body.set({ look: eye - body.to.turn, nod: 0 });
-  return t > end;
+  // 갔나?
+  if (t - dt < peek) {
+    body.set({ ...body.now, shrug: 0.08 });
+    body.vx = body.vz = 0;
+    stare();
+  }
+  return t > over;
 }

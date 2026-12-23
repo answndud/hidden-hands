@@ -30,7 +30,7 @@ button {
   outline-offset: 3px;
 }
 .turned {
-  background: #2b2521;
+  background: #1d1713;
 }
 
 /* 뒷면. 앞면만 보일 때는 숨긴다 */
@@ -54,6 +54,17 @@ button {
   background: #fff;
   text-align: center;
   transform: translateY(var(--jolt, 0));
+}
+#front::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #1d1713;
+  opacity: var(--dim, 0);
+  pointer-events: none;
+}
+:root:not(.turned) #front::after {
+  display: none;
 }
 /* 뒷면을 보는 동안에도 키보드로 쓸 수 있게 자리는 남긴다 */
 .behind #front {

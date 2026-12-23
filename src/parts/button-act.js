@@ -149,8 +149,7 @@ export function createAct() {
       high = value.y;
     } else if (name === 'near') {
       act.near = true;
-      act.scene = null;
-      if (act.state === 'rest' || act.state === 'sigh') enter('tense');
+      if (!act.scene && (act.state === 'rest' || act.state === 'sigh')) enter('tense');
     } else if (name === 'leave') act.near = false;
     else if (name === 'release') act.held = false;
     else if (name === 'press') {
@@ -183,10 +182,33 @@ export function createAct() {
     act.depth = clamp(act.depth + speed * dt, 0, 1.06);
     if (act.scene) {
       act.scene.t += dt;
-      if (caught(body, act.scene.t, dt, { ...act.scene, home: { x: 0, z: faceAt(0) + 0.45 } })) {
+      const over = caught(body, act.scene, dt, {
+        order: act.scene.order,
+        // 단추에 기대 존다. 고개가 떨어지다 홱 들리고, 다시 떨어진다
+        slack: t => {
+          const doze = (t + 0.4) % 1.5;
+          body.set({ ...POSES.rest, y: 0.36 - doze * 0.03, nod: doze < 1.25 ? 0.2 + doze * 0.75 : -0.15, roll: doze * 0.12 });
+          goto(GAP.rest, dt, 5, 0.9);
+        },
+        // 이미 닫힌 단추를 온몸으로 민다. 발이 자꾸 미끄러진다
+        work: s => {
+          const slide = (s * 3.4) % 1;
+          body.stride = 0.08;
+          body.set({
+            ...POSES.strain,
+            lean: 0.75 + slide * 0.25,
+            y: 0.33 - slide * 0.06,
+            ahead: -0.12 - slide * 0.2,
+            shrug: 0.06 + tremble(0.015),
+          });
+          goto(GAP.push, dt, 12);
+        },
+      });
+      if (over) {
+        const { first } = act.scene;
         act.scene = null;
         aim = 0;
-        enter(act.near ? 'tense' : 'rest');
+        enter(act.near ? 'tense' : first ? 'sigh' : 'rest');
       }
     } else {
       play[act.state](act.t, dt);
