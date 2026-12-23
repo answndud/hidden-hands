@@ -1,6 +1,6 @@
 // 성능 기록 화면: 주소 뒤에 ?perf를 붙이면 나온다. 실제로 쓰는 창에서 잰다. 기록은 화면에만 보이고 어디로도 보내지 않는다.
 // "10분 돌리기"는 스스로 뒤집고 누르면서 잰다. 통과 기준은 SPEC.md의 것이다.
-export function createPerf({ stage, hero, flip, start }) {
+export function createPerf({ stage, page, flip, go }) {
   const box = document.createElement('div'),
     text = document.createElement('pre'),
     run = document.createElement('button'),
@@ -79,22 +79,21 @@ export function createPerf({ stage, hero, flip, start }) {
     work += cpu;
     bins[Math.min(399, Math.round(ms * 2))]++;
     if (ms > 25) slow++;
-    if (ms > 50) stops.push(`${hero.state}/${flip.k.toFixed(1)}:${Math.round(ms)}ms`);
+    if (ms > 50) stops.push(`${page().def.name}/${flip.k.toFixed(1)}:${Math.round(ms)}ms`);
     const now = performance.now(),
       minute = Math.floor((now - began) / 60000);
     if (minute > minutes.length) minutes.push(`${at(0.99)}`);
     if (auto) {
       const t = (now - began) / 1000;
       if (t > auto) ((auto = 0), (run.textContent = '10분 돌리기'));
-      // 40초마다: 뒤집고, 지켜보고, 세 번 누르고, 분필을 기다리고, 돌아온다
+      // 40초마다: 뒤집고, 지켜보고, 만져 보고, 돌아와서 다음 화면으로 옮긴다
       const beat = Math.floor(t % 40);
       if (beat !== turn) {
         turn = beat;
         if (beat === 2) flip.goal = 1;
         if (beat === 36) flip.goal = 0;
-        if (beat === 13) hero.on('near');
-        if ([14, 15, 19].includes(beat)) (hero.on('press'), start.click(), setTimeout(() => hero.on('release'), 120));
-        if (beat === 24) hero.on('leave');
+        page().demo(beat);
+        if (beat === 38) go(1 - go.at());
       }
     }
     if (now - shown > 500 && (!auto || now - shown > 1000)) {

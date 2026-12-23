@@ -152,7 +152,7 @@ export function fuse(group, keep = []) {
         data.normal.push(...v.fromBufferAttribute(a.normal, i).applyMatrix3(turn).normalize().toArray());
         data.uv.push(a.uv.getX(i), a.uv.getY(i));
       }
-      for (let i = 0; i < order.count; i++) index.push(base + order.getX(i));
+      for (let i = 0; i < (order ?? a.position).count; i++) index.push(base + (order ? order.getX(i) : i));
       m.removeFromParent();
       m.geometry.dispose();
     }

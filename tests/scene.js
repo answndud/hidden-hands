@@ -1,5 +1,6 @@
 // 첫 장면의 계산 검사. 브라우저 없이 끝난다: npm test
-import { ATLAS, BOARD, buildRoom, BUTTON } from '../src/scene/opening.js';
+import { ATLAS } from '../src/scene/shell.js';
+import { BOARD, buildRoom, BUTTON } from '../src/scene/opening.js';
 import { createHero, faceAt, FOUND } from '../src/scene/hero.js';
 import { random } from '../src/util.js';
 

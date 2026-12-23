@@ -1,18 +1,21 @@
-// 방 안에서 여러 번 튕긴 빛을 미리 계산해 light/opening.png에 담는다. 방의 물건이나 빛을 바꾸면 다시 돌린다: npm run bake
-// 해가 바로 비추는 빛은 담지 않는다. 그건 일꾼의 그림자와 함께 화면에서 바로 계산한다. 뒤에 적는 수는 점마다 쏘는 빛줄기의 수와 쓸 코어의 수(1이나 2)다: npm run bake -- 324 2
+// 방 안에서 여러 번 튕긴 빛을 미리 계산해 light/에 담는다. 방의 물건이나 빛을 바꾸면 다시 돌린다: npm run bake -- product
+// 해가 바로 비추는 빛은 담지 않는다. 그건 일꾼의 그림자와 함께 화면에서 바로 계산한다. 뒤에 적는 수는 점마다 쏘는 빛줄기의 수와 쓸 코어의 수(1이나 2)다: npm run bake -- product 324 2
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { getPriority, setPriority } from 'node:os';
 import { deflateSync, crc32 } from 'node:zlib';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
-import { ALBEDO, ATLAS, buildRoom, MORNING, RANGE, ROOM, SUN, WINDOW } from '../src/scene/opening.js';
+import { ALBEDO, ATLAS, RANGE } from '../src/scene/shell.js';
 
 if (getPriority() < 19) setPriority(19); // 다른 일에 지장이 없게 맨 뒤로 물러난다
-const { patches, height, piles } = buildRoom(),
+const scene = isMainThread ? process.argv[2] : workerData.scene;
+if (!/^[a-z]+$/.test(scene ?? '')) throw new Error('어느 장면을 구울지 적어 주세요: npm run bake -- opening');
+const { buildRoom, LIGHT, ROOM, sky, SUN } = await import(`../src/scene/${scene}.js`),
+  { patches, height, piles } = buildRoom(),
   N = ATLAS * height;
 
 if (isMainThread) {
   const began = Date.now(),
-    rays = Number(process.argv[2]) || 324,
+    rays = Number(process.argv[3]) || 324,
     shared = bytes => new SharedArrayBuffer(bytes),
     light = shared(N * 12),
     next = shared(N * 12),
@@ -21,7 +24,7 @@ if (isMainThread) {
     L = new Float32Array(light),
     X = new Float32Array(next),
     B = new Uint8Array(bad),
-    workers = Array.from({ length: Math.min(2, Number(process.argv[3]) || 1) }, () => new Worker(new URL(import.meta.url), { workerData: { light, next, sun, bad } })); // prettier-ignore
+    workers = Array.from({ length: Math.min(2, Number(process.argv[4]) || 1) }, () => new Worker(new URL(import.meta.url), { workerData: { scene, light, next, sun, bad } })); // prettier-ignore
   const pass = (kind, n) =>
     new Promise((done, fail) => {
       let at = 0,
@@ -127,7 +130,7 @@ if (isMainThread) {
     size.set([8, 2, 0, 0, 0], 8);
     const file = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', size), chunk('IDAT', deflateSync(lines, { level: 9 })), chunk('IEND', Buffer.alloc(0))]); // prettier-ignore
     mkdirSync(new URL('../light/', import.meta.url), { recursive: true });
-    writeFileSync(new URL('../light/opening.png', import.meta.url), file);
+    writeFileSync(new URL(`../light/${scene}.png`, import.meta.url), file);
     console.log(`${(file.length / 1024) | 0}KB, 가장 밝은 값 ${out.reduce((a, b) => Math.max(a, b), 0).toFixed(2)}`);
   }
 } else {
@@ -177,7 +180,7 @@ if (isMainThread) {
       albedo = ALBEDO[t.name];
     T.set([...t.p, ...t.e, ...t.f], i * 9);
     U.set([...t.u, ...t.du, ...t.dv], i * 6);
-    A.set([...albedo.map(a => Math.min(0.9, a * t.tint)), ...(t.name === 'paper' ? MORNING.paper : [0, 0, 0])], i * 6);
+    A.set([...albedo.map(a => Math.min(0.9, a * t.tint)), ...(t.name === 'paper' ? LIGHT.paper : [0, 0, 0])], i * 6);
     front[i] = t.name === 'front' ? 1 : 0;
   });
   const nb = new Float64Array(nodes.length * 6),
@@ -260,24 +263,19 @@ if (isMainThread) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  const wall = ROOM.left - 0.14;
   // 한 줄기가 가져오는 빛. 묻힌 자리에서 물건의 안쪽을 보면 -1
   function gather(ox, oy, oz, dx, dy, dz, out) {
     const h = trace(ox, oy, oz, dx, dy, dz, 60, false),
       d = h < 0 ? 60 : hitT;
-    if (dx < 0 && ox > wall) {
-      const t = (wall - ox) / dx,
-        y = oy + dy * t,
-        z = oz + dz * t;
-      if (t < d && y > WINDOW.y0 && y < WINDOW.y1 && z > WINDOW.z0 && z < WINDOW.z1) return add(out, MORNING.sky, 0.5 + Math.max(0, dy));
-    }
+    const open = sky(ox, oy, oz, dx, dy, dz);
+    if (open && open < d) return add(out, LIGHT.sky, 0.5 + Math.max(0, dy));
     if (h < 0 || (dz > 0 && oz < ROOM.deep && (ROOM.deep + 0.05 - oz) / dz < d))
-      return dz > -0.1 ? add(out, MORNING.fill, 0.6 + Math.max(0, dy) * 1.6) : 0;
+      return dz > -0.1 ? add(out, LIGHT.fill, 0.6 + Math.max(0, dy) * 1.6) : 0;
     if (inside) return d < 0.6 ? -1 : 0;
     const x = Math.round(U[h * 6] + U[h * 6 + 2] * hitU + U[h * 6 + 4] * hitV),
       y = Math.round(U[h * 6 + 1] + U[h * 6 + 3] * hitU + U[h * 6 + 5] * hitV),
       i = y * ATLAS + x;
-    for (let c = 0; c < 3; c++) out[c] += A[h * 6 + c] * (L[i * 3 + c] + S[i] * MORNING.sun[c]) + A[h * 6 + 3 + c];
+    for (let c = 0; c < 3; c++) out[c] += A[h * 6 + c] * (L[i * 3 + c] + S[i] * LIGHT.sun[c]) + A[h * 6 + 3 + c];
     return 0;
   }
   const add = (out, light, k) => {
@@ -301,7 +299,7 @@ if (isMainThread) {
         if (kind === 'sun') {
           let sum = 0;
           const cos = nx * SUN[0] + ny * SUN[1] + nz * SUN[2];
-          if (cos > 0) for (let k = 0; k < 4; k++) sum += trace(ox, oy, oz, SUN[0] + (rnd() - 0.5) * 0.02, SUN[1] + (rnd() - 0.5) * 0.02, SUN[2] + (rnd() - 0.5) * 0.02, 60, true) ? 0 : 0.25; // prettier-ignore
+          if (cos > 0 && sky(ox, oy, oz, ...SUN)) for (let k = 0; k < 4; k++) sum += trace(ox, oy, oz, SUN[0] + (rnd() - 0.5) * 0.02, SUN[1] + (rnd() - 0.5) * 0.02, SUN[2] + (rnd() - 0.5) * 0.02, 60, true) ? 0 : 0.25; // prettier-ignore
           S[at] = sum * Math.max(0, cos);
           continue;
         }

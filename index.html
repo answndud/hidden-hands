@@ -16,15 +16,36 @@
 <main id="front">
   <header>
     <p class="brand">무인</p>
-    <p class="state"><span>오전 9:00</span><span class="open">영업 중</span><span>근무 인원 <b>0</b>명</span></p>
+    <p class="state"><span id="clock" data-dry>오전 9:00</span><span class="open">영업 중</span><span>근무 인원 <b>0</b>명</span></p>
   </header>
-  <section class="opening">
-    <h1>아무도 <br>없습니다.</h1>
-    <p class="lead">주문도, 재고도, 정산도 저절로 됩니다. <br>무인은 사람의 손이 닿지 않는 가게입니다.</p>
-    <div class="hold"><button type="button" id="start" data-dry><span>지금 시작하기</span></button></div>
-    <p class="said" role="status" data-dry></p>
-  </section>
+  <div id="track">
+    <section class="opening">
+      <h1>아무도 <br>없습니다.</h1>
+      <p class="lead">주문도, 재고도, 정산도 저절로 됩니다. <br>무인은 사람의 손이 닿지 않는 가게입니다.</p>
+      <div class="hold"><button type="button" id="start" class="keep" data-dry><span>지금 시작하기</span></button></div>
+      <p class="said" role="status" data-dry></p>
+    </section>
+    <section class="product">
+      <h2>가게가 스스로 <br>움직입니다.</h2>
+      <p class="lead">주문이 들어오면 알아서 받고, 세고, 그립니다. <br>손댈 일이 없습니다.</p>
+      <div class="board">
+        <p class="name" style="--x: -4.45">오늘 처리한 주문</p>
+        <p class="wheels" role="img" aria-label="오늘 처리한 주문 수" data-dry><span><i><b>0</b><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b><b>7</b><b>8</b><b>9</b><b>0</b></i></span><span><i><b>0</b><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b><b>7</b><b>8</b><b>9</b><b>0</b></i></span><span><i><b>0</b><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b><b>7</b><b>8</b><b>9</b><b>0</b></i></span><span><i><b>0</b><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b><b>7</b><b>8</b><b>9</b><b>0</b></i></span></p>
+        <p class="note">사람이 처리한 주문 <b>0</b>건</p>
+        <p class="name" style="--x: -1.7">이번 주</p>
+        <ol class="week" aria-hidden="true"><li>월</li><li>화</li><li>수</li><li>목</li><li>금</li><li>토</li></ol>
+        <div id="today" class="keep" role="slider" tabindex="0" aria-label="오늘의 막대. 위아래로 끌 수 있습니다" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="60" data-dry></div>
+        <p class="day">오늘</p>
+        <p class="name" style="--x: 2.42">직접 해 보기</p>
+        <button type="button" id="order" class="keep" data-dry><span>주문 넣기</span></button>
+        <div class="slot" aria-hidden="true" data-dry><div class="ticket"><u></u><u></u><u></u><u></u></div></div>
+        <ul class="steps" data-dry><li>접수</li><li>집계</li><li>반영</li></ul>
+      </div>
+      <p class="said" role="status" data-dry></p>
+    </section>
+  </div>
 </main>
+<nav id="scenes" aria-label="장면"><button type="button" aria-label="첫 화면"></button><button type="button" aria-label="운영 화면"></button></nav>
 <button type="button" id="corner"><span class="label">뒤집지 마세요</span><i aria-hidden="true"></i></button>
 <script type="module" src="src/scene/main.js"></script>
 </body>

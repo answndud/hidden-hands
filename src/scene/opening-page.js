@@ -1,0 +1,62 @@
+// 첫 장면의 앞면: 약속 한 줄과 단추 하나.
+import { clamp } from '../util.js';
+import { watch } from '../watch.js';
+import { createHero } from './hero.js';
+import * as def from './opening.js';
+import { furnishOpening } from './opening-props.js';
+
+export function createOpening(stage) {
+  const section = document.querySelector('.opening'),
+    start = section.querySelector('#start'),
+    said = section.querySelector('.said'),
+    hero = createHero();
+  let spot = null;
+  const page = {
+    def,
+    furnish: furnishOpening,
+    section,
+    actor: hero,
+    clock: '오전 9:00',
+    scene: '페이지의 뒷면. 아침 볕이 드는 작업장에서 나무 인형 일꾼 한 명이 파란 단추를 등으로 받치고 있습니다',
+    anchor() {
+      start.style.setProperty('--in', 0);
+      const r = start.parentElement.getBoundingClientRect(),
+        unit = r.height / def.BUTTON.h;
+      spot = { left: r.left, top: r.top, width: r.width, height: r.height };
+      return { x: r.left + r.width / 2, y: r.bottom + def.BUTTON.y * unit, unit };
+    },
+    spot: () => spot,
+    // 다가갔을 때 화면 가운데에 둘 자리와 주인공이 차지할 높이
+    frame: wide => ({ x: clamp(hero.body.x * 0.45, -1.3, 0.6) + (wide ? 0.12 : 0), y: wide ? 1.5 : 1.7, tall: wide ? 0.205 : 0.135 }),
+    flipped: () => hero.flipped(),
+    step(dt) {
+      hero.step(dt);
+    },
+    paint() {
+      hero.sounds.length = 0; // 소리는 녹음이 오면 여기서 튼다
+      start.style.setProperty('--in', (hero.depth + Math.sin(performance.now() * 0.07) * 0.025 * hero.shake * (hero.depth > 0.05)).toFixed(3)); // prettier-ignore
+    },
+    near: () => hero.near,
+    // 성능을 잴 때 스스로 눌러 본다. beat는 40초 가운데 몇 초째인가
+    demo(beat) {
+      if (beat === 13) hero.on('near');
+      if ([14, 15, 19].includes(beat)) (hero.on('press'), start.click(), setTimeout(() => hero.on('release'), 120));
+      if (beat === 24) hero.on('leave');
+    },
+  };
+  watch(start, (name, value) => {
+    if (name !== 'move') return hero.on(name, value);
+    const unit = spot.height / def.BUTTON.h;
+    hero.on('move', { x: -value.x / unit, y: 0.5 - value.y / unit });
+  }, {
+    at: e => (stage.behind() ? stage.now === page && page.set?.at(e) : stage.now === page && { x: e.clientX, y: e.clientY }),
+    rect: () => spot,
+    back: e => stage.now === page && stage.behind() && e.target === stage.canvas,
+    poke: () => start.click(),
+  }); // prettier-ignore
+  start.addEventListener('click', () => {
+    said.textContent = '시작되었습니다. 앞으로는 아무것도 하지 않으셔도 됩니다.';
+    said.classList.add('on');
+  });
+  return page;
+}

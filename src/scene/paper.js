@@ -1,6 +1,6 @@
 // 앞면의 글자가 거꾸로 비치는 종이 벽. 앞면의 HTML에서 줄마다 자리와 글꼴을 재서, 뒤에서 본 대로 그린다.
 import { random } from '../util.js';
-import { PAPER } from './opening.js';
+import { PAPER } from './shell.js';
 
 export function readInk(root) {
   const lines = [],

@@ -1,26 +1,18 @@
 // 첫 장면의 방. 1은 일꾼의 키, 바닥이 y = 0, 앞면의 단추 한가운데가 x = 0, 종이가 z = 0이고 보는 쪽이 +z다.
 import { createShapes, mesh, pack } from './shapes.js';
+import { ATLAS, carpentry, PAPER } from './shell.js';
 
 export const ROOM = { left: -6.4, right: 6.2, top: 5.7, deep: 4.4 },
   BUTTON = { w: 3.5, h: 0.84, y: 0.1 }, // 단추의 크기. 앞면의 CSS와 같다(scene.css의 --u)
-  PAPER = { x: 11, down: 6, up: 9 }, // 종이 벽이 덮는 넓이
   BOARD = { x: -3.05, y: 1.02, w: 1.35, h: 0.84 }, // 몇 번 눌렸는지 적는 판
   PAST = 151, // 우리가 오기 전에 이미 이만큼 눌렸다
   DRAWING = { x: 3.05, y: 1.72, w: 0.86, h: 0.64 },
-  LAMP = [1.75, 3.05, 1.7],
-  ATLAS = 1024;
+  LAMP = [1.75, 3.05, 1.7];
 
 // 아침 해는 왼쪽 벽의 창으로 낮게 든다
 export const SUN = (v => v.map(c => c / Math.hypot(...v)))([-0.87, 0.43, 0.27]),
   WINDOW = { y0: 1.8, y1: 4.8, z0: 1.05, z1: 3.7 };
 
-// 빛을 튕기는 정도(선형 rgb). 화면의 재료와 비슷한 밝기로 맞춘다
-export const ALBEDO = {
-  paper: [0.72, 0.7, 0.66], floor: [0.36, 0.26, 0.17], beam: [0.17, 0.11, 0.07], plank: [0.4, 0.29, 0.18], wall: [0.34, 0.24, 0.16],
-  dark: [0.07, 0.05, 0.04], front: [0.05, 0.042, 0.04], iron: [0.09, 0.09, 0.1], brass: [0.55, 0.38, 0.14], steel: [0.4, 0.41, 0.43],
-  red: [0.45, 0.06, 0.04], enamel: [0.75, 0.73, 0.68], tea: [0.2, 0.08, 0.02], cloth: [0.5, 0.12, 0.09], drawing: [0.8, 0.78, 0.7],
-  slate: [0.05, 0.065, 0.06], chalk: [0.85, 0.85, 0.82], sack: [0.42, 0.34, 0.22], rope: [0.5, 0.38, 0.22], bulb: [0.6, 0.58, 0.5],
-}; // prettier-ignore
 // 아침. 값은 겉면의 색에 그대로 곱하는 밝기다
 export const MORNING = {
   sun: [4.2, 3.55, 2.75],
@@ -28,7 +20,23 @@ export const MORNING = {
   paper: [0.27, 0.285, 0.305], // 흰 앞면이 종이로 스며드는 빛
   fill: [0.12, 0.115, 0.12], // 보는 쪽에서 드는 희미한 빛
 };
-export const RANGE = 2.2; // 빛 그림의 가장 밝은 값
+// 무대가 읽는 값
+export const name = 'opening',
+  LIGHT = MORNING,
+  AIM = [-1.2, 1.6, 1.4], // 해가 겨누는 자리
+  HEART = [0, 0.75, 1.5], // 둘레의 빛을 담는 자리
+  OUT = 0.3, // 단추의 뒤가 종이에서 나온 두께
+  BEAM = { color: '#ffd9a0', opacity: 0.095, far: 8.4 },
+  pane = (u, v) => [ROOM.left + 0.05, WINDOW.y0 + u * (WINDOW.y1 - WINDOW.y0), WINDOW.z0 + v * (WINDOW.z1 - WINDOW.z0)],
+  // 창 밖의 하늘이 보이는가. 빛을 구울 때 쓴다
+  sky = (ox, oy, oz, dx, dy, dz) => {
+    const wall = ROOM.left - 0.14;
+    if (dx >= 0 || ox <= wall) return 0;
+    const t = (wall - ox) / dx,
+      y = oy + dy * t,
+      z = oz + dz * t;
+    return y > WINDOW.y0 && y < WINDOW.y1 && z > WINDOW.z0 && z < WINDOW.z1 ? t : 0;
+  };
 
 export function buildRoom() {
   const s = createShapes(7),
@@ -38,23 +46,9 @@ export function buildRoom() {
     mid = (left + right) / 2,
     vary = (k = 0.16) => 1 - k / 2 + r() * k;
 
-  /* 종이 벽. 화면에서는 앞면의 글자가 비치는 그림을 입힌다 */
+  const { face, planks } = carpentry(s, ROOM);
   s.patches.length = 0;
-  box('paper', [PAPER.x * 2, PAPER.up + PAPER.down, 0.02], [0, (PAPER.up - PAPER.down) / 2, -0.01], {
-    skip: 'lrdub',
-    round: 0,
-    fit: true,
-    density: 0.5,
-  });
-
-  /* 바닥: 보는 쪽으로 뻗은 널. 저마다 빛깔과 높이가 조금 다르다 */
-  for (let x = left; x < right - 0.01;) {
-    const w = Math.min(0.36 + r() * 0.14, right - x);
-    box('floor', [w - 0.014, 0.1, deep], [x + w / 2, -0.05 - r() * 0.007, deep / 2], { skip: 'db', tint: vary(0.34), round: 0.012 });
-    x += w;
-  }
-  box('dark', [wide, 0.05, deep], [mid, -0.14, deep / 2], { skip: 'dblrf', density: 0.3 });
-  box('beam', [wide, 0.3, 0.16], [mid, -0.2, deep - 0.06], { skip: 'dblr' });
+  planks();
 
   /* 기둥과 가로대 */
   const D = 0.2,
@@ -111,17 +105,6 @@ export function buildRoom() {
   box('beam', [wide, 0.3, 0.24], [mid, top - 0.38, 2.4], { skip: 'lr', density: 0.7 });
 
   /* 방의 바깥. 인형극 무대처럼 어두운 널로 막는다 */
-  const face = (x0, x1, y0, y1) => {
-    const n = Math.max(1, Math.round((y1 - y0) / 0.62));
-    for (let i = 0; i < n; i++) {
-      const h = (y1 - y0) / n;
-      box('front', [x1 - x0, h, 0.14], [(x0 + x1) / 2, y0 + h * (i + 0.5), deep - 0.03 - r() * 0.02], {
-        density: 0.2,
-        skip: 'blr',
-        tint: vary(0.3),
-      });
-    }
-  };
   face(-PAPER.x, left + 0.03, -PAPER.down, PAPER.up);
   face(right - 0.03, PAPER.x, -PAPER.down, PAPER.up);
   face(left, right, top - 0.05, PAPER.up);

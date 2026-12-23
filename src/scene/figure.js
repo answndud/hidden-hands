@@ -2,7 +2,6 @@
 // 앞은 평평하게 깎고 작은 코를 달아 보는 쪽을 알린다. 목, 팔꿈치, 손목, 발목에 나무 관절이 드러난다.
 import * as THREE from 'three';
 import { clamp, random } from '../util.js';
-import { fuse } from '../worker/material.js';
 import { drawn, smudge, star, twill } from './surfaces.js';
 
 export const SIZE = { torso: 0.235, shoulder: 0.118, arm: [0.125, 0.12], leg: [0.12, 0.115], ankle: 0.07, stand: 0.315 };
@@ -69,9 +68,11 @@ const gouge = () =>
     },
     { color: false },
   );
-function materials() {
+let kit = null; // 무늬는 인형끼리 나눠 쓴다
+function materials({ hat: shell, shirt, star: mark }) {
+  kit ??= { cloth: twill(3), grain: birch(), cut: gouge() };
   const std = o => new THREE.MeshStandardMaterial(o),
-    cloth = twill(3),
+    { cloth, grain, cut } = kit,
     fabric = (color, times) => {
       const map = cloth.clone();
       map.repeat.set(times, times);
@@ -79,7 +80,7 @@ function materials() {
     };
   const hat = drawn(1024, 512, (c, w, h) => {
     const r = random(9);
-    c.fillStyle = '#ffc21a';
+    c.fillStyle = shell;
     c.fillRect(0, 0, w, h);
     for (let i = 0; i < 320; i++) {
       c.fillStyle = r() < 0.5 ? 'rgb(150 92 4 / 0.07)' : 'rgb(255 240 170 / 0.12)';
@@ -96,6 +97,7 @@ function materials() {
       c.lineTo(x + (r() - 0.5) * 60, y + (r() - 0.5) * 26);
       c.stroke();
     }
+    if (!mark) return;
     c.translate(w * 0.36, h * 0.53);
     c.rotate(-0.25);
     c.scale(0.8, 0.9);
@@ -131,13 +133,11 @@ function materials() {
       c.fillRect(0, i, w, 17);
     }
   };
-  const grain = birch(),
-    cut = gouge();
   return {
     birch: std({ color: '#f8efde', map: grain, bumpMap: cut, bumpScale: 1.5, roughness: 0.58 }),
     joint: std({ color: '#d9b483', map: grain, roughness: 0.5 }), // 관절은 한 톤 짙은 나무
     cloth: fabric('#2f6bff', 3),
-    shirt: fabric('#efe6d2', 4),
+    shirt: fabric(shirt, 4),
     worn: fabric('#9dbbff', 4),
     pocket: std({ map: stitched('#7fa4ff', '#ffe3a0'), roughness: 0.95 }),
     mended: std({ map: stitched('#d9543a', '#2c2723', check), roughness: 1 }),
@@ -207,8 +207,59 @@ const crease = (size, seed, from, to) => v => {
 };
 
 // 한 번에 만들면 화면이 멈춘다. 부위마다 pause로 쉰다
-export async function createFigure(pause = () => {}) {
-  const M = materials(),
+const LOOK = { hat: '#ffc21a', shirt: '#efe6d2', star: true, patch: true };
+// 한 몸의 조각을 재료마다 한 덩어리로 합치고, 조각마다 뼈를 하나씩 준다. 그릴 것이 예순에서 열셋으로 준다
+async function rig(group, bones, pause) {
+  const piles = new Map(),
+    v = new THREE.Vector3(),
+    turn = new THREE.Matrix3(),
+    identity = new THREE.Matrix4();
+  for (const [b, bone] of bones.entries()) {
+    bone.position.set(0, 0, 0);
+    bone.updateMatrixWorld(true);
+    const home = bone.matrixWorld.clone().invert(),
+      parts = [];
+    bone.traverse(m => m.isMesh && parts.push(m));
+    for (const m of parts) {
+      if (!piles.has(m.material)) piles.set(m.material, { position: [], normal: [], uv: [], skinIndex: [], skinWeight: [], index: [] });
+      const pile = piles.get(m.material),
+        { attributes: a, index } = m.geometry,
+        matrix = home.clone().multiply(m.matrixWorld),
+        base = pile.position.length / 3;
+      turn.getNormalMatrix(matrix);
+      for (let i = 0; i < a.position.count; i++) {
+        pile.position.push(...v.fromBufferAttribute(a.position, i).applyMatrix4(matrix).toArray());
+        pile.normal.push(...v.fromBufferAttribute(a.normal, i).applyMatrix3(turn).normalize().toArray());
+        pile.uv.push(a.uv.getX(i), a.uv.getY(i));
+        pile.skinIndex.push(b, 0, 0, 0);
+        pile.skinWeight.push(1, 0, 0, 0);
+      }
+      for (let i = 0; i < index.count; i++) pile.index.push(base + index.getX(i));
+      m.geometry.dispose();
+    }
+    if (b % 4 === 3) await pause();
+  }
+  for (const bone of bones) bone.clear(); // 뼈는 자리만 남긴다
+  const skeleton = new THREE.Skeleton(
+    bones,
+    bones.map(() => identity),
+  );
+  for (const [material, pile] of piles) {
+    const g = new THREE.BufferGeometry();
+    for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['skinWeight', 4]]) g.setAttribute(name, new THREE.Float32BufferAttribute(pile[name], size)); // prettier-ignore
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(pile.skinIndex, 4));
+    g.setIndex(pile.index);
+    const m = new THREE.SkinnedMesh(g, material);
+    m.bind(skeleton, identity);
+    m.castShadow = m.receiveShadow = true;
+    m.frustumCulled = false;
+    group.add(m);
+  }
+}
+
+export async function createFigure(pause = () => {}, look = {}) {
+  look = { ...LOOK, ...look };
+  const M = materials(look),
     group = new THREE.Group(),
     add = m => (group.add(m), m);
 
@@ -350,7 +401,7 @@ export async function createFigure(pause = () => {}) {
   const collar = mesh(new THREE.TorusGeometry(0.047, 0.0125, 12, 32), M.shirt, 0, 0.24, 0.002);
   collar.rotation.x = Math.PI / 2 + 0.1;
   torso.add(collar, mesh(turned([[0.04, 0.235], [0.036, 0.256], [0.036, 0.262]], { sharp: true }), M.birch), mesh(new THREE.SphereGeometry(0.036, 24, 16), M.joint, 0, 0.272, 0)); // prettier-ignore
-  const yoke = [1, -1].map(() => mesh(new THREE.SphereGeometry(0.052, 24, 16), M.shirt));
+  const yoke = [1, -1].map(() => new THREE.Group().add(mesh(new THREE.SphereGeometry(0.052, 24, 16), M.shirt)));
   torso.add(...yoke);
 
   await pause();
@@ -444,11 +495,33 @@ export async function createFigure(pause = () => {}) {
     g.add(thumb);
     return g;
   };
+  // 무엇을 쥔 손. 손바닥의 자리(원점에서 아래로 0.05)에 줄이나 손잡이가 지난다
+  const fist = side => {
+    const g = new THREE.Group(),
+      palm = mesh(new THREE.SphereGeometry(1, 16, 12), M.birch, side * 0.006, -0.036, 0);
+    palm.scale.set(0.022, 0.032, 0.034);
+    g.add(mesh(new THREE.SphereGeometry(0.024, 16, 12), M.joint), palm);
+    for (let i = 0; i < 3; i++) {
+      const f = mesh(new THREE.CapsuleGeometry(0.0135, 0.022, 4, 10), M.birch, -side * 0.018, -0.052, (i - 1) * 0.0225);
+      f.rotation.z = side * 0.35;
+      g.add(f);
+    }
+    const thumb = mesh(new THREE.CapsuleGeometry(0.012, 0.018, 4, 10), M.birch, -side * 0.026, -0.034, 0.026);
+    thumb.rotation.x = -1.1;
+    g.add(thumb);
+    return g;
+  };
   const arms = [1, -1].map(side => {
     const sleeve = mesh(turned([[0, 0.05], [0.032, 0.044], [0.05, 0.022], [0.053, -0.01], [0.052, -0.05], [0.055, -0.085], [0.05, -0.096], [0.03, -0.094]], { fold: crease(0.0028, side + 3, -0.095, 0.02) }), M.shirt), // prettier-ignore
       roll = mesh(turned([[0.044, -0.101], [0.056, -0.104], [0.061, -0.094], [0.06, -0.078], [0.053, -0.073]], {}), M.shirt); // prettier-ignore
     const fore = turned([[0.02, -0.012], [0.03, -0.022], [0.034, -0.045], [0.032, -0.075], [0.028, -0.094], [0.0245, -0.097], [0.0245, -0.101], [0.029, -0.104], [0.026, -B + 0.006], [0, -B + 0.004]], { sharp: true, around: 28 }); // prettier-ignore
-    return { upper: add(both(sleeve, roll)), lower: add(both(mesh(fore, M.birch))), joint: add(ball(0.0335)), end: add(hand(side)) };
+    return {
+      upper: add(both(sleeve, roll)),
+      lower: add(both(mesh(fore, M.birch))),
+      joint: add(ball(0.0335)),
+      end: add(hand(side)),
+      fist: add(fist(side)),
+    };
   });
 
   await pause();
@@ -474,7 +547,7 @@ export async function createFigure(pause = () => {}) {
         M.birch,
       ),
     ];
-    if (side > 0) {
+    if (side > 0 && look.patch) {
       const g = new THREE.PlaneGeometry(0.066, 0.062, 8, 6);
       reshape(g, v => {
         const a = v.x / 0.068 + 0.1,
@@ -510,11 +583,8 @@ export async function createFigure(pause = () => {}) {
   });
 
   await pause();
-  fuse(torso, yoke);
-  fuse(head);
-  await pause();
-  for (const limb of [...arms, ...legs]) for (const g of Object.values(limb)) if (g) fuse(g);
-  await pause();
+  for (const m of yoke) (torso.remove(m), group.add(m));
+  await rig(group, [torso, head, ...yoke, ...[...arms, ...legs].flatMap(l => Object.values(l).filter(Boolean))], pause);
   const shades = [smudge('#120a05', 0.7, 0.27, 0.34), smudge('#120a05', 0.7, 0.27, 0.34), smudge('#120a05', 0.5, 0.85, 0.7)];
   for (const m of shades) {
     m.rotation.x = -Math.PI / 2;
@@ -563,8 +633,11 @@ export async function createFigure(pause = () => {}) {
       n.roll + (right.y - left.y) * body.gait * 0.7,
       'YXZ',
     );
-    yoke.forEach((m, i) => m.position.set((i ? -1 : 1) * 0.08, 0.186 + n.shrug * 0.7, 0));
     torso.updateMatrix();
+    yoke.forEach((m, i) => {
+      m.position.set((i ? -1 : 1) * 0.08, 0.186 + n.shrug * 0.7, 0).applyMatrix4(torso.matrix);
+      m.quaternion.copy(torso.quaternion);
+    });
     head.position.set(0, SIZE.torso + 0.048 - Math.max(0, n.shrug) * 0.2, 0).applyMatrix4(torso.matrix);
     head.rotation.set(n.nod, n.turn + n.look, n.roll * 0.6 + (body.tip ?? 0), 'YXZ');
     shades.forEach((m, i) => {
@@ -584,8 +657,19 @@ export async function createFigure(pause = () => {}) {
       const grip = clamp(n.grip, 0, 1);
       if (grip > 0) to.lerp(way.set(body.x + side * n.gx * (Math.cos(n.turn) < 0 ? -1 : 1), n.gy + body.hop + body.up, face + 0.044), grip);
       else to.addScaledVector(way.set(Math.sin(n.turn), 0, Math.cos(n.turn)), -side * swing * 0.55); // 걸을 때 팔은 다리와 엇갈린다
+      // 줄이나 손잡이처럼 방의 정해진 자리를 잡는다. 손목이 아니라 손바닥이 그 자리에 온다
+      const hold = body.hands?.[i];
+      if (hold) {
+        way.subVectors(hold, from);
+        to.lerp(bend.copy(hold).addScaledVector(way, -0.05 / (way.length() || 1)), hold.k ?? 1);
+      }
       pole.set(side * 0.7, -0.5, -0.6).applyAxisAngle(UP, n.turn);
       reach(arm, SIZE.arm);
+      const shut = hold && (hold.k ?? 1) > 0.5 && !hold.open;
+      arm.fist.position.copy(arm.end.position);
+      arm.fist.quaternion.copy(arm.lower.quaternion);
+      arm.fist.scale.setScalar(shut ? 1 : 1e-4);
+      arm.end.scale.setScalar(shut ? 1e-4 : 1);
       arm.end.quaternion.copy(arm.lower.quaternion);
       if (grip > 0) {
         // 손목을 꺾어 손바닥을 판에 붙인다. 손가락은 위로, 등지고 짚을 때는 바깥으로 눕는다
@@ -610,7 +694,7 @@ export async function createFigure(pause = () => {}) {
       to.set(foot.x, SIZE.ankle + foot.y + body.hop + body.up, foot.z);
       pole.set(side * 0.15, 0.1, 1).applyAxisAngle(UP, n.turn);
       reach(leg, SIZE.leg);
-      leg.end.rotation.set(foot.y * 4, n.turn + side * 0.22, 0, 'YXZ');
+      leg.end.rotation.set(foot.y * 4 + (body.dangle ?? 0), n.turn + side * 0.22, 0, 'YXZ');
     });
   }
   return { group, pose, materials: Object.values(M), hands: arms.map(a => a.end.position) };

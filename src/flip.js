@@ -4,7 +4,7 @@ import { clamp } from './util.js';
 const LONG = 1.25, // 한 번 뒤집는 데 걸리는 시간(초)
   PAST = 420; // 맨 아래에서 이만큼(px) 더 내리면 넘어간다
 
-export function createFlip(corner, { quick }) {
+export function createFlip(corner, { quick, last = () => true }) {
   // k는 뒤집힌 정도, goal은 가려는 쪽
   const flip = { k: 0, goal: 0 };
   let drag = null,
@@ -42,7 +42,8 @@ export function createFlip(corner, { quick }) {
   corner.addEventListener('pointercancel', drop);
   addEventListener('keydown', e => e.key === 'Escape' && flip.goal && go(0));
 
-  const bottom = () => scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
+  // last는 더 내려갈 화면이 없는가
+  const bottom = () => last() && scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
   const more = far => {
     if (flip.goal || !bottom()) return;
     past = Math.max(0, past + far);
