@@ -311,6 +311,74 @@ try {
       ok(`${name}: 돌아와도 글자가 남아 있다`, (await line()) === 'hi!_______', await line());
     }, { query: '?still#3' }); // prettier-ignore
 
+  for (const [name, viewport, least] of [
+    ['요금 가로', { width: 1440, height: 900 }, 125],
+    ['요금 세로', { width: 390, height: 844 }, 75],
+  ])
+    await visit(name, { viewport }, async page => {
+      const inside = await page.evaluate(() => ['.price h2', '.price .lead', '#term', '.plan', '.people', '.need', '#more', '#less'].filter(q => { const r = document.querySelector(q).getBoundingClientRect(); return r.left < 0 || r.right > innerWidth + 1 || r.top < 0 || r.bottom > innerHeight + 1; })); // prettier-ignore
+      ok(`${name}: 글과 부품이 화면 안에 있다`, !inside.length, inside.join());
+      const crowd = await page.evaluate(() => {
+        const list = [...document.querySelectorAll('.price h2, .price .lead, #term, .plan .name, .plan .note, .cost, .need, .people, .unit, #more, #less')].map(e => { const g = document.createRange(); g.selectNodeContents(e); const cost = e.matches('.cost, .people, #more, #less, #term'); return [e.id || e.textContent, (cost ? e : g).getBoundingClientRect()]; }); // prettier-ignore
+        return list.flatMap(([a, p], i) => list.slice(i + 1).filter(([, q]) => p.left < q.right && q.left < p.right && p.top < q.bottom - 3 && q.top < p.bottom - 3).map(([b]) => `${a}/${b}`)); // prettier-ignore
+      });
+      ok(`${name}: 글이 서로 겹치지 않는다`, !crowd.length, crowd.join());
+      const cut = await page.evaluate(() => [...document.querySelectorAll('.cost b')].filter(b => { const g = document.createRange(); g.selectNodeContents(b); return g.getBoundingClientRect().right > b.closest('.plan').getBoundingClientRect().right - 2; }).map(b => b.textContent)); // prettier-ignore
+      ok(`${name}: 값이 카드 밖으로 나가지 않는다`, !cut.length, cut.join());
+      const sizes = await page.evaluate(() => new Set([...document.querySelectorAll('.brand, .state span, .price h2, .price .lead, .price .said, .price p, .price b, #term, #corner .label')].map(e => getComputedStyle(e).fontSize).filter(s => parseFloat(s))).size); // prettier-ignore
+      ok(`${name}: 글자 크기가 여섯 단계를 넘지 않는다`, sizes <= 6, sizes);
+
+      // 창에 보이는 값과 수를 그대로 읽는다
+      const shown = q => page.evaluate(q => [...document.querySelectorAll(q)].map(w => { const a = w.getBoundingClientRect(), mid = a.top + a.height / 2; return [...w.querySelectorAll('b')].find(b => { const r = b.getBoundingClientRect(); return r.top <= mid && r.bottom > mid; })?.textContent; }).join(), q); // prettier-ignore
+      ok(`${name}: 월간 값과 0명이 보인다`, (await shown('.cost')) === '0원,19,000원,49,000원' && (await shown('.people')) === '0');
+      await page.locator('#term').click();
+      let now = await run(page, 3.5);
+      ok(`${name}: 연간으로 바꾸면 할인된 값이 올라온다`, (await shown('.cost')) === '0원,15,200원,39,200원', await shown('.cost'));
+      await page.locator('#more').click();
+      now = await run(page, 0.5);
+      ok(`${name}: 사람을 늘리면 1명이 된다`, (await shown('.people')) === '1' && (await page.locator('#people').textContent()) === '필요한 사람 1명');
+      now = await run(page, 6);
+      ok(`${name}: 뒤에서 0명으로 되돌린다`, (await shown('.people')) === '0', await shown('.people'));
+      await page.locator('#term').focus();
+      await page.keyboard.press('Space');
+      await run(page, 4);
+      ok(`${name}: 키보드로 월간으로 되돌린다`, (await shown('.cost')) === '0원,19,000원,49,000원', await shown('.cost'));
+
+      await page.evaluate(() => (app.flip.goal = 1));
+      now = await run(page, 5);
+      const tall = now.foot[1] - now.head[1];
+      ok(`${name}: 뒤집으면 주인공이 크게 보인다`, now.k === 1 && tall >= least && now.head[0] > 0 && now.head[0] < viewport.width, `${tall.toFixed(0)}px`);
+      ok(`${name}: 한 장에 그리는 명령이 250번 이하다`, now.calls <= 250, now.calls);
+      // 아무것도 누르지 않아도 파업하고, 그동안 앞면에는 진짜 인원이 샌다
+      const until = test => page.evaluate(test => { const f = new Function('u', `return ${test}`); for (let i = 0; i < 3600; i++) { if (f(app.page().actor)) return i / 60; app.step(1 / 60); } return -1; }, test); // prettier-ignore
+      const began = await until("u.all.every(w => w.state === 'march') && u.t > 6");
+      ok(`${name}: 뒤집어 두면 파업하고 앞면에 4명이 샌다`, began >= 0 && (await shown('.people')) === '4', `${began.toFixed(1)}초, ${await shown('.people')}`);
+      ok(`${name}: 앞면은 사람이 없다고 우긴다`, (await page.locator('.price .said').textContent()).includes('사람은 없습니다'));
+      const folded = await until("u.folded === 2 && u.mode === 'work' && u.hero.state === 'hold' && u.lifters.every(w => w.state === 'sit')");
+      ok(`${name}: 팻말을 접고 모두 돌아온다`, folded >= 0 && (await shown('.people')) === '0', folded.toFixed(1));
+      ok(`${name}: 돌아오면 변명도 사라진다`, !(await page.evaluate(() => document.querySelector('.price .said').classList.contains('on'))));
+
+      // 뒤에서 바퀴와 요금판을 누른다
+      await run(page, 2);
+      const at = (x, y, z) => page.evaluate(p => app.page().set.project(...p), [x, y, z]);
+      await page.mouse.click(...(await at(-3.3, 1.5, 0.05)));
+      await run(page, 0.5);
+      ok(`${name}: 뒤에서 바퀴를 누르면 돈다`, (await shown('.people')) === '1', await shown('.people'));
+      await run(page, 5);
+      await page.locator('#term').focus();
+      await page.keyboard.press('Space');
+      await run(page, 3.5);
+      ok(`${name}: 뒤집힌 채 키보드로 값을 바꾼다`, (await shown('.cost')) === '0원,15,200원,39,200원', await shown('.cost'));
+      if (viewport.width > 500) {
+        await page.mouse.click(...(await at(1.45, 1.4, 0.06)));
+        await run(page, 3);
+        ok(`${name}: 뒤에서 요금판을 누르면 바뀐다`, (await shown('.cost')) === '0원,19,000원,49,000원', await shown('.cost'));
+      }
+      await page.keyboard.press('Escape');
+      now = await run(page, 2.5);
+      ok(`${name}: Esc로 돌아온다`, now.k === 0);
+    }, { query: '?still#4' }); // prettier-ignore
+
   await visit('둘째 화면의 몸', { viewport: { width: 1000, height: 700 } }, async page => {
     const { floor, grip, reach, seen } = await page.evaluate(() => {
       const { flip } = app,

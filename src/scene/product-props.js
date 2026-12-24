@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { clamp, ease } from '../util.js';
 import { fuse } from '../worker/material.js';
+import { createBag, createBundle, tray } from './bag.js';
 import { dials } from './crew.js';
 import { createFigure } from './figure.js';
 import { BAG, BARS, BELL, CLEAT, CRANK, ROPE, SEAT, TABLE, TODAY, WHEELS } from './product.js';
@@ -260,24 +261,7 @@ export async function furnishProduct({ T, M, live, own, join, pause, std }) {
 
   /* 도시락: 양은 통에 주먹밥 네 개. 두 개를 남긴다 */
   const box = group(),
-    lid = group(),
-    tray = (w, h, d) => {
-      const g = new THREE.Shape(),
-        r = 0.028,
-        [x, y] = [w / 2, d / 2];
-      g.moveTo(-x + r, -y);
-      g.lineTo(x - r, -y);
-      g.quadraticCurveTo(x, -y, x, -y + r);
-      g.lineTo(x, y - r);
-      g.quadraticCurveTo(x, y, x - r, y);
-      g.lineTo(-x + r, y);
-      g.quadraticCurveTo(-x, y, -x, y - r);
-      g.lineTo(-x, -y + r);
-      g.quadraticCurveTo(-x, -y, -x + r, -y);
-      const e = new THREE.ExtrudeGeometry(g, { depth: h, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2, curveSegments: 6 }); // prettier-ignore
-      e.rotateX(-Math.PI / 2);
-      return e;
-    };
+    lid = group();
   add(tray(0.25, 0.045, 0.16), tin, 0, 0, 0, box);
   add(tray(0.225, 0.004, 0.135), dark, 0, 0.0475, 0, box);
   add(tray(0.258, 0.022, 0.168), tin, 0, 0, 0, lid);
@@ -298,26 +282,9 @@ export async function furnishProduct({ T, M, live, own, join, pause, std }) {
   });
   const bite = ball();
   // 보자기로 싼 것. 첫 장면의 작업대에 있던 그 보자기다
-  const bundle = group();
-  add(lathe([[0, 0], [0.11, 0.002], [0.145, 0.03], [0.142, 0.07], [0.09, 0.105], [0.03, 0.118], [0.022, 0.13], [0.03, 0.145], [0, 0.15]], 28), cloth, 0, 0, 0, bundle).scale.z = 0.72; // prettier-ignore
-  for (const k of [-1, 1]) {
-    const ear = add(new THREE.SphereGeometry(0.045, 14, 10), cloth, k * 0.055, 0.155, 0, bundle);
-    ear.scale.set(1, 0.42, 0.3);
-    ear.rotation.z = k * 0.5;
-  }
-  const bag = group();
-  {
-    const body = add(tray(0.36, 0.2, 0.17), canvas, 0, 0, 0, bag);
-    body.scale.set(1, 1, 1);
-    const flap = add(new THREE.BoxGeometry(0.35, 0.012, 0.18), canvas, 0, 0.27, -0.13, bag);
-    flap.rotation.x = -1.0;
-    for (const k of [-1, 1]) add(new THREE.BoxGeometry(0.03, 0.12, 0.012), dark, k * 0.1, 0.13, 0.093, bag);
-    const strap = new THREE.CatmullRomCurve3([[-0.17, 0.17, 0], [-0.24, 0.07, 0.07], [-0.2, 0.012, 0.2], [0.02, 0.012, 0.27], [0.21, 0.012, 0.19], [0.24, 0.07, 0.06], [0.17, 0.17, 0]].map(p => new THREE.Vector3(...p))); // prettier-ignore
-    add(new THREE.TubeGeometry(strap, 50, 0.013, 6), dark, 0, 0, 0, bag);
-    fuse(bag);
-    bag.position.set(BAG.x, 0, BAG.z);
-    bag.rotation.y = 0.35;
-  }
+  const bundle = createBundle(live, cloth),
+    bag = createBag(live, canvas, dark);
+  bag.position.set(BAG.x, 0, BAG.z);
 
   /* 세 사람. 헬멧과 셔츠의 색, 키로 구별한다 */
   await pause();

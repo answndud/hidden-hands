@@ -4,6 +4,7 @@ import { css, isBack, lay } from '../sheet.js';
 import { clamp, ease } from '../util.js';
 import { createOpening } from './opening-page.js';
 import { readInk } from './paper.js';
+import { createPrice } from './price-page.js';
 import { createProduct } from './product-page.js';
 import { createStage } from './stage.js';
 import { createTrial } from './trial-page.js';
@@ -36,7 +37,7 @@ let stage = null,
 const behind = () => isBack(pose),
   wide = () => innerWidth / innerHeight > 0.8,
   link = { behind, canvas, now: null }; // 화면들이 함께 보는 것
-const pages = [createOpening(link), createProduct(link), createTrial(link)],
+const pages = [createOpening(link), createProduct(link), createTrial(link), createPrice(link)],
   live = () => !!link.now.set?.ready, // 지금 화면의 뒷면을 그릴 준비가 되었는가
   at = () => pages.indexOf(link.now),
   flip = createFlip(corner, { quick: () => calm.matches, last: () => at() === pages.length - 1 && performance.now() - moved > 1100 });

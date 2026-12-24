@@ -57,9 +57,26 @@
       </div>
       <p class="said" role="status" data-dry></p>
     </section>
+    <section class="price">
+      <h2>요금은 단순합니다.</h2>
+      <p class="lead">사람을 쓰지 않으니 <br>사람값도 받지 않습니다.</p>
+      <div class="bench">
+        <button type="button" id="term" class="keep" role="switch" aria-checked="false" aria-label="연간 결제, 20% 할인" data-dry><span>월간</span><span>연간 20% 할인</span></button>
+        <div class="plan" style="--x: -3.6"><p class="name">개인</p><p class="cost" data-dry><i><b>0원</b><b class="off">0원</b></i></p><p class="note">페이지 1개</p></div>
+        <div class="plan" style="--x: -1.45"><p class="name">팀</p><p class="cost" data-dry><i><b>19,000원</b><b class="off">15,200원</b></i></p><p class="note">페이지 무제한</p></div>
+        <div class="plan" style="--x: 0.7"><p class="name">기업</p><p class="cost" data-dry><i><b>49,000원</b><b class="off">39,200원</b></i></p><p class="note">전용 서버</p></div>
+        <p class="name need">필요한 사람</p>
+        <p class="people" aria-hidden="true" data-dry><i><b>0</b><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b></b></i></p>
+        <p class="unit" aria-hidden="true">명</p>
+        <button type="button" id="more" class="keep" aria-label="사람 늘리기" data-dry></button>
+        <button type="button" id="less" class="keep" aria-label="사람 줄이기" data-dry></button>
+        <output id="people" class="hush" data-dry>필요한 사람 0명</output>
+      </div>
+      <p class="said" role="status" data-dry></p>
+    </section>
   </div>
 </main>
-<nav id="scenes" aria-label="장면"><button type="button" aria-label="첫 화면"></button><button type="button" aria-label="운영 화면"></button><button type="button" aria-label="써 보기"></button></nav>
+<nav id="scenes" aria-label="장면"><button type="button" aria-label="첫 화면"></button><button type="button" aria-label="운영 화면"></button><button type="button" aria-label="써 보기"></button><button type="button" aria-label="요금"></button></nav>
 <button type="button" id="corner"><span class="label">뒤집지 마세요</span><i aria-hidden="true"></i></button>
 <script type="module" src="src/scene/main.js"></script>
 </body>

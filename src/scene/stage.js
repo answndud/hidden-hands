@@ -168,8 +168,9 @@ export async function createStage(canvas) {
       .set(...SUN)
       .multiplyScalar(14)
       .add(sun.target.position);
-    const { SPAN: far = 5.6 } = def;
-    Object.assign(sun.shadow.camera, { left: -far, right: far, top: Math.max(5.2, far), bottom: -Math.max(5.2, far), near: 1, far: 30 });
+    const { SPAN = 5.6 } = def,
+      [far, high] = Array.isArray(SPAN) ? SPAN : [SPAN, Math.max(5.2, SPAN)]; // 그림자를 재는 너비와 높이의 반
+    Object.assign(sun.shadow.camera, { left: -far, right: far, top: high, bottom: -high, near: 1, far: 30 });
     if (def.SPAN) sun.shadow.normalBias = 0.05;
     // 보이지 않고 그림자만 지는 가리개
     if (def.SHADE) {

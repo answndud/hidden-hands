@@ -122,6 +122,10 @@ section:nth-child(3) {
   top: 200%;
   bottom: -200%;
 }
+section:nth-child(4) {
+  top: 300%;
+  bottom: -300%;
+}
 h1 {
   position: absolute;
   left: 0;
@@ -696,6 +700,183 @@ h2 br {
   outline-offset: 4px;
 }
 
+/* 요금표. 값이 보이는 창과 사람 수가 뒤의 판, 바퀴와 같은 자리에 있다(price.js) */
+.price {
+  --b: var(--u);
+}
+.price .bench {
+  height: calc(var(--b) * 3.22);
+}
+.price h2 {
+  bottom: calc(22svh + var(--b) * 3.22 + var(--u) * 0.98);
+}
+.price .lead {
+  bottom: calc(22svh + var(--b) * 3.22 + var(--u) * 0.22);
+  font-size: var(--s2);
+}
+.price .said {
+  top: calc(78svh + var(--u) * 0.2);
+}
+#term {
+  --x: -3.1;
+  --y: 3.22;
+  display: flex;
+  width: calc(var(--b) * 3.3);
+  height: calc(var(--b) * 0.4);
+  padding: 0;
+  border: 0;
+  border-radius: 9em;
+  font: 600 var(--s1) / 1 inherit;
+  font-family: inherit;
+  color: var(--soft);
+  background: #e8ebf2;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#term::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--b) * 0.035);
+  right: 60%;
+  border-radius: inherit;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(20 30 60 / 0.18);
+  transition:
+    left 0.25s,
+    right 0.25s;
+}
+#term[aria-checked='true']::before {
+  left: 40%;
+  right: calc(var(--b) * 0.035);
+}
+#term span {
+  position: relative;
+  flex: 0 0 40%;
+  align-self: center;
+}
+#term span + span {
+  flex-basis: 60%;
+}
+#term[aria-checked='false'] span:first-child,
+#term[aria-checked='true'] span:last-child {
+  color: var(--ink);
+}
+.plan {
+  --y: 0.86;
+  width: calc(var(--b) * 1.98);
+  height: calc(var(--b) * 2.14);
+  margin-left: calc(var(--b) * -0.99);
+  border-radius: calc(var(--b) * 0.18);
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgb(20 30 60 / 0.08),
+    0 calc(var(--b) * 0.16) calc(var(--b) * 0.5) rgb(20 30 60 / 0.07);
+}
+.plan p {
+  position: absolute;
+  left: calc(var(--b) * 0.24);
+}
+.plan .name {
+  top: calc(var(--b) * 0.24);
+}
+.plan .note {
+  bottom: calc(var(--b) * 0.24);
+}
+/* 판의 두 줄 가운데 창에 온 것만 보인다 */
+.cost {
+  bottom: calc((1.62 - 0.25 - 0.86) * var(--b));
+  right: calc(var(--b) * 0.1);
+  height: calc(var(--b) * 0.5);
+  overflow: hidden;
+}
+.cost i {
+  display: block;
+  font-style: normal;
+}
+.cost b {
+  display: block;
+  font-size: var(--s4);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: calc(var(--b) * 0.5);
+  color: var(--ink);
+}
+.cost .off {
+  color: var(--blue);
+}
+.need {
+  --x: 2.62;
+  --y: 2.53;
+}
+.people {
+  --x: 2.62;
+  --y: 0.945;
+  width: calc(var(--b) * 0.86);
+  height: calc(var(--b) * 0.95);
+  border-radius: calc(var(--b) * 0.1);
+  overflow: hidden;
+  text-align: center;
+  background: linear-gradient(#e6eaf2, #f8f9fc 28% 72%, #e6eaf2);
+}
+.people i {
+  display: block;
+  font-style: normal;
+}
+.people b {
+  display: block;
+  height: calc(var(--b) * 0.95);
+  font-size: var(--s6);
+  font-weight: 800;
+  line-height: calc(var(--b) * 0.95);
+  color: var(--ink);
+}
+.unit {
+  --x: 3.58;
+  --y: 1.12;
+  font-size: var(--s3);
+  font-weight: 700;
+  color: var(--ink);
+}
+#more,
+#less {
+  --x: 4.12;
+  --y: 1.47;
+  width: calc(var(--b) * 0.42);
+  height: calc(var(--b) * 0.42);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(currentColor, currentColor) center / 40% 2px no-repeat var(--blue);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#more {
+  background:
+    linear-gradient(currentColor, currentColor) center / 40% 2px no-repeat,
+    linear-gradient(currentColor, currentColor) center / 2px 40% no-repeat,
+    var(--blue);
+}
+#less {
+  --y: 0.95;
+  color: var(--ink);
+  background-color: #e8ebf2;
+}
+#more::after,
+#less::after {
+  content: '';
+  position: absolute;
+  inset: -4% calc(var(--b) * -0.3);
+}
+.hush {
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+}
+
 /* 화면을 옮기는 점. 뒤에서도 쓴다 */
 #scenes {
   position: fixed;
@@ -885,6 +1066,53 @@ h2 br {
   }
   .trial h2 {
     bottom: calc(34svh + var(--b) * 4 + var(--u) * 1.1);
+  }
+  .price {
+    --b: calc((100vw - 20px) / 9.6);
+  }
+  .price h2 {
+    bottom: calc(34svh + var(--b) * 4 + var(--u) * 1.1);
+  }
+  .price .lead {
+    bottom: calc(34svh + var(--b) * 4 + var(--u) * 0.4);
+    font-size: var(--s3);
+  }
+  .price .said {
+    top: calc(66svh + var(--b) * 0.45 + var(--u) * 0.25);
+  }
+  .price .plan p {
+    left: calc(var(--b) * 0.12);
+    font-size: var(--s1);
+    letter-spacing: -0.06em;
+    white-space: nowrap;
+  }
+  .price .plan .cost {
+    right: 0;
+  }
+  .cost b {
+    font-size: var(--s1);
+    letter-spacing: -0.06em;
+  }
+  .people b {
+    font-size: var(--s4);
+  }
+  .unit {
+    font-size: var(--s1);
+  }
+  #term {
+    width: calc(var(--b) * 4.6);
+    height: calc(var(--b) * 0.72);
+  }
+  #more,
+  #less {
+    width: calc(var(--b) * 0.6);
+    height: calc(var(--b) * 0.6);
+  }
+  #more {
+    --y: 1.6;
+  }
+  #less {
+    --y: 0.78;
   }
   .trial .lead br {
     display: inline;
