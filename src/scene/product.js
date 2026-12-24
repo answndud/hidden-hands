@@ -32,8 +32,12 @@ export const name = 'product',
   },
   AIM = [-0.1, 2.4, 2.0],
   SPAN = 7.6, // 그림자를 재는 넓이
-  // 볕은 천창으로만 든다. 지붕 바깥으로 새는 볕을 막는 가리개: [x0, x1, z0, z1]
-  SHADE = [[-16, WINDOW.x0, -9, 14], [WINDOW.x1, 16, -9, 14], [WINDOW.x0, WINDOW.x1, -9, WINDOW.z0], [WINDOW.x0, WINDOW.x1, WINDOW.z1, 14]], // prettier-ignore
+  // 볕은 천창으로만 든다. 지붕 바깥으로 새는 볕을 막는 가리개
+  SHADE = {
+    axis: 'y',
+    at: ROOM.top + 0.2,
+    walls: [[-16, WINDOW.x0, -9, 14], [WINDOW.x1, 16, -9, 14], [WINDOW.x0, WINDOW.x1, -9, WINDOW.z0], [WINDOW.x0, WINDOW.x1, WINDOW.z1, 14]],
+  }, // prettier-ignore
   HEART = [-0.6, 0.9, 1.6],
   OUT = 0.1,
   BEAM = { color: '#ffe9c4', opacity: 0.08, far: 7.6 },

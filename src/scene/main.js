@@ -6,6 +6,7 @@ import { createOpening } from './opening-page.js';
 import { readInk } from './paper.js';
 import { createProduct } from './product-page.js';
 import { createStage } from './stage.js';
+import { createTrial } from './trial-page.js';
 
 const STEP = 1 / 120,
   DARK = 0.22, // 뒤에서 방을 옮길 때 어두워지는 시간
@@ -35,7 +36,7 @@ let stage = null,
 const behind = () => isBack(pose),
   wide = () => innerWidth / innerHeight > 0.8,
   link = { behind, canvas, now: null }; // 화면들이 함께 보는 것
-const pages = [createOpening(link), createProduct(link)],
+const pages = [createOpening(link), createProduct(link), createTrial(link)],
   live = () => !!link.now.set?.ready, // 지금 화면의 뒷면을 그릴 준비가 되었는가
   at = () => pages.indexOf(link.now),
   flip = createFlip(corner, { quick: () => calm.matches, last: () => at() === pages.length - 1 && performance.now() - moved > 1100 });
@@ -61,6 +62,7 @@ function go(to) {
   return true;
 }
 go.at = at;
+go.next = () => go((at() + 1) % pages.length);
 dots.forEach((d, i) => d.addEventListener('click', () => go(i)));
 
 let rolled = 0, // 휠이 한쪽으로 구른 거리

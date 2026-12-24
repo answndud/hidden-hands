@@ -3,10 +3,10 @@
 //   접수    구멍으로 떨어지는 주문서를 주워 도장을 찍고 종을 친다
 //   세기    높은 발판에서 숫자 바퀴를 돌린다. 꼭 한 번은 거꾸로 돌린다
 import { clamp, ease } from '../util.js';
-import { createBody } from '../worker/body.js';
-import { glide, hands, tremble } from '../worker/moves.js';
-import { BUILD, POSES } from './hero.js';
+import { hands, tremble } from '../worker/moves.js';
+import { POSES } from './hero.js';
 import { BAG, BARS, BELL, CLEAT, CRANK, LOFT, ROPE, SEAT, SLOT, TABLE, TODAY, WHEELS } from './product.js';
+import { begin, go, make, put, settle, toward } from './troupe.js';
 
 const at = hands,
   FULL = 2.12, // 주문이 쌓일수록 막대가 다가가는 높이. 손으로는 더 올릴 수 있다
@@ -40,12 +40,6 @@ const P = {
 }; // prettier-ignore
 
 export function createCrew() {
-  const make = (pose, x, z, up = 0) => {
-    const body = createBody(pose, BUILD);
-    Object.assign(body, { x, z, up, tip: 0 });
-    body.plant();
-    return { body, state: '', t: 0, hands: [{ k: 0 }, { k: 0 }] };
-  };
   const hero = make(P.eat, SEAT.x, SEAT.z, 0),
     clerk = make(P.table, TABLE.x - 0.64, TABLE.z + 0.12),
     counter = make(P.doze, CRANK.x - 0.31, LOFT.z, LOFT.y);
@@ -92,25 +86,6 @@ export function createCrew() {
     crew.sounds.push(state);
   };
   const breath = (rate, size, shift = 0) => Math.sin(clock * rate + shift) * size;
-  // 손을 방의 정해진 자리에 둔다. k는 그 자리에 붙은 정도
-  const put = (who, i, x, y, z, dt, open = false) => {
-    const h = who.hands[i];
-    if (h.k < 0.05) Object.assign(h, { x, y, z });
-    const f = h.k > 0.9 ? 1 : Math.min(1, dt * 26);
-    h.x += (x - h.x) * f;
-    h.y += (y - h.y) * f;
-    h.z += (z - h.z) * f;
-    h.k = Math.min(1, h.k + dt * 9);
-    h.open = open;
-    h.used = true;
-  };
-  const go = (who, x, z, dt, most = 1.6) => {
-    const far = Math.hypot(who.body.x - x, who.body.z - z);
-    glide(who.body, 'x', x, dt, 7, most);
-    glide(who.body, 'z', z, dt, 7, most);
-    return far;
-  };
-  const toward = (who, x, z) => Math.atan2(x - who.body.x, z - who.body.z);
 
   /* ---------- 주인공 ---------- */
   const pulling = () => crew.drag === null && want - crew.bar > 0.015;
@@ -583,10 +558,7 @@ export function createCrew() {
     crew.calm += dt;
     crew.bell *= Math.exp(-dt * 3.2);
     crew.thump = (crew.thump ?? 0) * Math.exp(-dt * 14);
-    for (const who of [hero, clerk, counter]) {
-      who.t += dt;
-      for (const h of who.hands) h.used = false;
-    }
+    for (const who of [hero, clerk, counter]) begin(who, dt);
     let frozen = false;
     if (found >= 0) {
       found += dt;
@@ -651,10 +623,7 @@ export function createCrew() {
 
     for (const who of [hero, clerk, counter]) {
       const { body } = who;
-      for (const h of who.hands) if (!h.used) h.k = Math.max(0, h.k - dt * 8);
-      body.hands = who.hands.map(h => (h.k > 0.02 ? h : null));
-      const spin = body.to.turn - body.now.turn;
-      if (Math.abs(spin) > Math.PI) body.now.turn += Math.sign(spin) * Math.PI * 2;
+      settle(who, dt);
       if (who === hero && hero.state === 'hang' && body.hop > 0) {
         const { hop } = body;
         body.step(dt);

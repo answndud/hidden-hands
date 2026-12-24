@@ -93,7 +93,7 @@ export function createPerf({ stage, page, flip, go }) {
         if (beat === 2) flip.goal = 1;
         if (beat === 36) flip.goal = 0;
         page().demo(beat);
-        if (beat === 38) go(1 - go.at());
+        if (beat === 38) go.next();
       }
     }
     if (now - shown > 500 && (!auto || now - shown > 1000)) {

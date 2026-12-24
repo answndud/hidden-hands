@@ -7,7 +7,7 @@
     "start": "python3 -m http.server 4175 --bind 127.0.0.1",
     "vendor": "node tools/vendor.js",
     "bake": "node tools/bake.js",
-    "test": "node tests/scene.js && node tests/product.js",
+    "test": "node tests/scene.js && node tests/product.js && node tests/trial.js",
     "test:old": "node tests/act.js && node tests/old-page.js",
     "test:page": "node tests/page.js"
   },

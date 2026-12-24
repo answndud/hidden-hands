@@ -173,12 +173,13 @@ export async function createStage(canvas) {
     if (def.SPAN) sun.shadow.normalBias = 0.05;
     // 보이지 않고 그림자만 지는 가리개
     if (def.SHADE) {
-      const at = [];
-      for (const [x0, x1, z0, z1] of def.SHADE) at.push(x0, 0, z0, x1, 0, z0, x1, 0, z1, x0, 0, z0, x1, 0, z1, x0, 0, z1);
+      const { axis, at: where, walls } = def.SHADE, // axis쪽 벽에서 walls([a0, a1, b0, b1]들)만 막는다
+        at = [],
+        spot = (a, b) => (axis === 'y' ? [a, where, b] : [where, a, b]);
+      for (const [a0, a1, b0, b1] of walls) for (const p of [[a0, b0], [a1, b0], [a1, b1], [a0, b0], [a1, b1], [a0, b1]]) at.push(...spot(...p)); // prettier-ignore
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
       const shade = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }));
-      shade.position.y = ROOM.top + 0.2;
       shade.castShadow = true;
       shade.frustumCulled = false;
       room.add(shade);
