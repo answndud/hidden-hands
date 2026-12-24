@@ -45,8 +45,25 @@ export function createPrice(stage) {
     },
     flipped: () => union.flipped(),
     step: dt => union.step(dt),
+    // 몸짓과 사건이 내는 소리: 종류, 크기, 늦추는 시간. !가 붙은 것이 사건이다
+    voices: {
+      grab: ['metal', 0.35],
+      lift: ['hold'],
+      pant: ['sigh', 0.8, 0.3],
+      sit: ['cloth', 0.7],
+      haul: ['hold', 0.8],
+      spent: ['sigh'],
+      let: ['sigh', 1, 0.3],
+      fold: ['paper'],
+      stow: ['cloth'],
+      'clang!': ['metal'],
+      'slip!': ['gasp', 0.8],
+      'toss!': ['cloth'],
+      'found!': ['gasp'],
+    },
+    cast: () => union.all,
+    hum: () => 0.55,
     paint() {
-      union.sounds.length = 0;
       strip.style.transform = `translateY(${(-union.count * 100) / 7}%)`;
       union.lifters.forEach((who, i) => (prices[i].style.transform = `translateY(${-who.h * 50}%)`));
       const now = String(Math.round(union.count));

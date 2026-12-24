@@ -32,8 +32,24 @@ export function createOpening(stage) {
     step(dt) {
       hero.step(dt);
     },
+    // 몸짓과 사건이 내는 소리: 종류, 크기, 늦추는 시간. !가 붙은 것이 사건이다
+    voices: {
+      fly: ['push'],
+      down: ['fall'],
+      brace: ['hold', 0.7],
+      'heave!': ['hold', 1.2],
+      'shut!': ['push', 0.55],
+      sigh: ['sigh', 1, 0.35],
+      pant: ['sigh', 0.8],
+      sit: ['cloth'],
+      lean: ['cloth', 0.7],
+      found: ['gasp'],
+      run: ['gasp', 0.8],
+      'chalk!': ['tap', 0.4],
+    },
+    cast: () => [hero],
+    hum: () => 1,
     paint() {
-      hero.sounds.length = 0; // 소리는 녹음이 오면 여기서 튼다
       start.style.setProperty('--in', (hero.depth + Math.sin(performance.now() * 0.07) * 0.025 * hero.shake * (hero.depth > 0.05)).toFixed(3)); // prettier-ignore
     },
     near: () => hero.near,

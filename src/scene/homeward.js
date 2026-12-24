@@ -70,7 +70,7 @@ export function createHomeward() {
       who.t = 0;
       who.body.slip = 0;
       from = { x: who.body.x, z: who.body.z, up: who.body.up };
-      night.sounds.push(state);
+      night.sounds.push({ state, who });
     },
     breath = (rate, size, shift = 0) => Math.sin(clock * rate + shift) * size,
     halt = ({ body }, dt) => ((body.vx *= Math.exp(-dt * 9)), (body.vz *= Math.exp(-dt * 9))),
@@ -143,7 +143,7 @@ export function createHomeward() {
         const s = t - SINK - 0.75;
         // 필라멘트가 한 번 깜박이고 식는다
         night.lamp = s < 0.05 ? 0.25 : s < 0.13 ? 0.7 : Math.max(0, 0.45 - (s - 0.13) * 1.5);
-        if (!night.off) ((night.off = true), night.sounds.push('off'));
+        if (!night.off) ((night.off = true), night.sounds.push({ event: 'off', who: hero }));
         if (!night.lamp) enter(hero, 'dark');
       }
     },
@@ -218,7 +218,7 @@ export function createHomeward() {
       body.set({ ...P.tip });
       if (!p.held)
         for (const i of [0, 1]) put(hero, i, p.x + (i ? 0.17 : -0.17), Math.min(body.up + body.hop + 0.7, p.y - 0.28), 0.14, dt, true);
-      if (t > 0.5 && !p.held) ((p.held = true), night.sounds.push('tear'));
+      if (t > 0.5 && !p.held) ((p.held = true), night.sounds.push({ event: 'tear', who: hero }));
       if (p.held) {
         p.turn = Math.PI + 0; // 그림은 아직 벽을 등지고 있다
         carryBack(dt);

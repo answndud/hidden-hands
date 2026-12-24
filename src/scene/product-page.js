@@ -45,8 +45,27 @@ export function createProduct(stage) {
     },
     flipped: () => crew.flipped(),
     step: dt => crew.step(dt),
+    // 몸짓과 사건이 내는 소리: 종류, 크기, 늦추는 시간. !가 붙은 것이 사건이다
+    voices: {
+      pack: ['cloth'],
+      dash: ['gasp', 0.8],
+      haul: ['hold', 0.8],
+      hang: ['gasp'],
+      dizzy: ['sigh', 0.8, 0.8],
+      spill: ['fall', 0.8, 0.22],
+      tie: ['cloth'],
+      catch: ['paper', 0.6],
+      start: ['gasp'],
+      crank: ['hold', 0.6],
+      'land!': ['fall', 0.7],
+      'stamp!': ['tap', 1.1],
+      'bell!': ['bell'],
+      'slip!': ['paper'],
+      'found!': ['gasp'],
+    },
+    cast: () => [crew.hero, crew.clerk, crew.counter],
+    hum: () => 1,
     paint() {
-      crew.sounds.length = 0;
       section.style.setProperty('--bar', crew.bar.toFixed(4));
       const level = Math.round((crew.bar / BARS.most) * 100);
       if (level !== told) today.setAttribute('aria-valuenow', Math.min(100, (told = level)));

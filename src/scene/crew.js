@@ -83,7 +83,7 @@ export function createCrew() {
   const enter = (who, state) => {
     who.state = state;
     who.t = 0;
-    crew.sounds.push(state);
+    crew.sounds.push({ state, who });
   };
   const breath = (rate, size, shift = 0) => Math.sin(clock * rate + shift) * size;
 
@@ -122,7 +122,7 @@ export function createCrew() {
           body.set({ nod: 0.2 + Math.sin(t * 13) * 0.05, look: 0.12, rx: -0.07, ry: -0.02, rz: 0.17 });
           if (lunch.bite < Math.floor(t / beat) + 1) {
             lunch.bite = Math.floor(t / beat) + 1;
-            crew.sounds.push('bite');
+            crew.sounds.push({ event: 'bite', who: hero });
             if (lunch.bite % 2 === 0) lunch.left--;
           }
         }
@@ -256,7 +256,7 @@ export function createCrew() {
       if (crew.drag === null || lift < 0.03) {
         body.dangle = 0;
         body.now.y = 0.31 - clamp(fall, 0, 0.8) * 0.16;
-        crew.sounds.push('land');
+        crew.sounds.push({ event: 'land', who: hero });
         const hard = fall > 0.5;
         fall = 0;
         enter(hero, hard ? 'dizzy' : 'hold');
@@ -378,7 +378,7 @@ export function createCrew() {
         s.done = true;
         crew.stamped++;
         crew.thump = 1;
-        crew.sounds.push('stamp');
+        crew.sounds.push({ event: 'stamp', who: clerk });
       }
       if (k > 0.95) {
         Object.assign(s, { state: 'toss', t: 0, from: [s.x, s.y, s.z] });
@@ -395,7 +395,7 @@ export function createCrew() {
       if (Math.floor((t * 15) / Math.PI / 2) > rung - 1 && t < 0.8) {
         rung++;
         crew.bell = 1;
-        crew.sounds.push('bell');
+        crew.sounds.push({ event: 'bell', who: clerk });
       }
       if (t > 0.42 && crew.called < crew.stamped) {
         crew.called = crew.stamped;
@@ -528,7 +528,7 @@ export function createCrew() {
           1,
         );
       slips.push({ state: 'fall', t: 0, x: SLOT.x, y: SLOT.y - 0.06, z: 0.12, a: 0, tilt: 0.4, hat, wave: crew.orders * 1.7 });
-      crew.sounds.push('slip');
+      crew.sounds.push({ event: 'slip', who: clerk });
       if (['lunch', 'pack', 'tie'].includes(hero.state) && found < 0) crew.alarm = 0.5;
     } else if (name === 'near') {
       crew.near = true;
@@ -549,7 +549,7 @@ export function createCrew() {
   crew.flipped = () => {
     if (met) return;
     met = true;
-    if (['lunch'].includes(hero.state) && !crew.orders) ((found = 0), crew.sounds.push('found'));
+    if (['lunch'].includes(hero.state) && !crew.orders) ((found = 0), crew.sounds.push({ event: 'found', who: hero }));
   };
   crew.focus = () => hero.body.x;
 

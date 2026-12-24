@@ -71,10 +71,10 @@ export function createUnion() {
   const enter = (who, state) => {
     who.state = state;
     who.t = 0;
-    union.sounds.push(state);
+    union.sounds.push({ state, who });
   };
   const breath = (rate, size, shift = 0) => Math.sin(clock * rate + shift) * size,
-    mode = to => ((union.mode = to), (union.t = 0), union.sounds.push(to)),
+    mode = to => ((union.mode = to), (union.t = 0)),
     // 하던 걸음을 멈춘다
     halt = ({ body }, dt) => {
       body.vx *= Math.exp(-dt * 9);
@@ -134,7 +134,7 @@ export function createUnion() {
         heavy = HEAVY[i];
       if (!wanted()) return enter(who, 'lower');
       who.tired = Math.min(1, who.tired + (dt * heavy) / 11);
-      if (who.tired >= 1 && !who.slip) ((who.slip = 0.7), (who.tired = 0.35), union.sounds.push('slip'));
+      if (who.tired >= 1 && !who.slip) ((who.slip = 0.7), (who.tired = 0.35), union.sounds.push({ event: 'slip', who }));
       who.slip = Math.max(0, who.slip - dt);
       const to = who.slip ? 0.45 : 1 - ease(who.tired) * 0.24;
       who.v += ((to - who.h) * 11 - who.v) * Math.min(1, dt * 9);
@@ -153,7 +153,7 @@ export function createUnion() {
       who.h += who.v * dt;
       if (who.h <= 0) {
         who.h = who.v = 0;
-        union.sounds.push('clang');
+        union.sounds.push({ event: 'clang', who });
         enter(who, 'pant');
       } else if (wanted() && who.h > 0.3) enter(who, 'lift');
       stance(who);
@@ -299,7 +299,7 @@ export function createUnion() {
     // 바퀴가 돌며 등을 떠밀어 올렸다
     toss(t, dt) {
       const { body } = hero;
-      if (t - dt <= 0) ((body.vh = 2.1), (body.vz = 1.1), union.sounds.push('toss'));
+      if (t - dt <= 0) ((body.vh = 2.1), (body.vz = 1.1), union.sounds.push({ event: 'toss', who: hero }));
       body.vz *= Math.exp(-dt * 3);
       body.vx *= Math.exp(-dt * 3);
       body.slip = 1;
@@ -467,7 +467,7 @@ export function createUnion() {
         if (who.h > 0 && !(who.state === 'fetch' && who.t < who.wait)) {
           who.v = Math.max(who.v - 9 * dt, -4);
           who.h = Math.max(0, who.h + who.v * dt);
-          if (!who.h) ((who.v = 0), union.sounds.push('clang'));
+          if (!who.h) ((who.v = 0), union.sounds.push({ event: 'clang', who }));
         }
     if (union.mode === 'work' && union.t < dt * 1.5 && union.strikes) union.tired = 0.25;
   }
@@ -502,7 +502,8 @@ export function createUnion() {
   union.flipped = () => {
     if (met) return;
     met = true;
-    if (union.mode === 'work' && !union.annual && hero.state === 'hold' && !union.strikes) ((found = 0), union.sounds.push('found'));
+    if (union.mode === 'work' && !union.annual && hero.state === 'hold' && !union.strikes)
+      ((found = 0), union.sounds.push({ event: 'found', who: hero }));
   };
 
   union.step = dt => {

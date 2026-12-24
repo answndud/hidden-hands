@@ -83,7 +83,7 @@ export function createGang() {
   const enter = (who, state) => {
     who.state = state;
     who.t = 0;
-    gang.sounds.push(state);
+    gang.sounds.push({ state, who });
   };
   const breath = (rate, size, shift = 0) => Math.sin(clock * rate + shift) * size,
     aloft = who => who.body.up > UP - 0.05;
@@ -134,7 +134,7 @@ export function createGang() {
         t.vz = deck ? Math.max(1.1, t.vz) : t.vz * 0.55;
         t.spin *= 0.4;
         t.tumble *= 0.3;
-        gang.sounds.push('clack');
+        gang.sounds.push({ event: 'clack' });
         if (!deck && Math.abs(t.vy) < 0.5) Object.assign(t, { state: 'floor', y: 0.05 });
       }
       t.x = clamp(t.x, -5.9, 5.7);
@@ -275,7 +275,7 @@ export function createGang() {
       }
       gang.placed++;
       gang.shake = Math.max(gang.shake, 0.12);
-      gang.sounds.push('slam');
+      gang.sounds.push({ event: 'slam', who: hero });
       cell.tile = tile;
       const flip = gang.placed % 7 === 4;
       Object.assign(tile, {
@@ -310,7 +310,7 @@ export function createGang() {
       if (t > 0.16) tile.tilt += (0 - tile.tilt) * Math.min(1, dt * (turned ? 9 : 22));
       if (Math.abs(tile.tilt) < 0.03 || t > 1) {
         tile.tilt = 0;
-        gang.sounds.push('tap');
+        gang.sounds.push({ event: 'tap', who: hero });
         enter(hero, 'work');
       }
     },
@@ -326,7 +326,7 @@ export function createGang() {
       for (const s of [0, 1]) put(hero, s, x + (s ? 0.15 : -0.15), CELLS.y - 0.1, 0.18 + t * 0.5, dt);
       if (t < (many ? 0.05 : 0.14)) return;
       loosen(cell.tile, odd(thrown++) * 2.2, 1.6 + Math.abs(odd(thrown)) * 1.8, 2.3 + Math.abs(odd(thrown + 3)) * 1.4);
-      gang.sounds.push('pull');
+      gang.sounds.push({ event: 'pull', who: hero });
       enter(hero, 'work');
     },
     // 활자에 헬멧을 맞았다
@@ -412,7 +412,7 @@ export function createGang() {
       hit = Math.abs(tile.x - body.x) < 0.75 && aloft(hero) && ['work', 'slam', 'huh', 'fix'].includes(hero.state);
     if (hit) {
       loosen(tile, 0.9, 1.9, 1.7);
-      gang.sounds.push('conk');
+      gang.sounds.push({ event: 'conk', who: hero });
       if (hero.state === 'work') enter(hero, 'conk');
       else body.tip = 0.12;
     } else loosen(tile, tile.vx * 0.3, 0.8, 1.6);
@@ -488,7 +488,7 @@ export function createGang() {
           tumble: 0,
         });
         porter.tile = null;
-        gang.sounds.push('throw');
+        gang.sounds.push({ event: 'throw', who: porter });
         if (body.hop === 0) body.vh = 0.7;
       }
       if (t > 0.38 * quick) enter(porter, 'pick');
@@ -530,7 +530,7 @@ export function createGang() {
       }
       if (t > 0.8) {
         body.tip = 0.3; // 헬멧이 비뚤어졌다
-        gang.sounds.push('thud');
+        gang.sounds.push({ event: 'thud', who: porter });
         enter(porter, 'lie');
       }
     },
@@ -657,7 +657,7 @@ export function createGang() {
         // 팔이 풀려 툭 떨어뜨렸다가 화들짝 다시 든다
         gang.tired = 0.25;
         gang.slump = 0.55;
-        gang.sounds.push('slump');
+        gang.sounds.push({ event: 'slump', who: holder });
       }
       to = CHECK.y - ease(gang.tired) * 0.15 + tremble(clock, 0.002 + gang.tired * 0.007, 0.7);
       if (gang.slump > 0) ((gang.slump -= dt), (to = CHECK.y - 0.3));
@@ -740,7 +740,7 @@ export function createGang() {
       gang.checked = value;
       gang.tired = Math.min(gang.tired, 0.3);
       if (value) holder.body.vh = 0.7;
-      gang.sounds.push(value ? 'raise' : 'lower');
+      gang.sounds.push({ event: value ? 'raise' : 'lower', who: holder });
     }
   };
   gang.worn = 0;
@@ -748,13 +748,13 @@ export function createGang() {
   gang.flipped = () => {
     if (met) return;
     met = true;
-    if (hero.state === 'rest' && !gang.placed && !job) ((found = 0), gang.sounds.push('found'));
+    if (hero.state === 'rest' && !gang.placed && !job) ((found = 0), gang.sounds.push({ event: 'found', who: hero }));
   };
 
   // 수레가 끝에 부딪혔다. 발판이 흔들리고 활자가 비뚤어지고, 자고 있던 이까지 놀란다
   function bump(hard) {
     gang.shake = 1;
-    gang.sounds.push('bump');
+    gang.sounds.push({ event: 'bump', who: pusher });
     cells.forEach((c, i) => c.tile && (c.tile.tilt = odd(i * 3 + thrown + clock) * 0.55));
     for (const w of [hero, holder]) if (w.body.hop === 0 && w.state !== 'down' && w.state !== 'back') w.body.vh = 0.6;
     if (hard && clock - bumped > 14 && ['doze', 'pick', 'throw'].includes(porter.state) && aloft(porter)) {

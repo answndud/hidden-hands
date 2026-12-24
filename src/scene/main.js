@@ -7,6 +7,7 @@ import { createOpening } from './opening-page.js';
 import { readInk } from './paper.js';
 import { createPrice } from './price-page.js';
 import { createProduct } from './product-page.js';
+import { createSound } from './sound.js';
 import { createStage } from './stage.js';
 import { createTrial } from './trial-page.js';
 
@@ -44,6 +45,7 @@ const behind = () => isBack(pose),
   wide = () => innerWidth / innerHeight > 0.8,
   link = { behind, canvas, now: null }; // 화면들이 함께 보는 것
 const pages = [createOpening(link), createProduct(link), createTrial(link), createPrice(link), createNight(link)],
+  sound = createSound($('sound')),
   live = () => !!link.now.set?.ready, // 지금 화면의 뒷면을 그릴 준비가 되었는가
   at = () => pages.indexOf(link.now),
   flip = createFlip(corner, { quick: () => calm.matches, last: () => at() === pages.length - 1 && performance.now() - moved > 1100 });
@@ -222,6 +224,7 @@ function step(dt) {
   }
   for (let left = dt; left > 1e-6; left -= STEP) page.step(Math.min(STEP, left));
   page.paint();
+  sound.hear(page, behind());
   pass(dt);
   hint(dt, settled);
 
@@ -308,6 +311,7 @@ async function build(page) {
 try {
   // 앞면이 먼저 보이고, 뒷면은 그다음에 틈틈이 준비한다
   await document.fonts?.ready;
+  if (!still) await sound.open().catch(error => console.warn('소리를 열 수 없습니다', error));
   if (!still) await new Promise(done => setTimeout(done, 120));
   stage = await createStage(canvas);
   await build(link.now);
@@ -322,5 +326,6 @@ try {
   }
 }
 if (query.has('perf') && live()) perf = (await import('./perf.js')).createPerf({ stage, page: () => link.now, flip, go });
-window.app = { pages, page: () => link.now, go, flip, stage, step, draw, label, live, sheet: () => ({ pose, near }) };
+window.app = { pages, page: () => link.now, go, flip, stage, step, draw, label, live, sound, sheet: () => ({ pose, near }) };
 root.classList.add('loaded');
+if (!still) sound.load().catch(error => console.warn('소리를 틀 수 없습니다', error));

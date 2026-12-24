@@ -47,8 +47,32 @@ export function createTrial(stage) {
     },
     flipped: () => gang.flipped(),
     step: dt => gang.step(dt),
+    // 몸짓과 사건이 내는 소리: 종류, 크기, 늦추는 시간. !가 붙은 것이 사건이다
+    voices: {
+      rest: ['cloth'],
+      lift: ['hold'],
+      pat: ['cloth', 1.2],
+      raised: ['cloth'],
+      fall: ['gasp'],
+      pant: ['sigh'],
+      heave: ['hold', 0.8],
+      ride: ['hold', 0.7],
+      'clack!': ['tap', 0.7],
+      'slam!': ['tap', 1.1],
+      'tap!': ['tap', 0.5],
+      'pull!': ['tap', 0.6],
+      'conk!': ['tap', 1.3],
+      'throw!': ['cloth', 0.8],
+      'thud!': ['fall'],
+      'bump!': ['metal'],
+      'slump!': ['gasp'],
+      'raise!': ['hold', 0.7],
+      'lower!': ['tap', 0.8],
+      'found!': ['gasp'],
+    },
+    cast: () => [gang.hero, gang.porter, gang.pusher, gang.holder],
+    hum: () => 0.85,
     paint() {
-      gang.sounds.length = 0;
       const blank = !gang.cells.some(c => c.want);
       let ready = !blank;
       letters.forEach((b, i) => {

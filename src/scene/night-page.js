@@ -84,8 +84,22 @@ export function createNight(link) {
         link.flip.goal = 0;
       }
     },
+    // 몸짓과 사건이 내는 소리: 종류, 크기, 늦추는 시간. !가 붙은 것이 사건이다
+    voices: {
+      brace: ['hold', 0.6],
+      sink: ['cloth', 0.8],
+      free: ['sigh', 1, 0.5],
+      tiptoe: ['hold', 0.4],
+      leap: ['gasp', 0.5],
+      tuck: ['paper', 0.8, 0.5],
+      bag: ['cloth'],
+      last: ['sigh', 0.8, 1.6],
+      'off!': ['switch'],
+      'tear!': ['paper'],
+    },
+    cast: () => night.all,
+    hum: () => (night.off ? 0 : 0.3),
     paint() {
-      night.sounds.length = 0; // 소리는 녹음이 오면 여기서 튼다
       night.count = link.pages?.[0].actor.presses ?? 0;
       dress();
       button.style.setProperty('--in', (night.depth + Math.sin(performance.now() * 0.07) * 0.025 * night.shake * (night.depth > 0.05)).toFixed(3)); // prettier-ignore

@@ -74,7 +74,7 @@ export function createHero() {
   const enter = state => {
     hero.state = state;
     hero.t = 0;
-    hero.sounds.push(state);
+    hero.sounds.push({ state, who: hero });
     if (state === 'chalk') done = heaves = before = 0;
     body.slip = 0;
     body.stride = 0.17;
@@ -206,7 +206,7 @@ export function createHero() {
         if (k >= 0.6 && heaves <= count) {
           heaves = count + 1;
           aim = aim > 0.25 ? aim - (hero.tired > 0.5 ? 0.15 : 0.2) : 0;
-          hero.sounds.push(aim ? 'heave' : 'shut');
+          hero.sounds.push({ event: aim ? 'heave' : 'shut', who: hero });
         }
         done = 0;
         return;
@@ -262,7 +262,7 @@ export function createHero() {
         if (k > 0.75 && done < count) {
           done = count;
           hero.chalked++;
-          hero.sounds.push('chalk');
+          hero.sounds.push({ event: 'chalk', who: hero });
         }
         if (left > 1 || done < count) heaves = s;
         return;

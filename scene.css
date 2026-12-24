@@ -966,6 +966,45 @@ h2 br {
   opacity: 1;
 }
 
+/* 소리 켜고 끄기. 녹음이 있을 때만 나온다 */
+#sound {
+  position: fixed;
+  left: calc(var(--u) * 0.3);
+  bottom: calc(var(--u) * 0.28);
+  z-index: 2;
+  width: 36px;
+  height: 36px;
+  padding: 8px;
+  border: 0;
+  border-radius: 50%;
+  color: var(--soft);
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+#sound svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#sound[aria-pressed='true'] .off,
+#sound[aria-pressed='false'] .on {
+  display: none;
+}
+#sound[hidden] {
+  display: none;
+}
+.lights-out #sound {
+  color: #9aa2b5;
+}
+.turned #sound {
+  color: #f2e8da;
+  background: rgb(18 13 10 / 0.5);
+}
+
 /* 새 아침. 단추는 제자리에 있고 불이 켜지며 글이 돌아온다 */
 .dawn .opening h1,
 .dawn .opening .lead {
@@ -1133,6 +1172,9 @@ h2 br {
     bottom: calc(var(--u) * 0.22 + 44px);
     left: calc(var(--u) * 0.3);
     transform: none;
+  }
+  #sound {
+    bottom: calc(var(--u) * 0.22 + 80px);
   }
   #more::after,
   #less::after {

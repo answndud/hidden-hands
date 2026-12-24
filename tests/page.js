@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { KINDS } from '../src/scene/sounds.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)),
   TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
@@ -557,6 +558,63 @@ try {
     });
   }
   if (ends.length === 2) ok('두 사람이 같은 결말을 본다', ends[0] === ends[1], ends.join(' / '));
+
+  // 소리: 녹음 대신 짧은 시험 파일을 물려서, 자리마다 맞는 종류가 나는지 본다
+  const wav = Buffer.alloc(44 + 44100);
+  wav.write('RIFF', 0), wav.writeUInt32LE(36 + 44100, 4), wav.write('WAVEfmt ', 8); // prettier-ignore
+  [[16, 4], [1, 2], [1, 2], [22050, 4], [44100, 4], [2, 2], [16, 2]].reduce((at, [v, n]) => (n === 4 ? wav.writeUInt32LE(v, at) : wav.writeUInt16LE(v, at)), 16); // prettier-ignore
+  wav.write('data', 36), wav.writeUInt32LE(44100, 40); // prettier-ignore
+  const kinds = Object.keys(KINDS);
+  await visit(
+    '소리',
+    { viewport: { width: 960, height: 600 } },
+    async page => {
+      const counts = () => page.evaluate(() => ({ ...app.sound.counts })),
+        button = page.locator('#sound');
+      await button.waitFor();
+      await page.locator('#start').click();
+      await page.waitForTimeout(1200);
+      const front = await counts();
+      ok('소리: 앞면에서는 큰 소리만 종이 너머로 난다', front.push === 1 && !front.step, JSON.stringify(front));
+      ok('소리: 손짓이 있으면 소리 장치가 깨어난다', (await page.evaluate(() => app.sound.state)) === 'running');
+      await page.locator('#corner').click();
+      await page.waitForFunction(() => app.flip.k === 1);
+      // 하루를 빨리 넘기며 연기를 두루 거친다
+      await page.evaluate(() => {
+        const run = s => { for (let i = 0; i < s * 60; i++) app.step(1 / 60); }; // prettier-ignore
+        run(8);
+        for (const [i, act] of [
+          [1, a => a.on('order')],
+          [2, a => a.on('text', 'hello')],
+          [3, a => a.on('term', true)],
+          [4, a => a.on('press')],
+        ]) {
+          // prettier-ignore
+          app.go(i);
+          run(2);
+          act(app.page().actor);
+          run(i === 4 ? 60 : 24);
+        }
+      });
+      const back = await counts(),
+        none = kinds.filter(k => k !== 'room' && !back[k]);
+      ok('소리: 하루를 보면 모든 종류가 한 번은 난다', !none.length, none.join() || JSON.stringify(back));
+      await button.click();
+      ok('소리: 단추로 끈다', (await button.getAttribute('aria-pressed')) === 'false' && (await page.evaluate(() => app.sound.muted)));
+    },
+    {
+      query: '',
+      before: page =>
+        page.route('**/sound/*', r =>
+          r.request().url().endsWith('list.json')
+            ? r.fulfill({ json: Object.fromEntries(kinds.map(k => [k, [[0, 0.4], [0.4, 0.4]]])) }) // prettier-ignore
+            : r.fulfill({ body: wav, contentType: 'audio/wav' }),
+        ),
+    },
+  );
+  await visit('소리 없음', { viewport: { width: 960, height: 600 } }, async page => {
+    ok('소리 없음: 녹음이 없으면 단추도 없다', !(await page.locator('#sound').isVisible()));
+  }, { query: '', before: page => page.route('**/sound/list.json', r => r.fulfill({ json: {} })) }); // prettier-ignore
 
   // 여러 휴대폰 크기에서 앞면이 잘리지 않는다
   for (const [width, height] of [
