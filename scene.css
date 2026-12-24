@@ -1108,7 +1108,7 @@ h2 br {
   position: absolute;
   left: calc(var(--b) * 0.36);
   top: 50%;
-  font-size: calc(var(--b) * 0.3);
+  font-size: calc(var(--b) * 0.4);
   font-weight: 700;
   line-height: 1;
   letter-spacing: -0.03em;
@@ -1146,7 +1146,7 @@ h2 br {
 .amount {
   position: relative;
   top: calc(var(--deep) * 0.6);
-  font-size: calc(var(--b) * 0.44);
+  font-size: calc(var(--b) * 0.46);
   font-style: normal;
   font-weight: 800;
   line-height: 1;
@@ -1452,7 +1452,11 @@ header {
     --oy: max(64px, (100svh - var(--b) * 13.42 - 54px) * 0.55);
   }
   .human span {
-    font-size: calc(var(--b) * 0.62);
+    font-size: calc(var(--b) * 0.5);
+  }
+  #level > span,
+  .amount {
+    font-size: calc(var(--b) * 0.38);
   }
   .product .week li,
   .product #today {
@@ -1580,6 +1584,9 @@ header {
   }
   :is(.product, .trial) h2 {
     margin: 0;
+  }
+  .amount {
+    font-size: calc(var(--b) * 0.4);
   }
   .trial .lead {
     margin-bottom: -6px;

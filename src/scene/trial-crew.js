@@ -123,7 +123,7 @@ export function createGang(kind = 'wide') {
     const cell = cells.find(c => c.tile === tile);
     if (cell) cell.tile = null;
     if (slack === tile) slack = null;
-    Object.assign(tile, { state: 'loose', to: -1, vx, vy, vz, spin: vx * 0.7, tumble: 1.2, t: 0 });
+    Object.assign(tile, { state: 'loose', to: -1, vx, vy, vz, spin: vx * 0.5, tumble: 0.45, t: 0 });
   };
   // 같은 씨앗에서 나오는 흔들림. 때마다 조금씩 다르게 던져진다
   const odd = n => Math.sin(n * 12.9898) * 0.5;
@@ -165,7 +165,7 @@ export function createGang(kind = 'wide') {
         // 선 채로 닿으면 아랫변이 걸려 넘어간다
         const deck = t.z < DECK.z + 0.25 && t.y > UP,
           base = (deck ? UP : B) + 0.05 + (Math.cos(t.rx) * CELLS.h) / 2;
-        t.tumble += (deck ? 5 : 3.4) * dt;
+        t.tumble += (deck ? 3 : 1.9) * dt;
         if (t.y < base) {
           if (t.vy < -2) gang.sounds.push({ event: 'clack' });
           t.y = base;

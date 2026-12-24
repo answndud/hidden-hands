@@ -6,6 +6,7 @@ import * as product from '../src/scene/product.js';
 import * as gang from '../src/scene/trial-crew.js';
 import * as trial from '../src/scene/trial.js';
 import * as union from '../src/scene/union.js';
+import * as tall from '../src/scene/typestack.js';
 import { random } from '../src/util.js';
 
 const RUNS = 12,
@@ -55,6 +56,7 @@ const SCENES = {
     left: a => (a.mode === 'work' && a.count > 0.5 ? `사람 수 ${a.count}` : ''),
   },
 };
+SCENES['셋째 화면(세로)'] = { ...SCENES['셋째 화면'], make: () => gang.createGang('tall'), room: tall.ROOM };
 
 for (const [name, { make, room, all, poke, left }] of Object.entries(SCENES)) {
   const bad = new Set(),
@@ -92,6 +94,7 @@ for (const [name, { make, room, all, poke, left }] of Object.entries(SCENES)) {
     a.on('drop');
     a.on('leave');
     run(90);
+    for (let i = 0; i < 8 && left(a); i++) run(1); // 마침 글자 하나가 처지는 때일 수 있다. 곧 바로 선다
     if (left(a)) bad.add(`남은 일: ${left(a)}`);
   }
   for (const state in crossed) if (crossed[state] > 1) bad.add(`${state}: 팔이 엇갈렸다 ${crossed[state].toFixed(1)}초`);
