@@ -76,8 +76,8 @@ export function createTrial(stage) {
         fell = ['fall', 'lie'].includes(gang.porter.state) ? 0.5 : 0; // 떨어진 이도 함께 비춘다
       return {
         x: clamp(x + (PILE.x - x) * fell, left, right),
-        y: wide ? base + 2.35 + high * 1.5 : up + 0.9 - high * 0.6,
-        tall: wide ? 0.14 : 0.12,
+        y: wide ? base + 2.35 + high * (fell ? 0.3 : 1.5) : up + 0.9 - high * (fell ? 2 : 0.6),
+        tall: wide ? (fell ? 0.125 : 0.14) : 0.12,
       };
     },
     flipped: () => gang.flipped(),
