@@ -22,8 +22,7 @@ export function createProduct(stage) {
     // 구도마다 방이 따로 있다. 지금 것만 짓고, 화면을 돌리면 그때 다른 것을 짓는다
     defs = { wide: define('wide'), tall: define('tall') },
     sets = {},
-    first = kindOf(innerWidth, innerHeight),
-    asked = new Set([first]);
+    first = kindOf(innerWidth, innerHeight);
   let crew = createCrew(first),
     place = null, // 방의 원점과 길이 1의 px
     hold = null,
@@ -50,16 +49,15 @@ export function createProduct(stage) {
   const page = {
     big: true, // 숫자가 화면만 하다. 머리글과 점이 자리를 비켜 준다
     def: defs[first],
-    // 화면에 맞는 구도를 고른다. 아직 짓지 않은 방이면 true
+    // 화면에 맞는 구도를 고른다. 아직 짓지 않은 방이면 set이 비고, 부른 쪽이 짓는다
     choose() {
       const kind = front.place();
-      if (page.def === defs[kind]) return false;
+      if (page.def === defs[kind]) return;
       page.def = defs[kind];
       page.set = sets[kind];
       crew.fit(kind);
       high = -1;
       page.paint();
-      return !asked.has(kind) && !!asked.add(kind);
     },
     keep(set) {
       sets[set.def.kind] = set;
@@ -79,19 +77,10 @@ export function createProduct(stage) {
       return { ...place };
     },
     // 다가갔을 때 화면 가운데에 둘 자리와 주인공이 차지할 높이
-    frame(wide) {
-      const { hero } = crew,
-        { ROPE, TABLE, CRANK } = page.def.place,
-        up = hero.body.hop,
-        busy = crew.orders > crew.stamped,
-        turning = looked > 0 || (!busy && crew.orders <= crew.drawn && crew.orders > crew.counted);
-      // 넓은 화면에서는 셋이 함께 보인다. 숫자가 넘어갈 때만 고개를 조금 든다
-      if (wide) return { x: -2.3 + (hero.body.x - ROPE.x) * 0.15, y: turning ? 2.9 : 2.68, tall: 0.152 };
-      // 좁은 화면에서는 주문이 지나가는 자리를 따라간다: 도장, 막대, 숫자판
-      if (hold || crew.drag !== null) return { x: ROPE.x - 0.1, y: 1.35 + up * 0.3, tall: 0.15 };
-      if (busy) return { x: TABLE.x - 0.2, y: TABLE.up + 1.35, tall: 0.14 };
-      if (turning) return { x: CRANK.x + 0.85, y: CRANK.y, tall: 0.12 };
-      return { x: clamp(hero.body.x, ROPE.x - 0.6, ROPE.x + 0.5), y: 1.3 + up * 0.3, tall: 0.15 };
+    frame() {
+      const turning = looked > 0 || (crew.orders <= crew.stamped && crew.orders <= crew.drawn && crew.orders > crew.counted);
+      // 셋이 함께 보인다. 숫자가 넘어갈 때만 고개를 조금 든다
+      return { x: -2.3 + (crew.hero.body.x - page.def.place.ROPE.x) * 0.15, y: turning ? 2.9 : 2.68, tall: 0.152 };
     },
     flipped: () => crew.flipped(),
     step(dt) {

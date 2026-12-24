@@ -20,8 +20,7 @@ export function createPrice(stage) {
     // 구도마다 방이 따로 있다. 지금 것만 짓고, 화면을 돌리면 그때 다른 것을 짓는다
     defs = { wide: define('wide'), tall: define('tall') },
     sets = {},
-    first = kindOf(innerWidth, innerHeight),
-    asked = new Set([first]);
+    first = kindOf(innerWidth, innerHeight);
   let union = createUnion(first),
     place = null, // 방의 원점과 길이 1의 px
     told = '',
@@ -31,15 +30,14 @@ export function createPrice(stage) {
   const page = {
     big: true, // 글자가 화면만 하다. 머리글과 점이 자리를 비켜 준다
     def: defs[first],
-    // 화면에 맞는 구도를 고른다. 아직 짓지 않은 방이면 true
+    // 화면에 맞는 구도를 고른다. 아직 짓지 않은 방이면 set이 비고, 부른 쪽이 짓는다
     choose() {
       const kind = front.place();
-      if (page.def === defs[kind]) return false;
+      if (page.def === defs[kind]) return;
       page.def = defs[kind];
       page.set = sets[kind];
       union.fit(kind);
       page.paint();
-      return !asked.has(kind) && !!asked.add(kind);
     },
     keep(set) {
       sets[set.def.kind] = set;
@@ -59,20 +57,10 @@ export function createPrice(stage) {
       return { ...place };
     },
     // 다가갔을 때 화면 가운데에 둘 자리와 주인공이 차지할 높이
-    frame(wide) {
-      const { x } = union.hero.body,
-        { base, BOARD } = page.def.place,
-        // 파업하면 기운 0과 네 사람을 한꺼번에 본다. 팻말을 접을 때는 다시 다가간다
-        out = union.mode === 'strike' && !['look', 'let'].includes(union.hero.state);
-      if (page.def.kind === 'wide')
-        return out
-          ? { x: 0, y: 3.5, tall: 0.105 }
-          : looked > 0
-            ? { x: -1, y: 3.1, tall: 0.12 }
-            : { x: 0.1, y: 3.35, tall: wide ? 0.128 : 0.12 };
-      if (out) return { x: 0, y: base - 3.4, tall: 0.082 };
-      if (looked > 0) return { x: BOARD.x + 0.3, y: 3.1, tall: 0.1 }; // 세 층의 요금판
-      return { x: clamp(x - 0.3, -0.4, 0.4), y: base + 1.6, tall: 0.093 }; // 누를 것이 모두 보이게
+    frame() {
+      // 파업하면 기운 0과 네 사람을 한꺼번에 본다. 팻말을 접을 때는 다시 다가간다
+      if (union.mode === 'strike' && !['look', 'let'].includes(union.hero.state)) return { x: 0, y: 3.5, tall: 0.105 };
+      return looked > 0 ? { x: -1, y: 3.1, tall: 0.12 } : { x: 0.1, y: 3.35, tall: 0.128 };
     },
     flipped: () => union.flipped(),
     step(dt) {

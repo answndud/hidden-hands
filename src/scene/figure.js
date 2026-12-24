@@ -709,5 +709,5 @@ export async function createFigure(pause = () => {}, look = {}) {
       leg.end.rotation.set(foot.y * 4 + (body.dangle ?? 0), n.turn + side * 0.22, 0, 'YXZ');
     });
   }
-  return { group, pose, materials: Object.values(M), hands: arms.map(a => a.end.position) };
+  return { group, pose, materials: Object.values(M), hands: arms.map(a => a.end.position), hip: torso.position };
 }

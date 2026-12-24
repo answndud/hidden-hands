@@ -19,22 +19,21 @@ export function createOpening(stage) {
   // 구도마다 방이 따로 있다. 지금 것만 짓고, 화면을 돌리면 그때 다른 것을 짓는다
   const defs = { wide: define('wide'), tall: define('tall') },
     sets = {},
-    asked = new Set([kindOf(innerWidth, innerHeight)]);
-  let hero = createHero([...asked][0]),
+    first = kindOf(innerWidth, innerHeight);
+  let hero = createHero(first),
     spot = null,
     carried = false;
   const follow = pose => front.carry(title, 'h1', 'mieum', pose); // ㅁ 안의 글
   const page = {
     big: true, // 회사 이름이 화면만 하다. 머리글과 점이 자리를 비켜 준다
-    def: defs[[...asked][0]],
-    // 화면에 맞는 구도를 고른다. 아직 짓지 않은 방이면 true
+    def: defs[first],
+    // 화면에 맞는 구도를 고른다. 아직 짓지 않은 방이면 set이 비고, 부른 쪽이 짓는다
     choose() {
       const kind = front.place();
-      if (page.def === defs[kind]) return false;
+      if (page.def === defs[kind]) return;
       page.def = defs[kind];
       page.set = sets[kind];
       hero.kind = kind;
-      return !asked.has(kind) && !!asked.add(kind);
     },
     keep(set) {
       sets[set.def.kind] = set;
@@ -62,20 +61,17 @@ export function createOpening(stage) {
     },
     spot: () => spot,
     // 다가갔을 때 화면 가운데에 둘 자리와 주인공이 차지할 높이
-    frame(wide) {
-      const { x, up } = hero.body,
-        tallRoom = page.def.kind === 'tall';
-      // 줄을 당겨 "인"을 세운다. 세로 화면에서는 "인"이 아래층에 있다
+    frame() {
+      const { x, up } = hero.body;
+      // 줄을 당겨 "인"을 세운다
       if (hero.state === 'rope') {
         const near = clamp((1.6 - x) / 4, 0, 1);
-        return tallRoom
-          ? { x: -1.9 * near, y: 1.7 - near * 2.2, tall: wide ? 0.09 : 0.088 }
-          : { x: -4.6 * near, y: 1.62 + near * 1.75, tall: 0.165 - near * 0.05 };
+        return { x: -4.6 * near, y: 1.62 + near * 1.75, tall: 0.165 - near * 0.05 };
       }
-      if (hero.state === 'under') return { x: wide ? -0.7 : -1.3, y: 2, tall: wide ? 0.142 : 0.115 };
+      if (hero.state === 'under') return { x: -0.7, y: 2, tall: 0.142 };
       // 사다리는 오른쪽 벽에 붙어 있어 정면에 가깝게 보아야 가리지 않는다
-      if (hero.state === 'come') return { x: clamp(x * 0.8, -1.3, wide ? 3.7 : 4.9), y: (wide ? 1.5 : 1.7) + up * 0.42, tall: wide ? 0.19 : 0.13, yaw: x > 3.4 ? 15 : 0 }; // prettier-ignore
-      return { x: clamp(x * 0.62, -3.2, 0.6) + (wide ? 0.85 : 0), y: wide ? 1.62 : 1.7, tall: wide ? 0.165 : 0.135 };
+      if (hero.state === 'come') return { x: clamp(x * 0.8, -1.3, 3.7), y: 1.5 + up * 0.42, tall: 0.19, yaw: x > 3.4 ? 15 : 0 };
+      return { x: clamp(x * 0.62, -3.2, 0.6) + 0.85, y: 1.62, tall: 0.165 };
     },
     flipped: () => hero.flipped(),
     step(dt) {

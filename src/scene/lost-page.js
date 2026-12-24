@@ -14,8 +14,7 @@ export function createLost(link) {
   // 구도마다 방이 따로 있다. 지금 것만 짓고, 화면을 돌리면 그때 다른 것을 짓는다
   const defs = { wide: define('wide'), tall: define('tall') },
     sets = {},
-    first = kindOf(innerWidth, innerHeight),
-    asked = new Set([first]);
+    first = kindOf(innerWidth, innerHeight);
   let hero = createWanderer(first),
     spot = null,
     left = false;
@@ -24,11 +23,10 @@ export function createLost(link) {
     def: defs[first],
     choose() {
       const kind = front.place();
-      if (page.def === defs[kind]) return false;
+      if (page.def === defs[kind]) return;
       page.def = defs[kind];
       page.set = sets[kind];
       hero.fit(kind);
-      return !asked.has(kind) && !!asked.add(kind);
     },
     keep(set) {
       sets[set.def.kind] = set;
@@ -56,11 +54,9 @@ export function createLost(link) {
     },
     spot: () => spot,
     // 일꾼과 그 머리 위의 문이 함께 보이게 잡는다
-    frame(wide) {
+    frame() {
       const { x, up } = hero.body;
-      return wide
-        ? { x: clamp(x * 0.42, -1.4, 1.2), y: 2.42 + up * 0.2, tall: 0.146 }
-        : { x: clamp(x * 0.62, -1.7, 1.4), y: 2.75 + up * 0.42, tall: 0.115 };
+      return { x: clamp(x * 0.42, -1.4, 1.2), y: 2.42 + up * 0.2, tall: 0.146 };
     },
     flipped: () => hero.flipped(),
     step(dt) {

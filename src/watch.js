@@ -63,7 +63,7 @@ export function watch(el, emit, page) {
     press();
   });
   const up = e => {
-    if (e.pointerType === 'touch' && held) timer = setTimeout(gone, LINGER);
+    if (e.pointerType === 'touch' && hover) (clearTimeout(timer), (timer = setTimeout(gone, LINGER))); // 창을 잃어 먼저 뗀 것으로 쳤어도 떠난다
     // 화면을 넘기려고 쓸고 지나간 손가락은 누른 것이 아니다
     const still = e.pointerType !== 'touch' || !from || Math.hypot(e.clientX - from.x, e.clientY - from.y) < 14;
     if (held && behind && e.type === 'pointerup' && still) page.poke(e);

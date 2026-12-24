@@ -61,6 +61,8 @@ async function visit(name, options, test, { query = '?still', before } = {}) {
   ok(`${name}: 바깥으로 나가는 요청 없음`, !outside.length, outside.join());
   await context.close();
 }
+// 휴대폰에서는 카메라가 다가가지 않아 작게 보인다. 그 대신 모두 보인다('모두' 검사)
+const size = least => (least > 100 ? '크게' : '작아도');
 const run = (page, seconds) =>
   page.evaluate(s => {
     for (let t = 0; t < s - 1e-6; t += 1 / 60) app.step(1 / 60);
@@ -85,7 +87,7 @@ const run = (page, seconds) =>
 try {
   for (const [name, viewport, least] of [
     ['가로 1440', { width: 1440, height: 900 }, 135],
-    ['세로 390', { width: 390, height: 844 }, 80],
+    ['세로 390', { width: 390, height: 844 }, 40],
   ])
     await visit(name, { viewport }, async page => {
       const start = page.getByRole('button', { name: '지금 시작하기' }),
@@ -107,7 +109,7 @@ try {
         await page.locator('.opening .said').evaluate(e => getComputedStyle(e).visibility === 'hidden'),
       );
       const tall = now.foot[1] - now.head[1];
-      ok(`${name}: 뒤집으면 카메라가 다가가 주인공이 크게 보인다`, now.k === 1 && tall >= least, `${tall.toFixed(0)}px`);
+      ok(`${name}: 뒤집으면 주인공이 ${size(least)} 보인다`, now.k === 1 && tall >= least, `${tall.toFixed(0)}px`);
       ok(`${name}: 주인공이 화면 안에 있다`, now.head[0] > 0 && now.head[0] < viewport.width && now.foot[1] < viewport.height);
       ok(`${name}: 한 장에 그리는 명령이 250번 이하다`, now.calls <= 250, now.calls);
       // 뒷면에서도 비치는 단추를 누를 수 있다
@@ -770,6 +772,80 @@ try {
     });
 
   // 만진 것과 그 결과가 다가간 카메라에 보이고, 뒤에서도 비치는 단추를 누를 수 있다
+  // 휴대폰에서는 뒤집어도 다가가지 않고, 일하는 동안 그 화면의 사람들이 모두 보인다
+  for (const [width, height] of [
+    [390, 844],
+    [360, 640],
+    [844, 390],
+  ])
+    for (const [query, buttons] of [
+      ['?still', ['#start', '#order', '#human', '#more', '#off']],
+      ['없는/길?still', ['']],
+    ]) {
+      const name = `${query === '?still' ? '' : '없는 주소 '}모두 ${width}×${height}`;
+      await visit(name, { viewport: { width, height } }, async page => {
+        await page.evaluate(() => (app.flip.goal = 1));
+        for (const [i, button] of buttons.entries()) {
+          const got = await page.evaluate(([i, button]) => {
+            const go = s => { for (let t = 0; t < s; t += 1 / 30) app.step(1 / 30); }, // prettier-ignore
+              out = {};
+            if (i) app.go(i);
+            go(i ? 4 : 7);
+            const { set, actor, place } = app.page(),
+              [a, b] = [set.project(0, 1), set.project(1, 1)],
+              close = Math.abs(a[0] - b[0]) / place.unit;
+            for (let n = 0; n < 220; n++) {
+              if (n === 30 && button) document.querySelector(button).click();
+              if (n === 60) document.querySelector(button || '#home').click(); // 거듭 눌러 바쁘게 한다
+              go(0.1);
+              set.pose(actor, 0);
+              set.room.updateWorldMatrix(true, false);
+              set.props.dolls.forEach((doll, k) => {
+                if (!doll.group.visible || document.documentElement.classList.contains('coming')) return;
+                const { x, y, z } = doll.hip,
+                  head = set.project(x, y + 0.7, z),
+                  foot = set.project(x, y - 0.3, z);
+                if (head[0] < 0 || head[0] > innerWidth || head[1] < 0 || foot[1] > innerHeight) out[k] ??= `${k}번 ${(n / 10).toFixed(1)}초 ${head.map(Math.round)}`; // prettier-ignore
+              });
+            }
+            return { out: Object.values(out), close, people: set.props.dolls.length, at: app.pages.indexOf(app.page()) };
+          }, [i, button]); // prettier-ignore
+          ok(`${name}: ${i + 1}번 화면의 ${got.people}명이 모두 보인다`, got.at === i && !got.out.length, got.out.join(' / '));
+          ok(`${name}: ${i + 1}번 화면에서 다가가지 않는다`, got.close < 0.95, got.close.toFixed(2));
+        }
+      }, { query }); // prettier-ignore
+    }
+  // 여는 중에 돌렸다가 되돌려도 뒷면이 모두 준비된다
+  await visit('여는 중에 돌리기', { viewport: { width: 390, height: 844 } }, async page => {
+    const ready = () => page.waitForFunction(() => app.pages.every(p => p.set?.ready), null, { timeout: 60000 }).then(() => true, () => false); // prettier-ignore
+    const back = await ready();
+    ok('여는 중에 돌리기: 되돌리면 세로의 방이 모두 준비된다', back && (await page.evaluate(() => app.pages.every(p => p.set.def.kind === 'tall'))));
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForFunction(() => app.pages.every(p => p.def.kind === 'wide'));
+    ok('여는 중에 돌리기: 다시 눕히면 가로의 방도 모두 준비된다', await ready());
+  }, { before: page => void page.waitForSelector('html.first', { state: 'attached' }).then(async () => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForTimeout(400);
+    await page.setViewportSize({ width: 390, height: 844 });
+  }) }); // prettier-ignore
+  await visit('모서리 끌기', { viewport: { width: 960, height: 600 } }, async page => {
+    const seen = () => page.evaluate(() => { const { actor } = app.page(), was = actor.flipped; app.seen ??= 0; actor.flipped = () => (app.seen++, was.call(actor)); }); // prettier-ignore
+    await seen();
+    const box = await page.locator('#corner').boundingBox();
+    await page.mouse.move(box.x + box.width - 12, box.y + box.height - 12);
+    await page.mouse.down();
+    await page.mouse.move(200, 500, { steps: 6 });
+    await run(page, 0.3);
+    const held = await page.evaluate(() => [app.flip.k, app.seen]);
+    await page.mouse.up();
+    await run(page, 2);
+    const after = await page.evaluate(() => [app.flip.k, app.seen]);
+    ok(
+      '모서리 끌기: 반을 넘게 끌어 놓아도 뒤에서 한 번 알아챈다',
+      held[0] > 0.6 && !held[1] && after[0] === 1 && after[1] === 1,
+      `${held} ${after}`,
+    );
+  });
   await visit('뒤에서 만지기', { viewport: { width: 1440, height: 900 } }, async page => {
     const go = i => page.evaluate(i => { app.flip.k = app.flip.goal = 0; app.go(i); app.flip.goal = 1; }, i), // prettier-ignore
       where = (q, z = 0.2) =>
@@ -1118,7 +1194,7 @@ try {
   /* ---------- 두 번째 화면 ---------- */
   for (const [name, viewport, least] of [
     ['운영 가로', { width: 1440, height: 900 }, 125],
-    ['운영 세로', { width: 390, height: 844 }, 75],
+    ['운영 세로', { width: 390, height: 844 }, 40],
   ])
     await visit(name, { viewport }, async page => {
       await page.mouse.move(viewport.width / 2, 20);
@@ -1151,7 +1227,7 @@ try {
       await page.evaluate(() => (app.flip.goal = 1));
       now = await run(page, 9);
       const tall = now.foot[1] - now.head[1];
-      ok(`${name}: 뒤집으면 주인공이 크게 보인다`, now.k === 1 && tall >= least && now.head[0] > 0 && now.foot[0] < viewport.width && now.foot[1] < viewport.height, `${tall.toFixed(0)}px`); // prettier-ignore
+      ok(`${name}: 뒤집으면 주인공이 ${size(least)} 보인다`, now.k === 1 && tall >= least && now.head[0] > 0 && now.foot[0] < viewport.width && now.foot[1] < viewport.height, `${tall.toFixed(0)}px`); // prettier-ignore
       ok(`${name}: 한 장에 그리는 명령이 250번 이하다`, now.calls <= 250, now.calls);
       // 뒤에서도 막대를 끌 수 있다
       const [bar, end] = await page.evaluate(() => { const { set, def, actor } = app.page(), { x } = def.place.TODAY; return [actor.bar - 0.1, 0.4].map(y => set.project(x, y, 0.1)); }); // prettier-ignore
@@ -1173,7 +1249,7 @@ try {
   /* ---------- 세 번째 화면 ---------- */
   for (const [name, viewport, least] of [
     ['체험 가로', { width: 1440, height: 900 }, 125],
-    ['체험 세로', { width: 390, height: 844 }, 75],
+    ['체험 세로', { width: 390, height: 844 }, 40],
   ])
     await visit(name, { viewport }, async page => {
       const line = () => page.evaluate(() => [...document.querySelectorAll('.letters b')].map(b => (b.classList.contains('set') ? b.textContent : '_')).join(''));
@@ -1212,7 +1288,7 @@ try {
       await page.evaluate(() => (app.flip.goal = 1));
       now = await run(page, 14);
       const tall = now.foot[1] - now.head[1];
-      ok(`${name}: 뒤집으면 주인공이 크게 보인다`, now.k === 1 && tall >= least && now.head[0] > 0 && now.head[0] < viewport.width, `${tall.toFixed(0)}px`);
+      ok(`${name}: 뒤집으면 주인공이 ${size(least)} 보인다`, now.k === 1 && tall >= least && now.head[0] > 0 && now.head[0] < viewport.width, `${tall.toFixed(0)}px`);
       ok(`${name}: 한 장에 그리는 명령이 250번 이하다`, now.calls <= 250, now.calls);
       // 뒤집은 채로 계속 친다
       await page.keyboard.type('!');
@@ -1246,7 +1322,7 @@ try {
 
   for (const [name, viewport, least] of [
     ['요금 가로', { width: 1440, height: 900 }, 110],
-    ['요금 세로', { width: 390, height: 844 }, 75],
+    ['요금 세로', { width: 390, height: 844 }, 40],
   ])
     await visit(name, { viewport }, async page => {
       const inside = await page.evaluate(() => ['.price h2', '.price .lead', '.zero', '#term', '.plan', '#more', '#less'].filter(q => { const r = document.querySelector(q).getBoundingClientRect(); return r.left < 0 || r.right > innerWidth + 1 || r.top < 0 || r.bottom > innerHeight + 1; })); // prettier-ignore
@@ -1281,7 +1357,7 @@ try {
       await page.evaluate(() => (app.flip.goal = 1));
       now = await run(page, 5);
       const tall = now.foot[1] - now.head[1];
-      ok(`${name}: 뒤집으면 주인공이 크게 보인다`, now.k === 1 && tall >= least && now.head[0] > 0 && now.head[0] < viewport.width, `${tall.toFixed(0)}px`);
+      ok(`${name}: 뒤집으면 주인공이 ${size(least)} 보인다`, now.k === 1 && tall >= least && now.head[0] > 0 && now.head[0] < viewport.width, `${tall.toFixed(0)}px`);
       ok(`${name}: 한 장에 그리는 명령이 250번 이하다`, now.calls <= 250, now.calls);
       // 아무것도 누르지 않아도 파업하고, 그동안 앞면에는 진짜 인원이 샌다
       const until = test => page.evaluate(test => { const f = new Function('u', `return ${test}`); for (let i = 0; i < 3600; i++) { if (f(app.page().actor)) return i / 60; app.step(1 / 60); } return -1; }, test); // prettier-ignore
@@ -1318,7 +1394,7 @@ try {
   /* ---------- 마지막 화면 ---------- */
   for (const [name, viewport, least] of [
     ['결말 가로', { width: 1440, height: 900 }, 125],
-    ['결말 세로', { width: 390, height: 844 }, 80],
+    ['결말 세로', { width: 390, height: 844 }, 40],
   ])
     await visit(name, { viewport }, async page => {
       const button = page.locator('#off'),
@@ -1330,7 +1406,7 @@ try {
       await page.evaluate(() => (app.flip.goal = 1));
       let now = await run(page, 7);
       const tall = now.foot[1] - now.head[1];
-      ok(`${name}: 뒤집으면 주인공이 크게 보인다`, now.k === 1 && tall >= least, `${tall.toFixed(0)}px`);
+      ok(`${name}: 뒤집으면 주인공이 ${size(least)} 보인다`, now.k === 1 && tall >= least, `${tall.toFixed(0)}px`);
       ok(`${name}: 한 장에 그리는 명령이 250번 이하다`, now.calls <= 250, now.calls);
       await button.focus();
       await page.keyboard.press('Enter');

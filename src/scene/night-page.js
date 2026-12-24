@@ -20,8 +20,7 @@ export function createNight(link) {
     // 구도마다 방이 따로 있다. 지금 것만 짓고, 화면을 돌리면 그때 다른 것을 짓는다
     defs = { wide: define('wide'), tall: define('tall') },
     sets = {},
-    asked = new Set([kindOf(innerWidth, innerHeight)]),
-    night = createHomeward([...asked][0]);
+    night = createHomeward(kindOf(innerWidth, innerHeight));
   let spot = null,
     ended = false,
     was = '',
@@ -54,14 +53,13 @@ export function createNight(link) {
   const page = {
     big: true, // 글자가 화면만 하다. 머리글과 점이 자리를 비켜 준다
     def: defs[night.kind],
-    // 화면에 맞는 구도를 고른다. 아직 짓지 않은 방이면 true
+    // 화면에 맞는 구도를 고른다. 아직 짓지 않은 방이면 set이 비고, 부른 쪽이 짓는다
     choose() {
       const kind = front.place();
-      if (page.def === defs[kind]) return false;
+      if (page.def === defs[kind]) return;
       page.def = defs[kind];
       page.set = sets[kind];
       night.fit(kind);
-      return !asked.has(kind) && !!asked.add(kind);
     },
     keep(set) {
       sets[set.def.kind] = set;
@@ -92,24 +90,19 @@ export function createNight(link) {
         { unit } = page.place;
       return { ...spot, left: spot.left + x * unit, top: spot.top - y * unit };
     },
-    frame(wide) {
+    frame() {
       const { hero } = night,
-        { body } = hero,
-        s = hero.state,
+        { body, state: s } = hero,
         { room, drawing, ladder } = PLACES[night.kind],
-        tallRoom = night.kind === 'tall',
-        { deck } = page.def,
-        // 카메라가 물러나 글자 전체를 보여 준다
-        whole = { x: 0, y: tallRoom ? 5.2 : 3.75, tall: Math.min(wide ? 0.112 : 0.2, (innerWidth / innerHeight) / (tallRoom ? 8.6 : 15.4)) }; // prettier-ignore
-      if (s === 'gone' || (s === 'last' && hero.t > 3.6)) return whole;
+        { deck } = page.def;
+      // 카메라가 물러나 글자 전체를 보여 준다
+      if (s === 'gone' || (s === 'last' && hero.t > 3.6)) return { x: 0, y: 3.75, tall: Math.min(0.112, innerWidth / innerHeight / 15.4) };
       if (['reach', 'leap', 'show', 'tuck'].includes(s))
-        return Math.abs(body.x - drawing.x) < 1.2
-          ? { x: drawing.x - (wide ? 0.55 : 0.02), y: wide ? 1.05 : 1.45, tall: wide ? 0.235 : 0.15 }
-          : { x: ladder + 0.8, y: 1.6, tall: wide ? 0.17 : 0.13 };
-      if (s === 'climb') return { x: ladder + 0.2, y: clamp(body.up + 0.7, 1.5, deck + 0.6), tall: wide ? 0.17 : 0.13 };
-      if (s === 'walk' || s === 'last') return { x: Math.min(body.x, room.right - (wide ? 4 : 1.7)), y: wide ? 1.75 : 2.1, tall: wide ? 0.17 : 0.13 }; // prettier-ignore
-      if (['lower', 'see', 'bag'].includes(s)) return { x: wide ? 0.5 : 0.35, y: deck + 0.75, tall: wide ? 0.19 : 0.135 };
-      return tallRoom ? { x: 0.3, y: deck - 0.1, tall: 0.105 } : { x: 1.65, y: 2.5, tall: 0.1425 };
+        return Math.abs(body.x - drawing.x) < 1.2 ? { x: drawing.x - 0.55, y: 1.05, tall: 0.235 } : { x: ladder + 0.8, y: 1.6, tall: 0.17 };
+      if (s === 'climb') return { x: ladder + 0.2, y: clamp(body.up + 0.7, 1.5, deck + 0.6), tall: 0.17 };
+      if (s === 'walk' || s === 'last') return { x: Math.min(body.x, room.right - 4), y: 1.75, tall: 0.17 };
+      if (['lower', 'see', 'bag'].includes(s)) return { x: 0.5, y: deck + 0.75, tall: 0.19 };
+      return { x: 1.65, y: 2.5, tall: 0.1425 };
     },
     flipped: () => night.flipped(),
     step(dt) {

@@ -15,6 +15,7 @@ import { createStage } from './stage.js';
 import { createTrial } from './trial-page.js';
 
 const STEP = 1 / 120,
+  FAR = 0.84, // 좁은 화면에서 뒷면을 보는 크기. 종이의 가장자리까지 들어온다
   DARK = 0.34, // 뒤에서 방을 옮길 때 어두워지는 시간
   LIGHT = 0.55, // 다음 방이 밝아지는 시간
   DAY = 1440,
@@ -31,11 +32,13 @@ const STEP = 1 / 120,
   calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 let stage = null,
+  line = Promise.resolve(), // 방을 짓는 차례
   perf = null,
   pose = lay(0),
   near = 0, // 주인공에게 다가간 정도
   seen = 0, // 뒷면이 다 보인 뒤 지난 시간
   visits = 0,
+  faced = false, // 이번에 뒤집힌 것을 뒤의 사람들이 알아챘다
   finger = null,
   over = false,
   swap = null, // 뒤에서 방을 옮기는 중: { to, t }
@@ -48,12 +51,36 @@ let stage = null,
   tilt = { x: 0, y: 0 }, // 커서를 따라 시점이 조금 움직인다
   aim = { x: 0, y: 0 },
   shot = { x: 0, y: 1, tall: 0, yaw: 0 }; // 카메라가 향한 자리, 주인공의 크기, 더 돌아본 각도
-const behind = () => isBack(pose),
+const rooms = new Map(), // 짓고 있거나 다 지은 방
+  frames = new Map(), // 세우기는 했으나 아직 빛을 담지 않은 방까지
+  behind = () => isBack(pose),
   wide = () => innerWidth / innerHeight > 0.8,
+  // 휴대폰처럼 좁은 화면에서는 다가가지 않는다. 다가가면 함께 일하는 사람들이 화면 밖으로 밀려난다
+  small = () => !wide() || innerHeight < 520,
   zoomed = () => (visualViewport?.scale ?? 1) > 1.05, // 확대해서 보는 중에는 미는 손짓이 화면을 넘기지 않는다
   edge = createEdge(),
   slack = createSlack(),
   link = { behind, canvas, now: null, shut: false }; // 화면들이 함께 보는 것
+// 뒷면을 다 보인 다음 카메라가 볼 자리와 크기: { x, y, tall, yaw }
+function aimAt(page) {
+  if (!small()) return page.frame();
+  // 종이 한 장이 다 보이는 채로 있는다. 누가 종이의 끝을 벗어나 있으면 그쪽으로 비켜서고, 그래도 넘치면 조금 물러난다
+  const { x, y, unit } = page.place,
+    people = (page.set?.props.dolls ?? []).filter(d => d.group.visible).map(d => d.hip),
+    middle = { x: (x - innerWidth / 2) / unit, y: (y - innerHeight / 2) / unit },
+    fit = (key, size, below, above) => {
+      const list = people.map(p => p[key]),
+        [low, high] = [Math.min(middle[key], ...list) - below, Math.max(middle[key], ...list) + above],
+        scale = Math.min(FAR, size / unit / (high - low));
+      return { low, high, scale, half: size / unit / 2 };
+    },
+    across = fit('x', innerWidth * 0.94, 0.7, 0.7),
+    along = fit('y', innerHeight * 0.86, 0.8, 1),
+    scale = Math.min(across.scale, along.scale),
+    keep = ({ low, high, half }, at) =>
+      high - low > (half * 2) / scale ? (low + high) / 2 : clamp(at, high - half / scale, low + half / scale);
+  return { x: keep(across, middle.x), y: keep(along, middle.y), tall: (scale * unit) / innerHeight };
+}
 // 뒷면에서 비치는 부품을 누른 것. 손가락은 화면을 넘기려고 쓸었을 수도 있으므로, 제자리에서 뗐을 때만 누른 것으로 친다
 link.tap = (e, act) => {
   if (e.pointerType !== 'touch') return act();
@@ -230,7 +257,8 @@ function measure(list = pages, sized = true) {
       open = text => header.map(l => (l.text.startsWith('영업') ? { ...l, text } : l));
     track.style.setProperty('--at', pages.indexOf(page));
     page.place = page.anchor();
-    if (page.choose?.() && stage) build(page).catch(lose); // 화면을 돌려 구도가 바뀌면 그 구도의 방을 새로 짓는다
+    page.choose();
+    if (stage && !page.set?.ready) build(page).catch(lose); // 화면을 돌려 구도가 바뀌면 그 구도의 방을 새로 짓는다
     if (!page.set) return;
     const said = page.section.querySelector('.said'),
       style = getComputedStyle(said),
@@ -262,7 +290,6 @@ function measure(list = pages, sized = true) {
 
 /* ---------- 진행 ---------- */
 function step(dt) {
-  const was = pose.turn;
   if (want !== null && !busy()) go(want);
   if (!live() && flip.goal && !swap) flip.k = Math.min(flip.k, 0.06); // 아직 준비 중이면 들썩이며 기다린다
   flip.step(dt);
@@ -282,7 +309,7 @@ function step(dt) {
         show(next);
         next.set.show();
         near = 0.35;
-        const f = next.frame(wide());
+        const f = aimAt(next);
         shot = { x: f.x, y: f.y, tall: f.tall, yaw: f.yaw ?? 0 };
         next.flipped();
       }
@@ -298,19 +325,19 @@ function step(dt) {
     settled = flip.k === 1 && flip.goal === 1;
   seen = settled ? seen + dt : 0;
   // 다 돌고 나서 한 박자 멈췄다가 다가간다. 처음에는 정적이 더 길다
-  const wait = calm.matches ? 0 : visits > 1 ? 0.15 : wide() ? 0.75 : 0.45, // 세로 화면은 방이 작게 보이므로 조금 일찍 다가간다
+  const wait = calm.matches ? 0 : visits > 1 ? 0.15 : 0.75,
     long = calm.matches ? 0.01 : visits > 1 ? 1.5 : 2.7,
     goal = settled && seen > wait ? 1 : 0;
   near = clamp(near + (goal ? dt / long : -dt / 0.55), 0, 1);
   const k = ease(ease(near));
 
-  // 멀어지면 전체, 다가가면 주인공이 화면 높이의 18%
-  const frame = page.frame(wide()),
+  // 멀어지면 전체, 다가가면 그 화면이 고른 틀. 좁은 화면은 다가가지 않고 비스듬한 각도만 조금 바로 선다
+  const frame = aimAt(page),
     follow = 1 - Math.exp(-dt * 1.8),
     snap = flip.k < 0.5 || !shot.tall ? 1 : follow;
   shot.tall += (frame.tall - shot.tall) * snap;
   shot.yaw += ((frame.yaw ?? 0) - shot.yaw) * snap;
-  const far = wide() ? 0.8 : 0.84,
+  const far = small() ? FAR : 0.8,
     close = clamp((innerHeight * shot.tall) / page.place.unit, 0.3, 3.4),
     scale = 1 / (1 / far + (1 / close - 1 / far) * k);
   tilt.x += (aim.x - tilt.x) * Math.min(1, dt * 2.5);
@@ -322,7 +349,10 @@ function step(dt) {
   shot.x += (frame.x - shot.x) * follow;
   shot.y += (frame.y - shot.y) * (flip.k < 0.5 ? 1 : follow);
 
-  if (was < 100 && pose.turn >= 100 && flip.goal) {
+  // 모서리를 끌고 있는 동안은 아직 넘어온 것이 아니다. 놓아서 뒤로 넘어가기로 정해지면 알아챈다
+  if (pose.turn < 100) faced = false;
+  else if (flip.goal && !faced) {
+    faced = true;
     visits++;
     page.flipped();
   }
@@ -476,16 +506,23 @@ function arrive() {
   linger = 0;
   // 카메라는 이미 사다리 곁에 있다
   seen = near = 1;
-  const f = link.now.frame(wide());
-  shot = { x: f.x, y: f.y, tall: f.tall, yaw: f.yaw };
+  const f = aimAt(link.now);
+  shot = { x: f.x, y: f.y, tall: f.tall, yaw: f.yaw ?? 0 };
   root.classList.remove('coming');
 }
-// 화면 하나의 뒷면을 준비한다
-async function build(page) {
-  const { def } = page,
-    set = await stage.add(def, page.furnish);
-  if (page.keep) page.keep(set);
-  else page.set = set;
+// 화면 하나의 뒷면을 준비한다. 여는 중에 화면을 돌려도 방마다 한 번씩, 차례로 짓는다
+function build(page) {
+  const { def } = page;
+  if (!rooms.has(def)) rooms.set(def, (line = line.then(() => raise(page, def))));
+  return rooms.get(def);
+}
+async function raise(page, def) {
+  // 차례를 기다리거나 짓는 사이에 화면을 돌렸으면 그만둔다. 다시 돌리면 그때 이어서 짓는다
+  if (page.def !== def) return rooms.delete(def);
+  if (!frames.has(def)) frames.set(def, await stage.add(def, page.furnish));
+  const set = frames.get(def);
+  page.keep(set);
+  if (page.set !== set) return rooms.delete(def);
   measure([page], false); // 이 화면만 잰다. 다시 재면 이미 올려 둔 다른 방의 종이까지 다시 올리게 된다
   await new Promise(done => setTimeout(done));
   await set.prepare(page.actor);
@@ -497,10 +534,10 @@ try {
   if (!still) await new Promise(done => setTimeout(done, 120));
   stage = await createStage(canvas);
   stage.size(innerWidth, innerHeight);
-  await build(link.now);
+  while (!live()) await build(link.now);
   if (location.hash === '#come') arrive();
   root.classList.add('first');
-  for (const page of pages) if (!page.set) await build(page);
+  for (const page of pages) if (!page.set?.ready) await build(page);
   if (!link.now.alone) await stage.guard();
 } catch (error) {
   // WebGL이 안 되는 기기: 앞면은 그대로 쓴다. 몇 장만 준비되었으면 중간에 막히므로 아예 접는다
