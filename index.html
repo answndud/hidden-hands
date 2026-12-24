@@ -10,13 +10,20 @@
 <script type="importmap">{ "imports": { "three": "./vendor/three.js" } }</script>
 <link rel="modulepreload" href="vendor/three.js">
 <link rel="stylesheet" href="scene.css">
+<script>
+// 404의 문으로 나온 일꾼을 따라왔다. 뒷면이 준비될 때까지 문 너머의 빛으로 덮어 둔다
+if (location.hash === '#come') {
+  document.documentElement.classList.add('coming');
+  setTimeout(() => document.documentElement.classList.remove('coming'), 12000);
+}
+</script>
 </head>
 <body>
 <canvas id="view" role="img" aria-label="페이지의 뒷면. 아침 볕이 드는 작업장에서 나무 인형 일꾼 한 명이 파란 단추를 등으로 받치고 있습니다"></canvas>
 <main id="front">
   <header>
     <p class="brand">무인</p>
-    <p class="state"><span id="clock" data-dry>오전 9:00</span><span class="open">영업 중</span><span>근무 인원 <b>0</b>명</span></p>
+    <p class="state"><span id="clock" data-dry>오전 9:00</span><span class="open">영업 중</span><span>근무 인원 <b>0</b>명</span><a id="jobs" href="404.html?jobs">채용</a></p>
   </header>
   <div id="track">
     <section class="opening">

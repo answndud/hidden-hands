@@ -25,7 +25,7 @@
 <main id="front">
   <header>
     <p class="brand">무인</p>
-    <p class="state"><span id="clock" data-dry>오전 4:04</span><span class="open closed">영업 전</span><span>근무 인원 <b>0</b>명</span></p>
+    <p class="state"><span id="clock" data-dry>오전 4:04</span><span class="open closed">영업 전</span><span>근무 인원 <b>0</b>명</span><a id="jobs" href="404.html?jobs">채용</a></p>
   </header>
   <div id="track">
     <section class="lost">
@@ -36,6 +36,13 @@
     </section>
   </div>
 </main>
+<script>
+// "채용"을 누르고 왔다
+if (new URLSearchParams(location.search).has('jobs')) {
+  document.querySelector('h1').innerHTML = '자리가 <br>없습니다.';
+  document.querySelector('.lead').innerHTML = '채용 페이지는 없습니다. <br>사람을 뽑지 않으니까요.';
+}
+</script>
 <nav id="scenes" hidden></nav>
 <p id="hour" aria-hidden="true"></p>
 <button type="button" id="sound" aria-pressed="true" aria-label="소리" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path class="on" d="M15 9.2a4 4 0 0 1 0 5.6M17.5 6.5a8 8 0 0 1 0 11"/><path class="off" d="M15.5 9.5l5 5m0-5l-5 5"/></svg></button>

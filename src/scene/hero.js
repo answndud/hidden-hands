@@ -4,15 +4,19 @@
 //   down  바닥에 넘어져 있다        run   단추로 뛰어간다            push  온몸으로 단추를 도로 밀어 넣는다
 //   sigh  한숨                      pant  무릎을 짚고 헐떡인다        chalk 판에 몇 번 눌렸는지 적는다
 //   found 처음 뒤집혔다. 들켰다
+//   come  404에서 길을 찾아 온 날. 천장에서 사다리를 타고 미끄러져 내려와, 가방을 내려놓고 뛰어간다
 import { clamp } from '../util.js';
 import { createBody } from '../worker/body.js';
 import { glide, hands, tremble } from '../worker/moves.js';
-import { BOARD, PAST } from './opening.js';
+import { BAG, BOARD, PAST } from './opening.js';
 
 const LIP = 0.3, // 단추의 뒤가 종이에서 나온 두께
   TRAVEL = 0.62, // 눌렀을 때 밀려 나오는 거리
   HALF = 0.58, // 손을 떼면 저절로 돌아가는 데까지. 용수철이 끊어져 나머지는 사람이 민다
   FAR = 2.5; // 아무리 떠밀려도 넘지 않는 자리
+const LADDER = { x: 5.62, z: 1.75 }, // 천장으로 이어지는 사다리(opening.js)
+  TOP = 5.2, // 천장의 구멍
+  WAIT = 0.9; // 화면이 밝아질 때까지
 export const faceAt = depth => LIP + depth * TRAVEL;
 
 const at = (...p) => hands(...p),
@@ -58,6 +62,7 @@ export function createHero() {
     chalked: 0, // 판에 적은 횟수
     tired: 0, // 0은 기운찬 것, 1은 녹초
     sounds: [],
+    bag: null, // 메고 있거나 던지는 중인 가방: { x, y, z, turn, tilt }. 없으면 제자리에 놓여 있다
   };
   let clock = 0,
     speed = 0,
@@ -69,6 +74,7 @@ export function createHero() {
     done = 0,
     calm = 0, // 아무 일 없이 지난 시간
     met = false, // 한 번이라도 들켰다
+    fall = 0, // 사다리를 내려오는 빠르기
     before = 0; // 어느 자세에서 쉬고 있었는가
 
   const enter = state => {
@@ -91,6 +97,20 @@ export function createHero() {
     return t >= 2.3;
   };
 
+  // 등에 멘 가방. on이 1이면 등에 있고, 0이면 놓을 자리에 있다
+  function strap(on) {
+    const back = 0.165,
+      s = Math.sin(body.now.turn),
+      c = Math.cos(body.now.turn),
+      mix = (a, b) => b + (a - b) * on;
+    hero.bag = {
+      x: mix(body.x - s * back, BAG.x),
+      y: mix(body.hip() + body.hop + body.up + 0.01, 0) + Math.sin(on * Math.PI) * 0.16,
+      z: mix(body.z - c * back, BAG.z),
+      turn: mix(body.now.turn + Math.PI, 0.35),
+      tilt: -body.now.lean * on,
+    };
+  }
   const play = {
     lean(t, dt) {
       const p = POSES.lean,
@@ -281,6 +301,70 @@ export function createHero() {
       body.set({ ...POSES.stand, turn: Math.PI / 2 - 0.1, nod: 0.16 });
       if (glide(body, 'x', 0, dt, 5, 0.95) < 0.06) enter('lean');
     },
+    come(t, dt) {
+      if (body.up > 0 || t < WAIT) {
+        if (t > WAIT) fall = Math.min(6, fall + dt * 8);
+        body.up = Math.max(0, body.up - fall * dt);
+        // 사다리는 벽 쪽으로 기울었다
+        const rail = y => LADDER.x + y * 0.166,
+          shake = Math.sin(clock * 34) * 0.012;
+        body.x = rail(body.up + 0.35) - 0.25;
+        body.z = LADDER.z + shake;
+        body.vx = body.vz = 0;
+        body.plant();
+        body.set({
+          ...POSES.stand,
+          turn: Math.PI / 2,
+          y: 0.27,
+          wide: 0.13,
+          ahead: 0.08,
+          nod: -0.1,
+          look: t < WAIT ? 0 : -0.5,
+          shrug: 0.03,
+        });
+        body.hands = [-1, 1].map(k => ({ x: rail(body.up + 0.62), y: body.up + 0.62, z: LADDER.z + k * 0.23, k: 1 }));
+        strap(1);
+        if (body.up) return;
+        // 쿵
+        before = t;
+        body.hands = null;
+        body.speed.nod += 9;
+        hero.sounds.push({ event: 'land', who: hero });
+        return;
+      }
+      const s = t - before;
+      if (s < 0.95) {
+        body.slip = 0.8;
+        body.vx = -0.5 * Math.exp(-s * 6);
+        body.set({ ...(s < 0.3 ? POSES.seat : POSES.dazed), turn: 0.2, look: Math.sin(s * 9) * 0.3 * Math.exp(-s) });
+        return strap(1);
+      }
+      body.slip = 0;
+      if (!done) {
+        const far = Math.hypot(body.x - BAG.x - 0.3, body.z - 1.62);
+        if (s < 1.25)
+          body.set({ ...POSES.rise, turn: -1.2 }); // 늦었다
+        else {
+          body.stride = 0.11;
+          body.set({ ...POSES.run, turn: -1.5 });
+          glide(body, 'x', BAG.x + 0.3, dt, 9, 2.5);
+          glide(body, 'z', 1.62, dt, 9, 1.6);
+        }
+        strap(1);
+        if (far < 0.12) ((done = t), hero.sounds.push({ event: 'bag', who: hero }));
+        return;
+      }
+      // 가방을 벗어 던지면서 벌써 단추를 보고 있다
+      const k = Math.min(1, (t - done) / 0.36);
+      glide(body, 'x', BAG.x - 0.1, dt, 9, 1.4);
+      body.set({ ...POSES.run, turn: -1.9, rx: 0.12, ry: -0.05, rz: 0.1 });
+      strap(1 - k);
+      if (k < 1) return;
+      hero.bag = null;
+      done = heaves = before = 0;
+      aim = HALF;
+      enter('run');
+    },
     // 앉아 있다가 들켰다: 정적 → 고개만 돌려 이쪽을 본다 → 벌떡 → 열심히 버티는 척 → 흘끔 → 한숨
     found(t, dt) {
       const F = FOUND;
@@ -331,6 +415,7 @@ export function createHero() {
       aim = HALF;
       done = 0;
       heaves = 0;
+      if (hero.state === 'come') return; // 아직 받칠 사람이 없다
       const gap = body.z - faceAt(hero.depth),
         close = gap < 0.72 && Math.abs(body.x) < BUTTON_REACH;
       if (!close && ['down', 'fly'].includes(hero.state)) return; // 이미 나가떨어져 있다
@@ -355,6 +440,17 @@ export function createHero() {
     if (met || hero.held || !['sit', 'lean'].includes(hero.state)) return (met = true);
     met = true;
     enter('found');
+  };
+  // 출근한다. 받칠 사람이 없어 단추는 밀려 나와 있다
+  hero.arrive = () => {
+    met = true;
+    body.up = TOP;
+    fall = 0;
+    hero.depth = aim = HALF;
+    hero.tired = 0.75;
+    enter('come');
+    play.come(0, 0);
+    Object.assign(body.now, body.to);
   };
   // 앞면만 볼 때는 앉아서 쉰다
   hero.alone = () => {

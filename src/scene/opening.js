@@ -26,6 +26,7 @@ export const name = 'opening',
   LIGHT = MORNING,
   AIM = [-1.2, 1.6, 1.4], // 해가 겨누는 자리
   HEART = [0, 0.75, 1.5], // 둘레의 빛을 담는 자리
+  WIDE = 6.7, // 좁은 화면에서도 뒤에서는 사다리까지 보인다
   OUT = 0.3, // 단추의 뒤가 종이에서 나온 두께
   BEAM = { color: '#ffd9a0', opacity: 0.095, far: 8.4 },
   pane = (u, v) => [ROOM.left + 0.05, WINDOW.y0 + u * (WINDOW.y1 - WINDOW.y0), WINDOW.z0 + v * (WINDOW.z1 - WINDOW.z0)],

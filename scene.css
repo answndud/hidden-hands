@@ -84,6 +84,40 @@ header {
   font-weight: 700;
   color: var(--ink);
 }
+/* 본문이 머리글을 덮고 있으므로 링크가 눌리게 위로 올린다. 나머지 글은 손짓을 아래로 흘려보낸다 */
+header {
+  z-index: 1;
+  pointer-events: none;
+}
+#jobs {
+  position: relative;
+  pointer-events: auto;
+  color: inherit;
+  text-decoration: none;
+}
+#jobs:hover {
+  color: var(--ink);
+}
+/* 손가락으로 누를 자리는 글자보다 넓다 */
+#jobs::after {
+  content: '';
+  position: absolute;
+  inset: -14px -12px;
+}
+/* 404의 문 너머에서 새는 빛이 화면을 덮고, 걷히면 첫 장면의 뒷면이다 */
+html::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  background: #fff3d8;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.9s;
+}
+html.coming::after {
+  opacity: 1;
+}
 .open::before {
   content: '';
   display: inline-block;
@@ -203,6 +237,7 @@ h1 br {
 }
 button:focus-visible,
 #home:focus-visible,
+#jobs:focus-visible,
 #today:focus-visible,
 #level:focus-visible {
   outline: 3px solid var(--ink);

@@ -147,6 +147,7 @@ go.at = at;
 const ask = to => go(to) || (want = busy() ? to : null);
 // 뒷면을 쓸 수 없게 되었다. 앞면만 남긴다
 function lose() {
+  root.classList.remove('coming');
   root.classList.add('no-back');
   flip.goal = flip.k = 0;
   swap = null;
@@ -427,6 +428,21 @@ if (!still) {
   };
   requestAnimationFrame(frame);
 }
+// 404에서 길을 찾아 준 일꾼이 출근한다. 새벽 4시 4분에서 아침 9시로, 처음부터 뒤집힌 채 연다
+function arrive() {
+  history.replaceState(null, '', location.pathname + location.search);
+  if (!root.classList.contains('coming') || flip.goal) return;
+  link.now.actor.arrive();
+  flip.k = flip.goal = 1;
+  time = { now: 4 * 60 + 4 };
+  tick(link.now);
+  linger = 0;
+  // 카메라는 이미 사다리 곁에 있다
+  seen = near = 1;
+  const f = link.now.frame(wide());
+  shot = { x: f.x, y: f.y, tall: f.tall, yaw: f.yaw };
+  root.classList.remove('coming');
+}
 // 화면 하나의 뒷면을 준비한다
 async function build(page) {
   const set = await stage.add(page.def, page.furnish);
@@ -442,6 +458,7 @@ try {
   if (!still) await new Promise(done => setTimeout(done, 120));
   stage = await createStage(canvas);
   await build(link.now);
+  if (location.hash === '#come') arrive();
   root.classList.add('first');
   for (const page of pages) if (!page.set) await build(page);
   if (!link.now.alone) await stage.guard();

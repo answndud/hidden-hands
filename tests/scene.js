@@ -99,6 +99,34 @@ ok(
   wild.state,
 );
 
+/* 404에서 길을 찾아 온 날 */
+for (const poke of [false, true]) {
+  const late = createHero(),
+    dice = random(9);
+  late.arrive();
+  let leap = 0,
+    was = [late.body.x, late.body.z, late.body.up],
+    dropped = false;
+  const watch = () => {
+    const now = [late.body.x, late.body.z, late.body.up];
+    leap = Math.max(leap, Math.hypot(...now.map((v, i) => v - was[i])));
+    was = now;
+    if (!late.bag && !late.body.up) dropped = true;
+  };
+  const from = late.body.up;
+  for (let i = 0; i < 40; i++) {
+    if (poke) late.on(['near', 'leave', 'press', 'release'][Math.floor(dice() * 4)]);
+    if (poke && i === 5) late.flipped();
+    run(late, 0.2, watch);
+  }
+  late.on('release');
+  late.on('leave');
+  run(late, 60, watch);
+  const name = poke ? '출근하는 길에 마구 눌러도' : '출근하면';
+  ok(`${name} 사다리를 내려와 가방을 놓고 단추를 받친다`, from > 4 && dropped && !late.body.up && late.depth < 0.03 && ['lean', 'sit', 'chalk', 'back'].includes(late.state), late.state); // prettier-ignore
+  ok(`${name} 순간이동하지 않는다`, leap < 0.09, leap.toFixed(3));
+}
+
 /* 방 */
 const { patches, height, piles } = buildRoom();
 const used = new Uint8Array(ATLAS * height);

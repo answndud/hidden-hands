@@ -36,9 +36,11 @@ export function createLost(link) {
     flipped: () => hero.flipped(),
     step(dt) {
       hero.step(dt);
+      // 문 너머의 빛이 화면을 덮으면, 그를 따라 첫 장면의 뒷면으로 간다
+      if (hero.state === 'gone') document.documentElement.classList.add('coming');
       if (hero.done && !left) {
         left = true;
-        location.assign(home.href);
+        location.assign(`${home.href}#come`);
       }
     },
     voices: {
@@ -81,6 +83,7 @@ export function createLost(link) {
   // 뒤로 가기로 돌아왔다
   addEventListener('pageshow', e => {
     if (!e.persisted) return;
+    document.documentElement.classList.remove('coming');
     page.renew();
     link.flip.goal = link.flip.k = 0;
   });

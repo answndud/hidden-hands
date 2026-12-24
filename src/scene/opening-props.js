@@ -172,6 +172,9 @@ export async function furnishOpening({ T, M, live, pause, std, join }) {
       box.position.x = Math.sin(clock * 71) * 0.004 * hero.shake;
       doll.pose(hero.body, face);
       tally(hero.chalked);
+      const b = hero.bag;
+      bag.position.set(b?.x ?? BAG.x, b?.y ?? 0, b?.z ?? BAG.z);
+      bag.rotation.set(b?.tilt ?? 0, b?.turn ?? 0.35, 0, 'YXZ');
       steam.forEach((m, i) => {
         const k = (clock * 0.22 + i / 3) % 1;
         m.position.set(3.5 + Math.sin(k * 5 + i * 2) * 0.03, 0.78 + k * 0.34, 0.86);

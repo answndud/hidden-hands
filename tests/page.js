@@ -1083,10 +1083,33 @@ try {
       now = await run(page, 0.3);
       ok(`${name}: 뒤에서 파란 문을 누르면 열린다`, now.state === 'door', now.state);
       await page.evaluate(() => { for (let i = 0; i < 480; i++) app.step(1 / 60); }).catch(() => {}); // prettier-ignore
-      await page.waitForURL(site);
-      ok(`${name}: 일꾼이 나가면 처음으로 간다`, (await page.locator('#start').count()) === 1);
+      await page.waitForURL(`${site}**`);
+      await page.waitForFunction(() => window.app?.flip.k === 1);
+      const come = await page.evaluate(() => [app.page().actor.state, document.documentElement.classList.contains('coming'), location.hash]); // prettier-ignore
+      ok(`${name}: 일꾼을 따라가면 첫 장면의 뒷면에서 출근한다`, come[0] === 'come' && !come[1] && !come[2], come.join());
     }, { query: '없는/길?still' }); // prettier-ignore
   }
+  await visit('채용', { viewport: { width: 390, height: 844 } }, async page => {
+    const fits = await page.locator('#jobs').evaluate(e => e.getBoundingClientRect().right <= innerWidth);
+    await page.locator('#jobs').click();
+    await page.waitForSelector('html.loaded');
+    ok('채용: 앞면에서 누르면 자리가 없다고 한다', fits && (await page.locator('h1').innerText()).replace(/\s+/g, ' ') === '자리가 없습니다.'); // prettier-ignore
+    await page.locator('#home').click();
+    await page.waitForURL(site);
+    ok('채용: 앞면의 단추로 가면 첫 화면의 앞면이다', await page.evaluate(() => !document.documentElement.classList.contains('coming')));
+  }); // prettier-ignore
+  await visit('출근', { viewport: { width: 390, height: 844 } }, async page => {
+    await page.waitForFunction(() => app.flip.k === 1);
+    for (const s of [1.4, 1.3, 1.2]) {
+      const now = await run(page, s);
+      ok(`출근: 일꾼이 화면 안에 있다 (${s}초 뒤)`, now.state === 'come' && now.head[0] > 0 && now.head[0] < 390 && now.head[1] > 0 && now.head[1] < 844, now.head.map(Math.round).join()); // prettier-ignore
+    }
+    const near = await page.evaluate(() => { for (let i = 0; i < 600; i++) app.step(1 / 60); return app.sheet().near; }); // prettier-ignore
+    ok('출근: 끝나도 카메라가 곁에 있다', near === 1);
+    await page.keyboard.press('Escape');
+    await run(page, 2);
+    ok('출근: 되돌리면 앞면이다', await page.evaluate(() => app.flip.k === 0));
+  }, { query: '?still#come' }); // prettier-ignore
   await visit('없는 주소 앞면', { viewport: { width: 1280, height: 720 } }, async page => {
     await page.locator('#home').click();
     await page.waitForURL(site);

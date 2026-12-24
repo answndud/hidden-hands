@@ -27,7 +27,12 @@ export function createOpening(stage) {
     },
     spot: () => spot,
     // 다가갔을 때 화면 가운데에 둘 자리와 주인공이 차지할 높이
-    frame: wide => ({ x: clamp(hero.body.x * 0.45, -1.3, 0.6) + (wide ? 0.12 : 0), y: wide ? 1.5 : 1.7, tall: wide ? 0.205 : 0.135 }),
+    frame(wide) {
+      const { x, up } = hero.body;
+      // 사다리는 오른쪽 벽에 붙어 있어 정면에 가깝게 보아야 가리지 않는다
+      if (hero.state === 'come') return { x: clamp(x * 0.8, -1.3, wide ? 3.7 : 4.9), y: (wide ? 1.5 : 1.7) + up * 0.42, tall: wide ? 0.19 : 0.13, yaw: x > 3.4 ? -15 : 0 }; // prettier-ignore
+      return { x: clamp(x * 0.45, -1.3, 0.6) + (wide ? 0.12 : 0), y: wide ? 1.5 : 1.7, tall: wide ? 0.205 : 0.135 };
+    },
     flipped: () => hero.flipped(),
     step(dt) {
       hero.step(dt);
@@ -44,6 +49,8 @@ export function createOpening(stage) {
       sit: ['cloth'],
       lean: ['cloth', 0.7],
       found: ['gasp'],
+      'land!': ['fall'],
+      'bag!': ['cloth', 1.2],
       run: ['gasp', 0.8],
       'chalk!': ['tap', 0.4],
     },

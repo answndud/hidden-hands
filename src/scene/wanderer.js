@@ -220,7 +220,7 @@ export function createWanderer() {
     if (hero.since !== undefined) {
       hero.since += dt;
       hero.open = Math.min(1, hero.open + dt / 0.55);
-      hero.done = hero.state === 'gone' && hero.t > 0.7;
+      hero.done = hero.state === 'gone' && hero.t > 1;
     }
     if (map.lost) {
       // 팔랑 떨어져 바로 놓인다
