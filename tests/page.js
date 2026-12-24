@@ -260,6 +260,48 @@ try {
     });
   });
 
+  // 판 위의 글과 부품이 판 밖으로 나가지 않는다
+  for (const [width, height] of [
+    [1440, 900],
+    [1280, 720],
+    [844, 390],
+    [667, 375],
+    [820, 1180],
+    [390, 844],
+    [360, 740],
+  ])
+    // prettier-ignore
+    await visit(`판 ${width}`, { viewport: { width, height } }, async page => {
+      const out = await page.evaluate(() => {
+        const bad = [],
+          box = (e, pseudo) => {
+            const s = getComputedStyle(e, pseudo),
+              r = e.getBoundingClientRect();
+            return { left: r.left + parseFloat(s.left), top: r.top + parseFloat(s.top), right: r.left + parseFloat(s.left) + parseFloat(s.width), bottom: r.top + parseFloat(s.top) + parseFloat(s.height) }; // prettier-ignore
+          },
+          inside = (card, list) => {
+            for (const e of list) {
+              if (!e.getClientRects().length) continue; // 좁은 화면에서 숨긴 글
+              const r = e.getBoundingClientRect();
+              if (r.left < card.left - 1 || r.right > card.right + 1 || r.top < card.top - 1 || r.bottom > card.bottom + 1) bad.push(e.id || e.className || e.textContent); // prettier-ignore
+            }
+          };
+        for (const i of [2, 3]) {
+          app.go(i);
+          const { section } = app.page(),
+            all = q => [...section.querySelectorAll(q)].filter(e => e.getClientRects().length),
+            card = box(section.querySelector('.bench'), '::before');
+          if (i === 2) inside(card, all('.name, .note, .line, .amount, #level, .human label'));
+          else {
+            inside(card, all('.need, .people, .unit, #more, #less'));
+            for (const plan of all('.plan')) inside(plan.getBoundingClientRect(), plan.querySelectorAll('p'));
+          }
+        }
+        return bad;
+      });
+      ok(`판 ${width}: 글과 부품이 판 안에 있다`, !out.length, out.join());
+    });
+
   // 머리가 크고 팔이 짧아 자세를 고칠 때마다 헬멧이 단추를 뚫기 쉽다. 연기 한 바퀴를 돌며 겉면의 점으로 잰다
   await visit('몸', { viewport: { width: 1000, height: 700 } }, async page => {
     const { wall, floor, seen } = await page.evaluate(() => {
