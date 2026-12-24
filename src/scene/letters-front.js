@@ -1,5 +1,6 @@
 // 앞면에 큰 글자의 획을 놓는다. three.js를 기다리지 않고 먼저 보이게 따로 부른다.
 import { kindOf, LAYOUTS } from './letters.js';
+import { LAYOUTS as LOST } from './lost-letters.js';
 import { LAYOUTS as OFF } from './off-letters.js';
 import { LAYOUTS as PRICE } from './price-letters.js';
 import { LAYOUTS as COUNT } from './product-letters.js';
@@ -46,6 +47,7 @@ function letters(section, layouts) {
   return { place, move };
 }
 export const opening = letters(document.querySelector('.opening'), LAYOUTS),
+  lost = letters(document.querySelector('.lost'), LOST),
   off = letters(document.querySelector('.night'), OFF),
   count = letters(document.querySelector('.product'), COUNT),
   trial = letters(document.querySelector('.trial'), TRIAL),

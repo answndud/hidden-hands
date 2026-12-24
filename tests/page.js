@@ -542,6 +542,96 @@ try {
       ok('0: 휴대폰을 돌려도 앞뒤가 겹친다', gap <= 3, `${gap.toFixed(1)}px`);
     }, { query: '?still#4' }); // prettier-ignore
 
+  // 없는 주소의 "문". 가만히 있을 때, 두드릴 때, 누르고 있을 때, 열릴 때 앞뒤가 같은 자세인가
+  for (const [name, viewport] of [
+    ['없는 주소 문 1440', { width: 1440, height: 900 }],
+    ['없는 주소 문 390', { width: 390, height: 844 }],
+    ['없는 주소 문 844', { width: 844, height: 390 }],
+  ])
+    await visit(name, { viewport }, async page => {
+      const gaps = () =>
+        page.evaluate(async () => {
+          const { lay } = await import('/src/sheet.js'),
+            now = app.page(),
+            { strokes } = now.def,
+            $ = q => document.querySelector(q),
+            main = $('#front'),
+            out = [];
+          const look = when => {
+            now.paint();
+            const was = main.style.transform;
+            document.documentElement.classList.add('jump');
+            main.style.transform = 'none';
+            now.set.show();
+            now.set.look(lay(1, { yaw: 0, pitch: 0, scale: 1, width: innerWidth }), 0, { x: 0, y: 0 });
+            now.set.pose(now.actor, 0);
+            const door = now.set.room.getObjectByName('door'),
+              corner = now.set.room.getObjectByName('nieun'),
+              r = $('[data-stroke=mieum]').getBoundingClientRect(),
+              n = $('[data-stroke=nieun]').getBoundingClientRect(),
+              { x, y } = corner.position,
+              c = Math.cos(corner.rotation.z),
+              s = Math.sin(corner.rotation.z),
+              h = strokes.nieun.h / 2,
+              [a, b] = now.set.project(0, door.position.y + strokes.mieum.h / 2, 0),
+              [d, e] = now.set.project(x - h * s, y + h * c, 0);
+            out.push([when, Math.hypot(innerWidth - a - r.left - r.width / 2, b - r.top - r.height / 2), Math.hypot(innerWidth - d - n.left - n.width / 2, e - n.top - n.height / 2), now.actor.sway.strokes.mieum.y, Math.abs(now.actor.sway.strokes.nieun.y)]); // prettier-ignore
+            main.style.transform = was;
+            document.documentElement.classList.remove('jump');
+          };
+          const until = f => { for (let i = 0; i < 1200 && !f(); i++) app.step(1 / 60); }, // prettier-ignore
+            who = () => now.actor;
+          look('처음');
+          who().on('near');
+          until(() => Math.abs(who().sway.strokes.nieun.y) > 0.012);
+          look('두드릴 때');
+          who().on('press');
+          for (let i = 0; i < 20; i++) app.step(1 / 60);
+          look('누르고 있을 때');
+          who().on('release');
+          return out;
+        });
+      const first = await gaps();
+      for (const [when, door, corner, up, shake] of first)
+        ok(`${name}: ${when}, 앞뒤의 ㅁ과 ㄴ이 겹친다`, door <= 3 && corner <= 3 && (when !== '두드릴 때' || shake > 0.012) && (when === '누르고 있을 때') === up > 0.05, `${door.toFixed(1)}px ${corner.toFixed(1)}px ${up.toFixed(3)} ${shake.toFixed(3)}`); // prettier-ignore
+      const front = await page.evaluate(() => {
+        const bad = [],
+          text = e => {
+            const g = document.createRange();
+            g.selectNodeContents(e);
+            const { left, right, top, bottom } = g.getBoundingClientRect(),
+              thin = (bottom - top) * 0.08;
+            return { q: e.className || e.tagName, left, right, top: top + thin, bottom: bottom - thin };
+          },
+          { t, s } = app.page().def.strokes.mieum,
+          u = app.page().place.unit,
+          m = document.querySelector('.lost .hold').getBoundingClientRect(),
+          hole = { left: m.left + s * u, right: m.right - s * u, top: m.top + (t + 0.13) * u, bottom: m.bottom - (t + 0.13) * u },
+          [h1, lead, label] = ['h1', '.lead', '#home span'].map(q => text(document.querySelector(q)));
+        const inside = (a, b, n) => a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom || bad.push(n); // prettier-ignore
+        inside(h1, hole, '제목이 구멍 밖');
+        inside(label, { ...m.toJSON(), left: m.left, right: m.right, top: hole.bottom, bottom: m.bottom }, '단추 이름이 획 밖');
+        for (const e of document.querySelectorAll('.lost .word i')) {
+          const r = e.getBoundingClientRect(),
+            corner = e.dataset.stroke === 'nieun',
+            top = corner && lead.left > r.left + s * u ? r.bottom - app.page().def.strokes.nieun.t * u : r.top;
+          if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) bad.push(`${e.dataset.stroke} 잘림`);
+          if (lead.left < r.right && lead.right > r.left && lead.top < r.bottom && lead.bottom > top) bad.push(`설명/${e.dataset.stroke}`);
+        }
+        const c = document.elementFromPoint(hole.left + 5, hole.bottom - 5);
+        if (!c.closest('#home')) bad.push('구멍이 눌리지 않는다');
+        const sizes = new Set([...document.querySelectorAll('.state, .lost :is(h1, .lead), #home span, #corner .label')].map(e => getComputedStyle(e).fontSize)); // prettier-ignore
+        return [bad, [...sizes]];
+      });
+      ok(`${name}: 글이 획과 겹치거나 잘리지 않고, 구멍까지 눌린다`, !front[0].length, front[0].join());
+      ok(`${name}: 글자 크기가 여섯 단계를 넘지 않는다`, front[1].length <= 6, front[1].join());
+      if (!name.endsWith('390')) return;
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.waitForFunction(() => app.page().def.kind === 'wide' && app.page().set?.ready, null, { timeout: 60000 });
+      const [[, door, corner]] = await gaps();
+      ok(`${name}: 휴대폰을 돌려도 앞뒤가 겹친다`, door <= 3 && corner <= 3, `${door.toFixed(1)}px ${corner.toFixed(1)}px`);
+    }, { query: '없는/길?still' }); // prettier-ignore
+
   // 마지막 화면의 큰 글자. 처졌을 때, 내려놓았을 때, 내려앉는 도중과 끝까지 앞뒤가 같은 자세인가
   for (const [name, viewport] of [
     ['끔 1440', { width: 1440, height: 900 }],
@@ -1569,7 +1659,7 @@ try {
     // prettier-ignore
     const name = `없는 주소 ${width}×${height}`;
     await visit(name, { viewport: { width, height } }, async page => {
-      const out = await page.evaluate(() => [...document.querySelectorAll('h1, .lead, .state, #home, #corner')].filter(e => (r => r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1)(e.getBoundingClientRect())).map(e => e.id || e.className || e.tagName)); // prettier-ignore
+      const out = await page.evaluate(() => [...document.querySelectorAll('h1, .lead, .state, #home, .word i, #corner')].filter(e => (r => r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1)(e.getBoundingClientRect())).map(e => e.id || e.className || e.tagName)); // prettier-ignore
       ok(`${name}: 글과 단추가 화면 안에 있다`, !out.length, out.join());
       await page.locator('#corner').click();
       let now = await run(page, 9);
@@ -1582,10 +1672,10 @@ try {
       const got = await page.evaluate(() => { const b = app.page().actor.body.x; for (let i = 0; i < 180 && app.page().actor.state === 'follow'; i++) app.step(1 / 60); return [app.page().actor.body.z, app.page().actor.body.x - b]; }); // prettier-ignore
       ok(`${name}: 누른 자리에 선다`, Math.abs(got[0] - 2.6) < 0.2, got.map(v => v.toFixed(2)).join());
       await run(page, 3);
-      await page.mouse.click(...(await page.evaluate(() => app.page().set.project(Math.max(-1, Math.min(1, app.page().actor.body.x)), 0.5, 0.3)))); // prettier-ignore
+      await page.mouse.click(...(await page.evaluate(() => app.page().set.project(0, app.page().def.place.DOOR.y + 0.5, 0.3)))); // prettier-ignore
       now = await run(page, 0.3);
       ok(`${name}: 뒤에서 파란 문을 누르면 열린다`, now.state === 'door', now.state);
-      await page.evaluate(() => { for (let i = 0; i < 480; i++) app.step(1 / 60); }).catch(() => {}); // prettier-ignore
+      await page.evaluate(() => { for (let i = 0; i < 780; i++) app.step(1 / 60); }).catch(() => {}); // prettier-ignore
       await page.waitForURL(site); // 없는 주소도 이 주소로 시작하므로, 꼭 첫 화면의 주소가 될 때까지 기다린다
       await page.waitForFunction(() => window.app?.flip.k === 1);
       const come = await page.evaluate(() => [app.page().actor.state, document.documentElement.classList.contains('coming'), location.hash]); // prettier-ignore

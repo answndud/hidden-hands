@@ -210,8 +210,7 @@ h1 br {
   font-size: var(--s4);
 }
 #start,
-#off,
-#home {
+#off {
   --in: 0; /* 뒤에서 일꾼이 덜 밀어 넣은 만큼 */
   --rise: calc((1 - var(--in)) * var(--u) * 0.085);
   position: absolute;
@@ -238,7 +237,6 @@ h1 br {
   -webkit-tap-highlight-color: transparent;
 }
 .no-back #start:active,
-#home:active,
 .no-back #off:active {
   --in: 1;
 }
@@ -503,11 +501,6 @@ h2 br {
 }
 
 /* 끄는 화면. 첫 화면과 같은 자리에 같은 단추가 있다. 끄면 종이도 함께 꺼진다 */
-#home {
-  text-decoration: none;
-  display: grid;
-  place-items: center;
-}
 .closed::before {
   background: #b6bcc9;
 }
@@ -1133,6 +1126,55 @@ h2 br {
 .night .lead span br {
   display: none;
 }
+/* "문"(404): 파란 ㅁ이 진짜 문이다. 구멍까지 통째로 눌리고, 열리면 위로 들린다(lost-letters.js) */
+.away .hangul {
+  --b: min(10.4vw, 14.5svh);
+  --ox: 50%;
+  --oy: calc((100svh - var(--b) * 5.7) * 0.42);
+}
+html .away header {
+  left: calc(50% - min(10.4vw, 14.5svh) * 4.5);
+  right: calc(50% - min(10.4vw, 14.5svh) * 4.5);
+}
+.lost .hold {
+  z-index: 1;
+}
+.hangul.lost .hold::before,
+#home {
+  position: absolute;
+  inset: 0 0 calc(var(--b) * 0.13);
+  border: solid var(--blue);
+  border-width: calc(var(--t) * var(--b)) calc(var(--s) * var(--b));
+  background: none;
+}
+/* 두께: 같은 모양이 아래로 조금 비어져 나온다 */
+.hangul.lost .hold::before {
+  inset: calc(var(--b) * 0.13) 0 0;
+  border-color: #0d2f96;
+}
+#home {
+  color: #fff;
+  text-decoration: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#home span {
+  position: absolute;
+  left: calc(var(--b) * (0.36 - var(--s)));
+  top: 100%;
+  height: calc(var(--t) * var(--b));
+  display: flex;
+  align-items: center;
+  font-size: calc(var(--b) * 0.4);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+.lost h1 br,
+.hangul.lost .lead > br:first-child,
+.hangul.lost .lead span br {
+  display: none;
+}
 /* 첫 화면에는 회사 이름이 화면만 하게 있으므로 머리글에서는 뺀다. 시각, 인원, 채용이 글자의 양 끝에 맞춰 선다 */
 .big header {
   --b: min(6.62vw, 11.3svh);
@@ -1298,6 +1340,14 @@ header {
   .price {
     --oy: max(64px, (100svh - var(--b) * 13.42 - 54px) * 0.55);
   }
+  .away .hangul {
+    --b: min(16.6vw, (100svh - 190px) / 9.05);
+    --oy: calc((100svh - var(--b) * 9.05) * 0.56);
+  }
+  html .away header {
+    left: calc(50% - min(16.6vw, (100svh - 190px) / 9.05) * 2.85);
+    right: calc(50% - min(16.6vw, (100svh - 190px) / 9.05) * 2.85);
+  }
   .human span {
     font-size: calc(var(--b) * 0.5);
   }
@@ -1375,6 +1425,24 @@ header {
   .big:not(.turned) #sound {
     left: calc(var(--u) * 0.3 + 146px);
     bottom: calc(var(--u) * 0.22);
+  }
+  .hangul.lost h1 br,
+  .hangul.lost .lead > br:first-child,
+  .hangul.lost .lead span br {
+    display: inline;
+  }
+  .away .hangul h1 {
+    font-size: calc(var(--b) * 0.52);
+  }
+  .away .hangul .lead {
+    font-size: calc(var(--b) * 0.215);
+    letter-spacing: -0.04em;
+  }
+  .hangul.lost .lead span {
+    display: inline;
+  }
+  #home span {
+    font-size: calc(var(--b) * 0.44);
   }
 }
 /* 첫 화면을 눕힌 휴대폰에서: 글자를 왼쪽에 크게 세우고, 글은 오른쪽 기둥에 모은다 */
@@ -1499,6 +1567,26 @@ header {
     font-size: 11px;
     line-height: 1.25;
     letter-spacing: -0.05em;
+  }
+  /* 404: 글자는 왼쪽에, 글은 오른쪽 기둥에 */
+  .away .hangul {
+    --b: min(15.3svh, (100vw - 190px) / 9);
+    --ox: calc(var(--left) + var(--b) * 4.5);
+    --oy: calc((100svh - var(--b) * 5.69) / 2);
+  }
+  .away .hangul .lead,
+  html .away header {
+    left: calc(max(22px, env(safe-area-inset-left)) + min(15.3svh, (100vw - 190px) / 9) * 9 + 22px);
+    right: 0;
+  }
+  html .away header {
+    top: calc((100svh - min(15.3svh, (100vw - 190px) / 9) * 5.69) / 2 - 3px);
+  }
+  .hangul.lost .lead span br {
+    display: none;
+  }
+  #home span {
+    font-size: calc(var(--b) * 0.42);
   }
 }
 @media (prefers-reduced-motion: reduce) {

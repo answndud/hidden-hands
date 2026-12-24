@@ -20,18 +20,19 @@
 <link rel="modulepreload" href="vendor/three.js">
 <link rel="stylesheet" href="scene.css">
 </head>
-<body>
-<canvas id="view" role="img" aria-label="페이지의 뒷면. 달빛이 드는 짓다 만 방에서 나무 인형 일꾼 한 명이 지도를 거꾸로 들고 있습니다"></canvas>
+<body class="away">
+<canvas id="view" role="img" aria-label="페이지의 뒷면. 달빛이 드는 짓다 만 방에서 나무 인형 일꾼 한 명이 지도를 거꾸로 들고 있습니다. 파란 문은 머리 위에 있습니다"></canvas>
 <main id="front">
   <header>
     <p class="brand">무인</p>
     <p class="state"><span id="clock" data-dry>오전 4:04</span><span class="open closed">영업 전</span><span>근무 인원 <b>0</b>명</span><a id="jobs" href="404.html?jobs">채용</a></p>
   </header>
   <div id="track">
-    <section class="lost">
+    <section class="lost hangul">
+      <div class="word" aria-hidden="true" data-dry></div>
       <h1>길이 <br>없습니다.</h1>
-      <p class="lead">찾으시는 페이지가 없습니다. <br>당연히, 아무도 없습니다.</p>
-      <div class="hold"><a id="home" class="keep" href="./" draggable="false" data-dry><span>처음으로 가기</span></a></div>
+      <p class="lead">찾으시는 <br>페이지가 없습니다. <br><span>당연히, <br>아무도 없습니다.</span></p>
+      <div class="hold" data-stroke="mieum"><a id="home" class="keep" href="./" draggable="false" data-dry><span>처음으로 가기</span></a></div>
       <p class="said" role="status" data-dry></p>
     </section>
   </div>
@@ -40,13 +41,14 @@
 // "채용"을 누르고 왔다
 if (new URLSearchParams(location.search).has('jobs')) {
   document.querySelector('h1').innerHTML = '자리가 <br>없습니다.';
-  document.querySelector('.lead').innerHTML = '채용 페이지는 없습니다. <br>사람을 뽑지 않으니까요.';
+  document.querySelector('.lead').innerHTML = '채용 <br>페이지는 없습니다. <br><span>사람을 <br>뽑지 않으니까요.</span>';
 }
 </script>
 <nav id="scenes" hidden></nav>
 <p id="hour" aria-hidden="true"></p>
 <button type="button" id="sound" aria-pressed="true" aria-label="소리" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path class="on" d="M15 9.2a4 4 0 0 1 0 5.6M17.5 6.5a8 8 0 0 1 0 11"/><path class="off" d="M15.5 9.5l5 5m0-5l-5 5"/></svg></button>
 <button type="button" id="corner"><span class="label">뒤집지 마세요</span><i aria-hidden="true"></i></button>
+<script type="module" src="src/scene/letters-front.js"></script>
 <script type="module" src="src/scene/main.js"></script>
 </body>
 </html>

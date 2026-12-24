@@ -35,7 +35,7 @@ npm run test:built    # 올릴 파일을 모아, Cloudflare Pages처럼 내보�
 npm run test:old      # 고치기 전의 페이지
 ```
 
-방의 물건이나 빛을 바꾸면 `npm run bake -- opening`이나 `-- stack`(세로 화면의 첫 방), `-- product`, `-- countstack`(세로 화면의 둘째 방), `-- trial`, `-- typestack`(세로 화면의 셋째 방), `-- price`, `-- pricestack`(세로 화면의 넷째 방), `-- night`, `-- moon`(불을 끄고 글자가 내려앉은 뒤), `-- nightstack`, `-- moonstack`(세로 화면의 밤), `-- lost`(코어 하나로 몇 분, 끝에 `16`을 붙이면 거친 시험판이 30초 안팎), three.js의 새 기능을 쓰면 `npm run vendor`를 다시 실행합니다.
+방의 물건이나 빛을 바꾸면 `npm run bake -- opening`이나 `-- stack`(세로 화면의 첫 방), `-- product`, `-- countstack`(세로 화면의 둘째 방), `-- trial`, `-- typestack`(세로 화면의 셋째 방), `-- price`, `-- pricestack`(세로 화면의 넷째 방), `-- night`, `-- moon`(불을 끄고 글자가 내려앉은 뒤), `-- nightstack`, `-- moonstack`(세로 화면의 밤), `-- lost`, `-- loststack`(세로 화면의 404) (코어 하나로 몇 분, 끝에 `16`을 붙이면 거친 시험판이 30초 안팎), three.js의 새 기능을 쓰면 `npm run vendor`를 다시 실행합니다.
 
 ## 올리기
 
@@ -90,7 +90,7 @@ npm run test:old      # 고치기 전의 페이지
 | `src/scene/shell.js` | 방들이 함께 쓰는 벽과 종이의 크기 |
 | `src/scene/shapes.js` | 방을 이루는 조각과 빛 그림의 자리 나누기 |
 | `src/scene/hero.js`, `crew.js`, `trial-crew.js`, `union.js`, `homeward.js` | 장면마다의 연기 |
-| `src/scene/lost.js`, `lost-page.js`, `lost-props.js`, `wanderer.js` | 없는 주소(`404.html`)의 방과 길 잃은 일꾼. 정적 호스팅은 대개 이 파일을 저절로 쓴다 |
+| `src/scene/lost-letters.js`, `lost.js`, `loststack.js`, `lost-page.js`, `lost-props.js`, `wanderer.js` | 없는 주소(`404.html`)의 큰 글자 "문"의 치수, 방, 도르래로 오르내리는 파란 ㅁ, 지도를 거꾸로 든("곰") 길 잃은 일꾼. 정적 호스팅은 대개 이 파일을 저절로 쓴다 |
 | `src/scene/slack.js` | 다른 탭에 갔다 왔을 때의 연기 |
 | `src/scene/bag.js` | 여러 장면에 나오는 주인공의 가방과 도시락 |
 | `src/scene/troupe.js` | 여럿이 나오는 장면이 함께 쓰는 손과 걸음 |
