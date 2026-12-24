@@ -620,9 +620,10 @@ try {
   await visit('창 크기', { viewport: { width: 1280, height: 720 } }, async page => {
     const states = () => page.evaluate(() => app.edge.sides.map(w => w.state).join()),
       wide = async width => {
+        // 크기가 바뀐 값보다 알림이 늦게 올 수 있다. 페이지가 알림을 받은 뒤까지 기다린다
+        await page.evaluate(w => ((window.told = false), addEventListener('resize', function heard() { if (innerWidth === w) ((window.told = true), removeEventListener('resize', heard)); })), width); // prettier-ignore
         await page.setViewportSize({ width, height: 720 });
-        await page.waitForFunction(w => innerWidth === w, width);
-        await page.waitForTimeout(40);
+        await page.waitForFunction(() => window.told);
       };
     await wide(1200);
     ok('창 크기: 앞면에서는 아무도 나오지 않는다', !(await page.evaluate(() => app.edge.busy)));
@@ -1229,6 +1230,7 @@ try {
       await button.waitFor();
       await page.locator('#start').click();
       await page.waitForTimeout(1200);
+      if (SOFT) await page.waitForFunction(() => app.sound.counts.push, null, { timeout: 15000 }).catch(() => {}); // CPU로 그리면 한 장이 1초를 넘는다
       const front = await counts();
       ok('소리: 앞면에서 누르면 밀리는 소리가 난다', front.push === 1, JSON.stringify(front));
       // 둘째부터 넷째까지, 앞면에서 만진 일의 소리가 난다
@@ -1238,6 +1240,7 @@ try {
         const was = await played();
         await act();
         await page.waitForTimeout(3000);
+        if (SOFT) await page.waitForFunction(was => Object.entries(app.sound.played).some(([k, n]) => n > (was[k] ?? 0)), was, { timeout: 15000 }).catch(() => {}); // prettier-ignore
         const now = await played();
         return Object.keys(now).filter(k => now[k] > (was[k] ?? 0));
       };
