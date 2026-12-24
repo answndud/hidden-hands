@@ -77,6 +77,7 @@ export function createCrew() {
     fall = 0,
     met = false,
     found = -1, // 들킨 뒤 지난 시간
+    late = [], // 아직 구멍에 넣지 못한 주문
     goals = [], // 세는 이가 차례로 맞출 수
     rung = 0,
     knocks = 0;
@@ -183,6 +184,7 @@ export function createCrew() {
       }
       const y = GRIP + Math.max(0, lift);
       if (pulling()) return enter(hero, 'haul');
+      if (crew.drag === null && !(crew.skid > 0)) crew.drawn = crew.lifted; // 더 당길 것이 없으면 다 그린 것이다
       const strain = crew.near ? 1 : 0.35;
       rope(dt, y + tremble(clock, 0.002 + strain * 0.003, 0.7));
       body.set({
@@ -218,7 +220,7 @@ export function createCrew() {
         shrug: heave * 0.02,
       });
       if (!pulling()) {
-        crew.drawn = crew.orders;
+        crew.drawn = crew.lifted;
         enter(hero, 'hold');
       }
     },
@@ -233,7 +235,7 @@ export function createCrew() {
       body.vx = body.vz = 0;
       fall = Math.max(fall, up);
       if (up > 0.02) {
-        body.hop = up;
+        body.hop += clamp(up - body.hop, -dt * 7, dt * 7); // 이미 내려온 막대를 뒤늦게 잡아도 툭 튀지 않는다
         body.vh = 0;
         // 발이 허공을 젓는다. 처음에는 허둥대다가 이내 축 늘어진다
         const panic = Math.exp(-t * 0.55) * 0.8 + 0.2;
@@ -351,8 +353,8 @@ export function createCrew() {
       if (!s) return enter(clerk, mine() ? 'stamp' : 'idle');
       const clap = Math.sin(t * 16) > 0 ? 0.03 : 0.11;
       clerk.body.set({ ...P.table, y: 0.315, lean: 0.3, nod: -0.15, look: 0.2 });
-      put(clerk, 0, s.x - 0.05, Math.min(0.95, s.y + 0.1), s.z + clap, dt, true);
-      put(clerk, 1, s.x - 0.05, Math.min(0.95, s.y + 0.06), s.z + 0.02 - clap, dt, true);
+      put(clerk, 0, s.x - 0.05, Math.min(0.95, s.y + 0.1), s.z + 0.02 - clap, dt, true);
+      put(clerk, 1, s.x - 0.05, Math.min(0.95, s.y + 0.06), s.z + clap, dt, true);
     },
     stamp(t, dt) {
       const s = mine();
@@ -374,7 +376,7 @@ export function createCrew() {
       }
       s.x += (TABLE.x - 0.42 - s.x) * Math.min(1, dt * 12);
       s.z += (TABLE.z + 0.02 - s.z) * Math.min(1, dt * 12);
-      put(clerk, 0, TABLE.x - 0.46, TABLE.y + 0.05, TABLE.z + 0.12, dt, true);
+      put(clerk, 0, TABLE.x - 0.46, TABLE.y + 0.05, TABLE.z - 0.07, dt, true);
       const high = k < 0.55 ? ease(clamp((k - 0.1) / 0.4, 0, 1)) * 0.1 : k < 0.64 ? (0.64 - k) * 1.1 : 0;
       put(clerk, 1, TABLE.x - 0.42, TABLE.y + 0.09 + high, TABLE.z + 0.02, dt);
       if (k > 0.64 && !s.done) {
@@ -525,14 +527,7 @@ export function createCrew() {
     if (name === 'order') {
       crew.push = 1;
       crew.orders++;
-      const hat = crew.orders % 4 === 3;
-      if (slips.length > 9)
-        slips.splice(
-          slips.findIndex(s => s.state === 'gone'),
-          1,
-        );
-      slips.push({ state: 'fall', t: 0, x: SLOT.x, y: SLOT.y - 0.06, z: 0.12, a: 0, tilt: 0.4, hat, wave: crew.orders * 1.7 });
-      crew.sounds.push({ event: 'slip', who: clerk });
+      feed(crew.orders);
       if (away()) crew.alarm = 0.5;
     } else if (name === 'near') {
       crew.near = true;
@@ -543,6 +538,16 @@ export function createCrew() {
       if (away()) leaveLunch();
     } else if (name === 'drag') crew.drag = clamp(value, 0.12, BARS.most + 0.1);
     else if (name === 'drop') crew.drag = null;
+  };
+  // 주문서를 구멍으로 떨어뜨린다. 책상에 열 장이 쌓여 있으면 한 장이 치워질 때까지 밖에서 기다린다
+  const feed = n => {
+    if (slips.length > 9) {
+      const old = slips.findIndex(s => s.state === 'gone');
+      if (old < 0) return void late.push(n);
+      slips.splice(old, 1);
+    }
+    slips.push({ state: 'fall', t: 0, x: SLOT.x, y: SLOT.y - 0.06, z: 0.12, a: 0, tilt: 0.4, hat: n % 4 === 3, wave: n * 1.7 });
+    crew.sounds.push({ event: 'slip', who: clerk });
   };
   const leaveLunch = () => {
     // 싸던 도시락은 상자에 내려놓는다. 다 싸지 못했으면 다음에 마저 싼다
@@ -566,9 +571,14 @@ export function createCrew() {
     for (const who of [hero, clerk, counter]) begin(who, dt);
     let frozen = false;
     if (found >= 0) {
-      found += dt;
+      // 앞에서 무엇이든 시키면 시치미를 떼고 있을 틈이 없다. 하던 척을 멈추고 진짜 일을 한다
+      const called = crew.orders > crew.stamped || crew.drag !== null;
+      found = called ? Math.max(found + dt, FOUND.up) : found + dt;
       frozen = caught(found, dt);
-      if (found > FOUND.over) found = -1;
+      if (called || found > FOUND.over) {
+        found = -1;
+        crew.near = crew.drag !== null;
+      }
     }
     if (crew.alarm > 0 && (crew.alarm -= dt) <= 0) leaveLunch();
     if (!frozen) {
@@ -603,6 +613,7 @@ export function createCrew() {
     if (crew.drag === null && crew.slack < 0.01) crew.slack = 0;
 
     /* 주문서 */
+    if (late.length && slips.some(s => s.state === 'gone')) feed(late.shift());
     for (const s of slips) {
       s.t += dt;
       if (s.state === 'fall') {

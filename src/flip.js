@@ -56,6 +56,7 @@ export function createFlip(corner, { quick, last = () => true }) {
   addEventListener(
     'touchmove',
     e => {
+      if (e.touches.length > 1) return; // 두 손가락은 확대다
       more((y - e.touches[0].clientY) * 1.6);
       y = e.touches[0].clientY;
     },

@@ -74,7 +74,7 @@ export function createTrial(stage) {
       'thud!': ['fall'],
       'bump!': ['metal'],
       'slump!': ['gasp'],
-      'raise!': ['hold', 0.7],
+      'raise!': ['hold', 0.7, 0, 'tap'],
       'lower!': ['tap', 0.8],
       'found!': ['gasp'],
     },

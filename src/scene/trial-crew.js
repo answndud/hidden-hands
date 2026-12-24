@@ -156,17 +156,17 @@ export function createGang() {
   // way는 1이면 위로. 다 오르내리면 true
   function climb(who, way, dt) {
     const { body } = who;
-    body.vx = (LADDER.x - body.x) * 8;
     const foot = way > 0 ? 0 : UP,
       start = slope(foot) + (way > 0 ? 0.2 : 0);
     if (who.step !== way) {
       // 사다리 앞에 선다. 내려갈 때는 뒤로 돌아 발부터 내린다
-      const far = go(who, LADDER.x, way > 0 ? start : DECK.z - 0.12, dt, 1.8);
+      const far = go(who, LADDER.x, way > 0 ? start : DECK.z - 0.12, dt, waiting() ? 2.6 : 1.8);
       body.set({ ...POSES.stand, turn: far > 0.12 ? toward(who, LADDER.x, way > 0 ? start : DECK.z - 0.12) : Math.PI, nod: 0.3 });
-      if (far > 0.1 || Math.abs(Math.abs(body.now.turn) - Math.PI) > 0.5) return false;
+      if (far > 0.045 || Math.abs(Math.abs(body.now.turn) - Math.PI) > 0.5) return false;
       who.step = way;
     }
-    body.up = clamp(body.up + way * dt * 1.55, 0, UP);
+    body.vx = (LADDER.x - body.x) * 8;
+    body.up = clamp(body.up + way * dt * (waiting() ? 2 : 1.55), 0, UP);
     const z = slope(body.up) + 0.165,
       done = way > 0 ? body.up >= UP : body.up <= 0;
     body.vz = (z - body.z) * 12;
@@ -174,7 +174,7 @@ export function createGang() {
     for (const i of [0, 1]) {
       const k = Math.abs(((beat + i) % 2) - 1),
         y = Math.min(body.up + 0.42 + k * 0.17, UP + 0.16);
-      if (body.up < UP - 0.22) put(who, i, LADDER.x + (i ? -0.13 : 0.13), y, slope(y) + 0.03, dt);
+      if (body.up < UP - 0.22) put(who, i, LADDER.x + (i ? 0.13 : -0.13), y, slope(y) + 0.03, dt);
       who.lift = [Math.max(0, Math.sin(beat * Math.PI)) * 0.1, Math.max(0, -Math.sin(beat * Math.PI)) * 0.1];
     }
     body.set({ ...POSES.stand, turn: Math.PI, y: 0.3, lean: 0.12, nod: way > 0 ? -0.35 : 0.25, wide: 0.07 });
@@ -226,6 +226,7 @@ export function createGang() {
       if (fallen() && !waiting()) return enter(hero, 'notice'); // 글자가 밀려 있으면 그것부터 받는다
       if (!job) {
         body.set({ ...POSES.stand, turn: 0.2, nod: -0.05 });
+        go(hero, body.x, ROW + 0.15, dt, 1.2); // 사다리를 오른 힘으로 벽까지 미끄러지지 않는다
         if (t > 1.6) enter(hero, 'rest');
         return;
       }
@@ -345,6 +346,8 @@ export function createGang() {
       if (t > 0.85) enter(hero, 'down');
     },
     down(t, dt) {
+      if (waiting() && hero.step !== -1) return enter(hero, 'work'); // 아직 사다리를 타지 않았으면 돌아선다
+      if (waiting()) return void (enter(hero, 'back'), (hero.t = 0.7), (hero.step = 1)); // 내려가던 사다리를 도로 오른다
       if (climb(hero, -1, dt)) enter(hero, 'reach');
     },
     reach(t, dt) {
@@ -477,7 +480,8 @@ export function createGang() {
         y = UP + 0.3 + Math.sin(k * 2.2) * 0.38;
       body.set({ ...POSES.stand, turn: Math.PI / 2 - 0.45, lean: -0.15 + k * 0.35, nod: -0.2, y: 0.29 });
       if (tile) {
-        for (const s of [0, 1]) put(porter, s, x, y, body.z + 0.04 + (s ? 0.13 : -0.13), dt);
+        const side = Math.sin(body.now.turn) * 0.13; // 돌아서는 동안에도 팔이 엇갈리지 않는다
+        for (const s of [0, 1]) put(porter, s, x, y, body.z + 0.04 + (s ? side : -side), dt);
         Object.assign(tile, { x, y: y + 0.08, z: body.z + 0.06, rz: -k * 0.6 });
         if (k < 1) return;
         const to = { x: cellAt(tile.to), y: UP + 0.7, z: ROW };
@@ -556,7 +560,7 @@ export function createGang() {
       }
       const y = body.up + 0.25 + k * 0.42,
         reach = 0.17;
-      for (const s of [0, 1]) put(porter, s, body.x + Math.sin(face) * reach + (s ? 0.1 : -0.1) * Math.cos(face), y, body.z + Math.cos(face) * reach + (s ? -0.1 : 0.1) * Math.sin(face), dt); // prettier-ignore
+      for (const s of [0, 1]) put(porter, s, body.x + Math.sin(face) * reach + (s ? -0.1 : 0.1) * Math.cos(body.now.turn), y, body.z + Math.cos(face) * reach + (s ? 0.1 : -0.1) * Math.sin(body.now.turn), dt); // prettier-ignore
       Object.assign(tile, { x: body.x + Math.sin(face) * reach, y: y + 0.08, z: body.z + Math.cos(face) * reach });
       if (k < 1) return;
       const to = { x: cellAt(tile.to), y: UP + 0.7, z: ROW };
@@ -603,7 +607,7 @@ export function createGang() {
     thanks(t, dt) {
       const bow = t < 0.75 ? Math.sin((t / 0.75) * Math.PI) : 0;
       porter.body.set({ ...POSES.stand, turn: Math.PI / 2 - 0.35, lean: bow * 0.55, nod: bow * 0.4, ...at(0.02, -0.23, 0.03) });
-      if (t < 1.7) return;
+      if (t < (waiting() ? 1 : 1.7)) return; // 글자가 밀렸으면 짧게 꾸벅하고 만다
       porter.body.hop += porter.body.up;
       porter.body.up = 0;
       enter(porter, 'climb');
@@ -619,7 +623,7 @@ export function createGang() {
   };
   const follow = (gap, dt, fast = 14) => {
     const { body } = pusher;
-    body.vx += ((gang.cart + gap - body.x) * fast + gang.speed - body.vx) * Math.min(1, dt * 60);
+    body.vx += (clamp((gang.cart + gap - body.x) * fast, -4, 4) + gang.speed - body.vx) * Math.min(1, dt * 60);
     body.vz += ((TRACK.z - body.z) * 8 - body.vz) * Math.min(1, dt * 20);
   };
   const actPusher = {
@@ -754,7 +758,7 @@ export function createGang() {
       for (const w of [hero, porter, holder]) w.body.vh = 0.9;
       enter(hero, 'work');
       enter(porter, 'pick');
-      gang.show = 'rush'; // 수레를 있는 힘껏 엉뚱한 쪽으로 민다
+      if (gang.drag === null) gang.show = 'rush'; // 수레를 있는 힘껏 엉뚱한 쪽으로 민다
     }
     return false;
   }
@@ -850,7 +854,7 @@ export function createGang() {
     hero.legs = 0;
     let frozen = false;
     if (found >= 0) {
-      found = Math.max(found + dt, waiting() ? FOUND.up : 0); // 글자가 오면 시치미를 떼고 있을 틈이 없다
+      found = Math.max(found + dt, waiting() || gang.drag !== null || gang.checked ? FOUND.up : 0); // 앞에서 무엇이든 시키면 시치미를 떼고 있을 틈이 없다
       frozen = caught(found, dt);
       if (!frozen) found = -1;
     }

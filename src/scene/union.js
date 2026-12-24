@@ -518,7 +518,7 @@ export function createUnion() {
     }
     let frozen = false;
     if (found >= 0) {
-      found += dt;
+      found = Math.max(found + dt, union.annual || union.kick ? FOUND.up : 0); // 앞에서 시키면 바로 일한다
       frozen = caught(found);
       if (!frozen && found - dt <= FOUND.up) {
         for (const w of all) w.body.vh = 0.7;

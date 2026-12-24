@@ -260,6 +260,59 @@ try {
     });
   });
 
+  // 손짓 하나에 한 장. 트랙패드의 관성으로 두 장이 넘어가거나 저절로 뒤집히지 않고, 두 손가락으로 확대해도 넘어가지 않는다
+  await visit('관성', { viewport: { width: 1280, height: 720 } }, async page => {
+    const flick = (from, wheels) => page.evaluate(async ([from, wheels]) => {
+      app.go(from);
+      await new Promise(r => setTimeout(r, 600));
+      for (const start = performance.now(); performance.now() - start < 1900; ) {
+        const k = (performance.now() - start) / 1900;
+        dispatchEvent(new WheelEvent('wheel', { deltaY: wheels ? 100 : 140 * Math.exp(-3.2 * k) }));
+        await new Promise(r => setTimeout(r, wheels ? 110 : 16));
+      }
+      return [app.pages.indexOf(app.page()), app.flip.goal];
+    }, [from, wheels]); // prettier-ignore
+    const once = await flick(0),
+      last = await flick(3),
+      mouse = await flick(1, true);
+    ok('관성: 한 번 튕기면 한 장만 넘어간다', once[0] === 1, once.join());
+    ok('관성: 마지막 화면에 와서 저절로 뒤집히지 않는다', last[0] === 4 && !last[1], last.join());
+    ok('관성: 마우스 휠은 계속 굴리면 계속 넘어간다', mouse[0] > 2, mouse.join());
+    const pinch = await page.evaluate(() => {
+      const point = (identifier, clientY) => new Touch({ identifier, target: document.body, clientX: 600 + identifier * 50, clientY }),
+        send = (name, touches) => document.body.dispatchEvent(new TouchEvent(name, { touches, bubbles: true })),
+        was = app.pages.indexOf(app.page());
+      send('touchstart', [point(0, 400)]);
+      send('touchstart', [point(0, 400), point(1, 300)]);
+      for (let i = 1; i < 12; i++) send('touchmove', [point(0, 400 - i * 10), point(1, 300 + i * 10)]);
+      return app.pages.indexOf(app.page()) === was;
+    });
+    ok('확대: 두 손가락으로 벌려도 화면이 넘어가지 않는다', pinch);
+  }, { query: '' }); // prettier-ignore
+  // 그래픽 장치가 끊기면 앞면으로 돌아온다
+  await visit('끊김', { viewport: { width: 960, height: 600 } }, async page => {
+    const k = await page.evaluate(async () => {
+      app.flip.k = app.flip.goal = 1;
+      app.stage.renderer.getContext().getExtension('WEBGL_lose_context').loseContext();
+      await new Promise(r => setTimeout(r, 300));
+      app.step(1 / 60);
+      return app.flip.k;
+    });
+    ok('끊김: 그래픽 장치가 끊기면 앞면으로 돌아온다', k === 0, String(k));
+  });
+  // 작은 휴대폰에서 안내 문구가 소리 단추에 가리지 않는다
+  await visit('안내 문구', { viewport: { width: 360, height: 640 } }, async page => {
+    const gap = await page.evaluate(() => {
+      const said = document.querySelector('.opening .said'),
+        range = document.createRange();
+      document.querySelector('#sound').hidden = false;
+      document.querySelector('#start').click();
+      range.selectNodeContents(said);
+      return Math.min(...[...range.getClientRects()].map(r => r.left)) - document.querySelector('#sound').getBoundingClientRect().right;
+    });
+    ok('안내 문구: 소리 단추에 가리지 않는다', gap > 0, `${gap.toFixed(0)}px`);
+  });
+
   // 판 위의 글과 부품이 판 밖으로 나가지 않는다
   for (const [width, height] of [
     [1440, 900],

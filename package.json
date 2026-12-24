@@ -8,7 +8,7 @@
     "vendor": "node tools/vendor.js",
     "bake": "node tools/bake.js",
     "sound": "node tools/sound.js",
-    "test": "node tests/scene.js && node tests/product.js && node tests/trial.js && node tests/price.js && node tests/night.js",
+    "test": "node tests/scene.js && node tests/product.js && node tests/trial.js && node tests/price.js && node tests/night.js && node tests/rough.js",
     "test:old": "node tests/act.js && node tests/old-page.js",
     "test:page": "node tests/page.js"
   },

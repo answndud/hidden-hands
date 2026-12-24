@@ -36,6 +36,7 @@ let stage = null,
   over = false,
   swap = null, // 뒤에서 방을 옮기는 중: { to, t }
   moved = -1e4, // 마지막으로 화면을 옮긴 때
+  coasting = false, // 화면을 넘긴 그 손짓의 관성이 아직 남아 있다
   linger = 0, // 이 화면에 머문 시간
   time = null, // 시계: { now, from, to, k }. 화면을 옮기면 그 사이의 시간이 흘러간다
   tilt = { x: 0, y: 0 }, // 커서를 따라 시점이 조금 움직인다
@@ -43,12 +44,16 @@ let stage = null,
   shot = { x: 0, y: 1, tall: 0, yaw: 0 }; // 카메라가 향한 자리, 주인공의 크기, 더 돌아본 각도
 const behind = () => isBack(pose),
   wide = () => innerWidth / innerHeight > 0.8,
+  zoomed = () => (visualViewport?.scale ?? 1) > 1.05, // 확대해서 보는 중에는 미는 손짓이 화면을 넘기지 않는다
   link = { behind, canvas, now: null }; // 화면들이 함께 보는 것
 const pages = [createOpening(link), createProduct(link), createTrial(link), createPrice(link), createNight(link)],
   sound = createSound($('sound')),
   live = () => !!link.now.set?.ready, // 지금 화면의 뒷면을 그릴 준비가 되었는가
   at = () => pages.indexOf(link.now),
-  flip = createFlip(corner, { quick: () => calm.matches, last: () => at() === pages.length - 1 && performance.now() - moved > 1100 });
+  flip = createFlip(corner, {
+    quick: () => calm.matches,
+    last: () => at() === pages.length - 1 && !coasting && !zoomed() && performance.now() - moved > 1100,
+  });
 
 /* ---------- 화면 옮기기 ---------- */
 function show(page) {
@@ -116,30 +121,37 @@ go.next = () => go((at() + 1) % pages.length);
 dots.forEach((d, i) => d.addEventListener('click', () => go(i)));
 
 let rolled = 0, // 휠이 한쪽으로 구른 거리
-  wheeled = 0;
+  wheeled = 0,
+  pace = 0; // 휠의 요즘 세기. 관성은 줄기만 하므로, 다시 세지면 새 손짓이다
 addEventListener('wheel', e => {
-  if (e.ctrlKey) return;
+  if (e.ctrlKey || zoomed()) return;
   const now = performance.now(),
+    far = Math.abs(e.deltaY) * (e.deltaMode ? 30 : 1),
     // 미끄러지며 남은 휠은 한 번 멈출 때까지 세지 않는다
     rest = now - wheeled > 160;
   wheeled = now;
+  if (rest || far > pace * 1.6 + 12 || (far >= 90 && far >= pace * 0.98 && now - moved > 1100)) coasting = false; // 마우스 휠은 세기가 고르다
+  pace = rest ? far : pace + (far - pace) * 0.35;
   if (rest) rolled = 0;
-  if (now - moved < (rest ? 500 : 1100)) return;
+  if (coasting || now - moved < (rest ? 500 : 1100)) return;
   rolled += e.deltaY * (e.deltaMode ? 30 : 1);
-  if (Math.abs(rolled) > 70) (go(at() + Math.sign(rolled)), (rolled = 0));
+  if (Math.abs(rolled) > 70) ((coasting = go(at() + Math.sign(rolled))), (rolled = 0));
 }, { passive: true }); // prettier-ignore
 addEventListener('keydown', e => {
   const way = { PageDown: 1, ArrowDown: 1, PageUp: -1, ArrowUp: -1 }[e.key];
   if (way && !e.repeat) go(at() + way);
 });
 let swipe = null;
-addEventListener('touchstart', e => (swipe = { x: e.touches[0].clientX, y: e.touches[0].clientY }), { passive: true });
+addEventListener('touchstart', e => {
+  coasting = false;
+  swipe = e.touches.length > 1 || zoomed() ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY };
+}, { passive: true }); // prettier-ignore
 addEventListener('touchmove', e => {
   if (!swipe || root.classList.contains('grabbing')) return;
   const far = swipe.y - e.touches[0].clientY;
   if (Math.abs(far) < 56 || Math.abs(far) < Math.abs(swipe.x - e.touches[0].clientX) * 1.3) return;
   swipe = null;
-  go(at() + Math.sign(far));
+  coasting = go(at() + Math.sign(far));
 }, { passive: true }); // prettier-ignore
 
 /* ---------- 재기 ---------- */
@@ -305,9 +317,9 @@ if (!still) {
   const frame = now => {
     requestAnimationFrame(frame);
     const ms = now - before;
-    // 아무도 손대지 않고 가만히 보고 있으면 한 장씩 건너뛰어 기기를 식힌다. 앞면만 보일 때도 같다
+    // 오래 손대지 않으면 한 장씩 건너뛰어 기기를 식힌다. 뒷면은 가만히 구경하는 자리라 1분은 매끄럽게 둔다
     idle += ms / 1000;
-    if (!perf && idle > 6 && (seen > 9 || !flip.k) && ms < 30) return void (idle -= ms / 1000);
+    if (!perf && idle > (flip.k ? 60 : 6) && (seen > 9 || !flip.k) && ms < 30) return void (idle -= ms / 1000);
     before = now;
     const from = performance.now();
     step(Math.min(0.05, ms / 1000));
@@ -343,6 +355,16 @@ try {
   }
 }
 if (query.has('perf') && live()) perf = (await import('./perf.js')).createPerf({ stage, page: () => link.now, flip, go });
+// 절전이나 앱 전환으로 그래픽 장치가 끊기면 앞면으로 돌아와 기다렸다가, 되살아나면 보던 장면을 다시 연다
+canvas.addEventListener('webglcontextlost', () => {
+  root.classList.add('no-back');
+  flip.goal = flip.k = 0;
+});
+canvas.addEventListener('webglcontextrestored', () => {
+  if (performance.now() < 1e4) return; // 열자마자 끊기는 기기에서 되풀이하지 않는다
+  history.replaceState(null, '', `${location.pathname}${location.search}#${at() + 1}`);
+  location.reload();
+});
 window.app = { pages, page: () => link.now, go, flip, stage, step, draw, label, live, sound, sheet: () => ({ pose, near }) };
 root.classList.add('loaded');
 if (!still) sound.load().catch(error => console.warn('소리를 틀 수 없습니다', error));

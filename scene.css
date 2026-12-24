@@ -1205,6 +1205,11 @@ h2 br {
   #sound {
     bottom: calc(var(--u) * 0.22 + 80px);
   }
+  /* 왼쪽 아래의 소리 단추를 비켜 간다 */
+  .said {
+    padding: 0 64px;
+    text-wrap: balance;
+  }
   #more::after,
   #less::after {
     content: '';
