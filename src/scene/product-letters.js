@@ -45,7 +45,7 @@ export const LAYOUTS = {
       h2: { x: -3.5, y: 5.36, w: 6 },
       lead: { x: -3.48, y: 4.44, w: 6 },
       note: { x: -3.48, y: 3.62, w: 4 },
-      said: { x: 0.3, top: 4.05, w: 3.2 },
+      said: { x: 0.3, top: 3.91, w: 3.2 },
     },
   }),
 };
