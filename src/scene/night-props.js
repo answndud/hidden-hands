@@ -65,10 +65,10 @@ export async function furnishNight(kit) {
   await pause();
 
   const dark = own({ color: '#5b3b26', map: T.g1, roughness: 0.6 }),
-    canvas = color => own({ color, map: T.cloth, roughness: 0.92 }),
+    canvas = color => own({ color, map: T.weave, roughness: 1 }),
     cloth = canvas('#b84a3c');
   // 주인공의 가방. 파업 때 접어 넣은 집 그림이 아직 꽂혀 있다
-  const bag = createBag(live, canvas('#8c7a55'), dark, true),
+  const bag = createBag(live, canvas('#8a7a55'), dark, true),
     house = new THREE.Mesh(
       new THREE.BoxGeometry(0.26, 0.208, 0.008),
       own({
@@ -87,6 +87,10 @@ export async function furnishNight(kit) {
   house.rotation.set(-0.12, 0, 0.14);
   house.castShadow = house.receiveShadow = true;
   bag.add(house);
+  // 아침에 싸 온 도시락을 남겨서 가져간다
+  const left = createBundle(bag, cloth);
+  left.position.set(0.07, 0.115, 0.01);
+  left.scale.setScalar(0.8);
   // 동료들의 짐: 등짐, 손가방, 도시락 보자기
   const pack = createBag(live, canvas('#5d6f5a'), dark),
     grip = createBag(live, canvas('#a5763f'), dark, true),

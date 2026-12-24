@@ -19,7 +19,7 @@ export function createNight(link) {
     off = false, // 앞면이 꺼졌다
     since = 0,
     ended = false,
-    fresh = false; // 이 화면을 떠나면서 처음으로 되돌린다
+    fresh = false; // 뒤에서 켰다. 어두워진 다음에 처음으로 되돌린다
 
   const behind = () => link.now === page && link.behind();
   function dress() {
@@ -36,8 +36,10 @@ export function createNight(link) {
   // 아침으로 돌아간다. 뒤에서는 이야기가 끝난 뒤에만 받는다
   function wake() {
     if (since < TWICE || (behind() && !night.done)) return;
-    fresh = true;
-    if (!link.go(0)) fresh = false;
+    if (!link.wake()) return;
+    fresh = behind();
+    if (!fresh) return;
+    for (const other of link.pages) if (other !== page) other.renew();
   }
   const page = {
     def,
@@ -84,18 +86,21 @@ export function createNight(link) {
     },
     paint() {
       night.sounds.length = 0; // 소리는 녹음이 오면 여기서 튼다
-      night.count = link.pages?.[0].actor.chalked ?? 0;
+      night.count = link.pages?.[0].actor.presses ?? 0;
       dress();
       button.style.setProperty('--in', (night.depth + Math.sin(performance.now() * 0.07) * 0.025 * night.shake * (night.depth > 0.05)).toFixed(3)); // prettier-ignore
     },
     near: () => night.near,
+    // 껐는데 아직 뒤를 보지 않았다
+    waits: () => night.off && !night.done && night.hero.state === 'dark',
+    renew() {
+      fresh = ended = false;
+      night.reset();
+      dress();
+    },
     letGo() {
       night.on('leave');
-      if (fresh) {
-        fresh = ended = false;
-        night.reset();
-        dress();
-      }
+      if (fresh) page.renew();
       root.classList.remove('lights-out');
       open.textContent = '영업 중';
     },

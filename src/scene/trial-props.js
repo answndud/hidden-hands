@@ -1,6 +1,7 @@
 // 세 번째 장면에서 움직이는 것들: 활자, 수레와 손잡이, 장대에 단 체크 표시, 네 사람.
 import * as THREE from 'three';
 import { fuse } from '../worker/material.js';
+import { createBag, createBundle } from './bag.js';
 import { createFigure } from './figure.js';
 import { drawn } from './surfaces.js';
 import { CELLS, CHECK, TRACK } from './trial.js';
@@ -115,6 +116,11 @@ export async function furnishTrial({ T, live, own, join, pause }) {
   }
   const slot = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 2), 2);
   body.setAttribute('slot', slot);
+  // 주인공의 가방. 점심에 남긴 도시락이 들어 있다
+  const bag = createBag(live, own({ color: '#8a7a55', map: T.weave, roughness: 1 }), dark);
+  bag.position.set(-0.5, 0, 1.75);
+  createBundle(bag, own({ color: '#b84a3c', map: T.cloth, roughness: 0.9 })).position.set(0.01, 0.12, 0);
+
   const type = own({ map: sheet, roughness: 0.62 });
   type.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader

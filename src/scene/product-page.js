@@ -12,9 +12,9 @@ export function createProduct(stage) {
     ticket = section.querySelector('.ticket'),
     said = section.querySelector('.said'),
     steps = [...section.querySelectorAll('.steps li')],
-    strips = [...section.querySelectorAll('.wheels i')].reverse(), // 일의 자리부터
-    crew = createCrew();
-  let place = null, // 판의 네모와 길이 1의 px
+    strips = [...section.querySelectorAll('.wheels i')].reverse(); // 일의 자리부터
+  let crew = createCrew(),
+    place = null, // 판의 네모와 길이 1의 px
     hold = null,
     timer = 0,
     asked = 0,
@@ -63,6 +63,12 @@ export function createProduct(stage) {
       }
     },
     near: () => crew.near,
+    renew() {
+      crew = page.actor = createCrew();
+      asked = 0;
+      shown = '';
+      said.classList.remove('on');
+    },
     demo(beat) {
       if ([12, 14, 15, 16].includes(beat)) button.click();
       if (beat === 24) (crew.on('grab'), crew.on('drag', 0.5));

@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { random } from '../util.js';
 import { fuse } from '../worker/material.js';
+import { createBag } from './bag.js';
 import { createFigure } from './figure.js';
 import { faceAt } from './hero.js';
-import { BUTTON, PAST } from './opening.js';
+import { BAG, BUTTON, PAST } from './opening.js';
 import { crayon, drawn, smudge } from './surfaces.js';
 
 // 단추의 뒤. 밤에도 같은 단추다
@@ -137,6 +138,16 @@ export async function furnishOpening({ T, M, live, pause, std, join }) {
   const tally = createTally({ M, std });
   M.drawing = std({ map: crayon() });
   const box = createBack({ T, live, join });
+
+  // 주인공의 가방. 아침에는 비어 있고, 하루 동안 채워져 마지막 장면에서 같은 자리에 있다
+  const own = o => {
+      const m = new THREE.MeshStandardMaterial(o);
+      join([m]);
+      return m;
+    },
+    bag = createBag(live, own({ color: '#8a7a55', map: T.weave, roughness: 1 }), own({ color: '#5f4433', map: T.g1, roughness: 0.65 }));
+  bag.scale.setScalar(0.82);
+  bag.position.set(BAG.x, 0, BAG.z);
 
   await pause();
   const doll = await createFigure(pause);

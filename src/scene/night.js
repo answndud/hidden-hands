@@ -1,8 +1,8 @@
 // 다섯 번째 장면의 방: 첫 장면의 그 방. 밤, 아침에는 꺼져 있던 작업등 하나가 켜져 있다. 끄면 moon.js의 빛으로 바뀐다.
-import { BUTTON, LAMP } from './opening.js';
+import { BAG, BUTTON, LAMP } from './opening.js';
 import * as MOON from './moon.js';
 
-export { BUTTON, MOON };
+export { BAG, BUTTON, MOON };
 export const { buildRoom, DOOR, ROOM, sky, SUN } = MOON,
   name = 'night',
   LIGHT = {
@@ -26,5 +26,4 @@ export const { buildRoom, DOOR, ROOM, sky, SUN } = MOON,
   WIDE = 7.3, // 좁은 화면에서도 방의 양 끝이 잘리지 않는다
   BEAM = { color: '#8fb4ff', opacity: 0.05, far: 8.4 },
   pane = (u, v) => [ROOM.left + 0.05, W.y0 + u * (W.y1 - W.y0), W.z0 + v * (W.z1 - W.z0)],
-  BAG = { x: 1.95, z: 1.35 },
   BENCH = { x: 3.0, y: 0.635, z: 0.66 };

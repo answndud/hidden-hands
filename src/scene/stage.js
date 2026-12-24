@@ -8,7 +8,9 @@ import { PAPER, RANGE } from './shell.js';
 import { burlap, chipped, drawn, grain, twill, twist } from './surfaces.js';
 
 const MOST = 3.7e6, // 그리는 점의 한도
-  SHADOW = 2048,
+  SMALL = Math.min(innerWidth, innerHeight) < 600, // 휴대폰. 기억 공간을 아낀다
+  SHADOW = SMALL ? 1024 : 2048,
+  INK = SMALL ? 2048 : 3072, // 종이 벽 그림의 너비
   MOTES = 90,
   pause = () => new Promise(done => setTimeout(done)); // 화면이 멈추지 않게 틈틈이 쉰다
 
@@ -115,7 +117,7 @@ export async function createStage(canvas) {
         baking.push(m);
         return m;
       },
-      paper = drawn(3072, Math.round((3072 * (PAPER.up + PAPER.down)) / (PAPER.x * 2)), () => {}, { repeat: false }),
+      paper = drawn(INK, Math.round((INK * (PAPER.up + PAPER.down)) / (PAPER.x * 2)), () => {}, { repeat: false }),
       { g1, g2, chips, weave, yarn, cloth } = T;
     await pause();
     const M = {
@@ -355,10 +357,10 @@ export async function createStage(canvas) {
         if (set.env) ((lone.envMap = set.env), (lone.needsUpdate = false));
       },
       // pose는 sheet.js의 lay, near는 주인공에게 다가간 정도, shot은 다가갔을 때 화면 가운데에 둘 자리(방의 자리)
-      look(pose, near, shot) {
+      look(pose, near, shot, lift = 0) {
         const cx = view.w / 2 + (origin.x - shot.x * unit - view.w / 2) * near,
           cy = view.h / 2 + (origin.y - shot.y * unit - view.h / 2) * near;
-        page.position.set(-cx / unit, cy / unit, 0);
+        page.position.set(-cx / unit, cy / unit + lift, 0);
         sheet.position.z = -pose.pull / unit;
         sheet.rotation.set(THREE.MathUtils.degToRad(pose.tilt), THREE.MathUtils.degToRad(pose.turn), 0);
         sheet.updateMatrixWorld(true);

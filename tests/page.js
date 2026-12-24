@@ -188,7 +188,7 @@ try {
       await page.mouse.move(viewport.width / 2, 20);
       await page.mouse.wheel(0, 120);
       await page.waitForFunction(() => app.pages.indexOf(app.page()) === 1, null, { timeout: 3000 }).catch(() => {});
-      ok(`${name}: 휠을 내리면 다음 화면으로 넘어간다`, await page.evaluate(() => app.pages.indexOf(app.page()) === 1 && location.hash === '#2')); // prettier-ignore
+      ok(`${name}: 휠을 내리면 다음 화면으로 넘어간다`, await page.evaluate(() => app.pages.indexOf(app.page()) === 1 && !location.hash)); // prettier-ignore
       ok(`${name}: 지나간 화면은 키보드로 닿지 않는다`, await page.evaluate(() => document.querySelector('.opening').inert && !document.querySelector('.product').inert)); // prettier-ignore
       const inside = await page.evaluate(() => ['h2', '.product .lead', '.board', '#today', '#order', '.steps', '.wheels', '.note'].filter(q => { const r = document.querySelector(q).getBoundingClientRect(); return r.left < 0 || r.right > innerWidth + 1 || r.top < 0 || r.bottom > innerHeight + 1; })); // prettier-ignore
       ok(`${name}: 글과 판이 화면 안에 있다`, !inside.length, inside.join());
@@ -418,7 +418,7 @@ try {
       s = await state();
       ok(`${name}: 다 보고 나면 앞면으로 돌아오고 "다시 켜기"가 남는다`, s.k === 0 && s.dark && (await button.textContent()) === '다시 켜기');
       await button.click();
-      await run(page, 0.3);
+      await run(page, 1.5);
       s = await state();
       ok(`${name}: 다시 켜면 아침의 첫 화면이다`, s.at === 0 && !s.dark && !s.off && (await page.locator('#clock').textContent()) === '오전 9:00');
       ok(`${name}: 기기에 아무것도 저장하지 않는다`, await page.evaluate(() => !localStorage.length && !sessionStorage.length && !document.cookie));
@@ -497,6 +497,91 @@ try {
   }, { before: page => page.addInitScript(() => (HTMLCanvasElement.prototype.getContext = (get => function (kind, ...rest) { return /webgl/.test(kind) ? null : get.call(this, kind, ...rest); })(HTMLCanvasElement.prototype.getContext))) }); // prettier-ignore
 
   // 진짜 빠르기로: 열자마자 뒤집고 눌러 본다. 준비하는 동안에도 멈추면 안 된다
+  // 하루를 처음부터 끝까지, 키보드만으로. 많이 건드린 사람과 한 번도 건드리지 않은 사람이 같은 결말을 본다
+  const ends = [];
+  for (const busy of [false, true]) {
+    const name = `하루 ${busy ? '많이' : '한 번도'}`;
+    await visit(name, { viewport: busy ? { width: 390, height: 700 } : { width: 960, height: 600 } }, async page => {
+      const at = () => page.evaluate(() => app.pages.indexOf(app.page())),
+        clock = () => page.locator('#hour').textContent(),
+        path = [];
+      await page.locator('#corner').press('Enter');
+      await run(page, 6);
+      if (busy) {
+        await page.locator('#start').press('Enter');
+        await run(page, 5);
+      }
+      const clocks = [await clock()];
+      for (let i = 1; i < 5; i++) {
+        await page.keyboard.press('PageDown');
+        await run(page, 0.8);
+        const on = await clock();
+        await run(page, 3);
+        clocks.push(await clock());
+        path.push(await at());
+        if (i === 1) ok(`${name}: 옮기는 동안 시계가 흘러간다`, on !== clocks[0] && on !== clocks[1], on);
+        if (!busy) continue;
+        if (i === 1) await page.locator('#order').press('Enter');
+        if (i === 2) (await page.keyboard.type('hey'), await page.locator('#human').press('Space'));
+        if (i === 3) await page.locator('#term').press('Enter');
+        await run(page, 1);
+      }
+      ok(`${name}: 뒤에서 끝까지 이어진다`, path.join() === '1,2,3,4', path.join());
+      ok(`${name}: 뒤에서도 시각이 아침에서 밤으로 간다`, clocks.join() === '오전 9:00,오전 11:30,오후 2:30,오후 6:40,오후 9:40', clocks.join()); // prettier-ignore
+      await page.locator('#off').press('Enter');
+      const seen = await page.evaluate(() => {
+        const night = app.page().actor,
+          seen = [];
+        for (let i = 0; i < 9000 && !(night.done && !app.flip.k); i++) {
+          app.step(1 / 60);
+          if (seen.at(-1) !== night.hero.state) seen.push(night.hero.state);
+        }
+        return seen;
+      });
+      ends.push(seen.join());
+      ok(`${name}: 결말까지 보고 앞면으로 돌아온다`, seen.at(-1) === 'gone' && (await page.evaluate(() => app.flip.k === 0)), seen.join());
+      await page.locator('#off').press('Enter');
+      await run(page, 3);
+      const dawn = await page.evaluate(() => ({
+        at: app.pages.indexOf(app.page()),
+        presses: app.pages[0].actor.presses,
+        orders: app.pages[1].actor.orders,
+        text: document.querySelector('#text').value,
+        human: document.querySelector('#human').checked,
+        year: document.querySelector('#term').getAttribute('aria-checked'),
+        off: app.pages[4].actor.off,
+      }));
+      ok(`${name}: 다시 켜면 모두 새 아침이다`, !dawn.at && !dawn.orders && !dawn.text && !dawn.human && dawn.year === 'false' && !dawn.off, JSON.stringify(dawn)); // prettier-ignore
+      ok(`${name}: 판에 적힌 횟수만 남는다`, dawn.presses === (busy ? 1 : 0), dawn.presses);
+      ok(`${name}: 주소에 아무것도 남지 않는다`, await page.evaluate(() => !location.hash));
+    });
+  }
+  if (ends.length === 2) ok('두 사람이 같은 결말을 본다', ends[0] === ends[1], ends.join(' / '));
+
+  // 여러 휴대폰 크기에서 앞면이 잘리지 않는다
+  for (const [width, height] of [
+    [844, 390],
+    [667, 375],
+    [360, 740],
+    [820, 1180],
+  ])
+  // prettier-ignore
+  { const name = `크기 ${width}×${height}`; await visit(name, { viewport: { width, height } }, async page => {
+      const out = [];
+      for (let i = 0; i < 5; i++) {
+        await page.evaluate(i => app.go(i), i);
+        await page.waitForTimeout(950);
+        out.push(...(await page.evaluate(() => {
+          const texts = [...app.page().section.querySelectorAll('h1, h2, .lead, button, label, input')];
+          return [...document.querySelectorAll('.state, #corner'), ...texts]
+            .filter(e => e.getClientRects().length)
+            .filter(e => (r => r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1)(e.getBoundingClientRect()))
+            .map(e => e.id || e.className || e.tagName);
+        })));
+      }
+      ok(`${name}: 다섯 화면의 글과 단추가 화면 안에 있다`, !out.length, out.join());
+    }); }
+
   await visit(
     '재생',
     { viewport: { width: 1440, height: 900 } },

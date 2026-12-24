@@ -16,9 +16,9 @@ export function createTrial(stage) {
     said = section.querySelector('.said'),
     { CELLS, CHECK, TRACK } = def,
     letters = Array.from({ length: CELLS.count }, () => section.querySelector('.letters').appendChild(document.createElement('b'))),
-    gang = createGang(),
     shown = letters.map(() => '');
-  let place = null,
+  let gang = createGang(),
+    place = null,
     hold = null,
     timer = 0,
     told = -1,
@@ -75,6 +75,11 @@ export function createTrial(stage) {
       section.style.setProperty('--sink', (CHECK.y - gang.plate).toFixed(4));
     },
     near: () => gang.near,
+    renew() {
+      gang = page.actor = createGang();
+      text.value = '';
+      human.checked = false;
+    },
     demo(beat) {
       const words = { 10: '안', 11: '안녕하', 12: '안녕하세요', 20: '반갑습니다', 30: '' };
       if (beat in words) ((text.value = words[beat]), send());

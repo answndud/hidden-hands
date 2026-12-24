@@ -11,7 +11,9 @@ import { createStage } from './stage.js';
 import { createTrial } from './trial-page.js';
 
 const STEP = 1 / 120,
-  DARK = 0.22, // 뒤에서 방을 옮길 때 어두워지는 시간
+  DARK = 0.34, // 뒤에서 방을 옮길 때 어두워지는 시간
+  LIGHT = 0.55, // 다음 방이 밝아지는 시간
+  DAY = 1440,
   query = new URLSearchParams(location.search),
   still = query.has('still'), // 검사용. 저절로 움직이지 않고 app.step으로 한 장씩 넘긴다
   root = document.documentElement,
@@ -20,6 +22,7 @@ const STEP = 1 / 120,
   track = $('track'),
   canvas = $('view'),
   corner = $('corner'),
+  hour = $('hour'),
   dots = [...$('scenes').children],
   calm = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -32,6 +35,8 @@ let stage = null,
   over = false,
   swap = null, // 뒤에서 방을 옮기는 중: { to, t }
   moved = -1e4, // 마지막으로 화면을 옮긴 때
+  linger = 0, // 이 화면에 머문 시간
+  time = null, // 시계: { now, from, to, k }. 화면을 옮기면 그 사이의 시간이 흘러간다
   tilt = { x: 0, y: 0 }, // 커서를 따라 시점이 조금 움직인다
   aim = { x: 0, y: 0 },
   shot = { x: 0, y: 1, tall: 0, yaw: 0 }; // 카메라가 향한 자리, 주인공의 크기, 더 돌아본 각도
@@ -49,22 +54,62 @@ function show(page) {
   link.now = page;
   const i = at();
   track.style.setProperty('--at', i);
-  $('clock').textContent = page.clock;
+  linger = 0;
+  tick(page);
   canvas.setAttribute('aria-label', page.scene);
   pages.forEach((p, k) => (p.section.inert = k !== i));
   dots.forEach((d, k) => (k === i ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current')));
   finger = null;
 }
+// 시각은 하루의 몇 분째인가로 센다
+const minutes = clock => {
+    const [half, rest] = clock.split(' '),
+      [h, m] = rest.split(':').map(Number);
+    return (half === '오후' && h < 12 ? h + 12 : h) * 60 + m;
+  },
+  read = m => {
+    const h = Math.floor(m / 60) % 24;
+    return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(Math.floor(m % 60)).padStart(2, '0')}`;
+  };
+function tick(page, overnight = false) {
+  let to = minutes(page.clock);
+  if (!time) time = { now: to, to, from: to, k: 1 };
+  time.now %= DAY;
+  if (overnight && to < time.now) to += DAY;
+  Object.assign(time, { from: time.now, to, k: calm.matches ? 1 : 0 });
+  if (time.k) time.now = to;
+  hour.textContent = $('clock').textContent = read(time.now);
+}
+function pass(dt) {
+  if (time.k >= 1) return;
+  time.k = Math.min(1, time.k + dt / 1.1);
+  time.now = time.from + (time.to - time.from) * ease(time.k);
+  hour.textContent = $('clock').textContent = read(time.now);
+}
+// 다시 켠다. 밤이 지나고 새 아침이 온다. 단추가 있는 자리가 같아서, 화면을 옮기지 않고 불만 켜면 첫 화면이다
+function wake() {
+  if (swap || (flip.k > 0 && flip.k < 1)) return false;
+  if (flip.k === 1) return go(0);
+  root.classList.add('jump', 'dawn');
+  show(pages[0]);
+  tick(pages[0], true);
+  void track.offsetWidth;
+  root.classList.remove('jump');
+  for (const page of pages) page.renew();
+  moved = performance.now();
+  setTimeout(() => root.classList.remove('dawn'), 1800);
+  return true;
+}
 function go(to) {
   if (to < 0 || to >= pages.length || swap || (flip.k > 0 && flip.k < 1) || to === at()) return false;
   moved = performance.now();
-  if (flip.k === 1) swap = { to, t: 0 };
+  if (flip.k === 1) swap = { to, t: 0, way: Math.sign(to - at()), lift: 0 };
   else show(pages[to]);
-  history.replaceState(null, '', to ? `#${to + 1}` : location.pathname + location.search);
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search); // 다시 열면 아침부터다
   return true;
 }
 go.at = at;
-Object.assign(link, { flip, go, pages, able: () => !root.classList.contains('no-back') });
+Object.assign(link, { flip, go, wake, pages, able: () => !root.classList.contains('no-back') });
 go.next = () => go((at() + 1) % pages.length);
 dots.forEach((d, i) => d.addEventListener('click', () => go(i)));
 
@@ -136,8 +181,12 @@ function step(dt) {
         next.flipped();
       }
     }
-    canvas.style.opacity = clamp(link.now === next ? (swap.t - DARK) / 0.35 : 1 - swap.t / DARK, 0, 1);
-    if (link.now === next && swap.t > DARK + 0.35) ((swap = null), (canvas.style.opacity = ''));
+    // 카메라가 바닥을 지나 아래층으로 내려가듯 옮긴다
+    const there = link.now === next,
+      k = there ? 1 - clamp((swap.t - DARK) / LIGHT, 0, 1) : clamp(swap.t / DARK, 0, 1);
+    swap.lift = calm.matches ? 0 : swap.way * (there ? -1.5 * k ** 3 : 1.5 * k ** 2);
+    canvas.style.opacity = 1 - k;
+    if (there && !k) ((swap = null), (canvas.style.opacity = ''));
   }
   const page = link.now,
     settled = flip.k === 1 && flip.goal === 1;
@@ -173,6 +222,8 @@ function step(dt) {
   }
   for (let left = dt; left > 1e-6; left -= STEP) page.step(Math.min(STEP, left));
   page.paint();
+  pass(dt);
+  hint(dt, settled);
 
   const turned = flip.k > 0;
   root.classList.toggle('turned', turned);
@@ -185,9 +236,21 @@ function step(dt) {
   if (!turned || !live()) return;
   const { set } = page;
   if (stage.now() !== set) set.show();
-  set.look(pose, k, shot);
+  set.look(pose, k, shot, swap?.lift);
   set.pose(page.actor, dt);
   set.point(finger, dt, over || page.near());
+}
+// 말없이 알려 주는 것 둘. 한 번도 뒤집지 않았으면 모서리가 들썩이고, 한 화면을 오래 봤으면 다음 화면의 점이 숨을 쉰다
+function hint(dt, settled) {
+  linger += dt;
+  const last = at() === pages.length - 1,
+    waits = link.now.waits?.() ?? false, // 뒤에서 누가 기다린다
+    show = !flip.k && (waits || (!visits && linger > 7)) && (linger - 1) % 6 < 1.2,
+    next = settled && !last && linger > 26;
+  corner.classList.toggle('nudge', show);
+  dots.forEach((d, i) => d.classList.toggle('cue', next && i === at() + 1));
+  hour.classList.toggle('on', settled && (time.k < 1 || linger < 3.2));
+  hour.style.setProperty('--i', at());
 }
 const draw = force => live() && (force || flip.k > 0) && stage.draw();
 const label = () => (corner.querySelector('.label').textContent = flip.goal ? '못 본 걸로 하기' : '뒤집지 마세요');

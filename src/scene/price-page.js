@@ -14,9 +14,9 @@ export function createPrice(stage) {
     strip = section.querySelector('.people i'),
     prices = [...section.querySelectorAll('.cost i')],
     said = section.querySelector('.said'),
-    union = createUnion(),
     { BOARD, FLAG, PLANS, WHEEL } = def;
-  let place = null,
+  let union = createUnion(),
+    place = null,
     told = '',
     mode = '';
   const page = {
@@ -57,6 +57,10 @@ export function createPrice(stage) {
       said.classList.toggle('on', mode !== 'work');
     },
     near: () => union.near,
+    renew() {
+      union = page.actor = createUnion();
+      term.setAttribute('aria-checked', false);
+    },
     demo(beat) {
       if ([4, 12, 18].includes(beat)) term.click();
       if ([14, 15, 22].includes(beat)) more.click();

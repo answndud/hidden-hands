@@ -3,6 +3,7 @@ import { createShapes, mesh, pack } from './shapes.js';
 import { ATLAS, carpentry, PAPER } from './shell.js';
 
 export const ROOM = { left: -6.4, right: 6.2, top: 5.7, deep: 4.4 },
+  BAG = { x: 1.95, z: 1.35 }, // 주인공이 가방을 내려놓는 자리. 밤에도 여기 있다
   BUTTON = { w: 3.5, h: 0.84, y: 0.1 }, // 단추의 크기. 앞면의 CSS와 같다(scene.css의 --u)
   BOARD = { x: -3.05, y: 1.02, w: 1.35, h: 0.84 }, // 몇 번 눌렸는지 적는 판
   PAST = 151, // 우리가 오기 전에 이미 이만큼 눌렸다

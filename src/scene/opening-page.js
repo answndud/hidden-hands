@@ -8,9 +8,9 @@ import { furnishOpening } from './opening-props.js';
 export function createOpening(stage) {
   const section = document.querySelector('.opening'),
     start = section.querySelector('#start'),
-    said = section.querySelector('.said'),
-    hero = createHero();
-  let spot = null;
+    said = section.querySelector('.said');
+  let hero = createHero(),
+    spot = null;
   const page = {
     def,
     furnish: furnishOpening,
@@ -37,6 +37,14 @@ export function createOpening(stage) {
       start.style.setProperty('--in', (hero.depth + Math.sin(performance.now() * 0.07) * 0.025 * hero.shake * (hero.depth > 0.05)).toFixed(3)); // prettier-ignore
     },
     near: () => hero.near,
+    // 새 아침. 판에 적힌 횟수만 어제에서 이어진다
+    renew() {
+      const { presses } = hero;
+      hero = page.actor = createHero();
+      hero.presses = hero.chalked = presses;
+      hero.depth = 1; // 밤새 들어가 있던 단추가 올라온다
+      said.classList.remove('on');
+    },
     // 성능을 잴 때 스스로 눌러 본다. beat는 40초 가운데 몇 초째인가
     demo(beat) {
       if (beat === 13) hero.on('near');
