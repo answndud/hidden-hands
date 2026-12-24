@@ -7,7 +7,7 @@ import { clamp, ease } from '../util.js';
 import { hands, tremble } from '../worker/moves.js';
 import { faceAt, POSES } from './hero.js';
 import { BAG, BENCH, ROOM } from './night.js';
-import { DRAWING } from './opening.js';
+import { DRAWING } from './workshop.js';
 import { begin, go, make, put, settle, toward } from './troupe.js';
 
 const at = hands,

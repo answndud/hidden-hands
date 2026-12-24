@@ -1,5 +1,5 @@
 // 다섯 번째 장면의 방: 첫 장면의 그 방. 밤, 아침에는 꺼져 있던 작업등 하나가 켜져 있다. 끄면 moon.js의 빛으로 바뀐다.
-import { BAG, BUTTON, LAMP } from './opening.js';
+import { BAG, BUTTON, LAMP } from './workshop.js';
 import * as MOON from './moon.js';
 
 export { BAG, BUTTON, MOON };

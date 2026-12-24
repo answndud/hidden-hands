@@ -1,37 +1,62 @@
-// 첫 장면의 앞면: 약속 한 줄과 단추 하나.
+// 첫 장면의 앞면: 화면을 채운 "무인". "무"의 가로획이 단추다.
 import { clamp } from '../util.js';
 import { watch } from '../watch.js';
 import { createHero } from './hero.js';
-import * as def from './opening.js';
+import { kindOf } from './letters.js';
+import { move, place } from './letters-front.js';
+import { define } from './opening.js';
 import { furnishOpening } from './opening-props.js';
 
 export function createOpening(stage) {
   const section = document.querySelector('.opening'),
     start = section.querySelector('#start'),
     said = section.querySelector('.said');
+  // 구도마다 방이 따로 있다. 지금 것만 짓고, 화면을 돌리면 그때 다른 것을 짓는다
+  const defs = { wide: define('wide'), tall: define('tall') },
+    sets = {},
+    asked = new Set([kindOf(innerWidth, innerHeight)]);
   let hero = createHero(),
     spot = null;
   const page = {
-    def,
+    big: true, // 회사 이름이 화면만 하다. 머리글과 점이 자리를 비켜 준다
+    def: defs[[...asked][0]],
+    // 화면에 맞는 구도를 고른다. 아직 짓지 않은 방이면 true
+    choose() {
+      const kind = place();
+      if (page.def === defs[kind]) return false;
+      page.def = defs[kind];
+      page.set = sets[kind];
+      return !asked.has(kind) && !!asked.add(kind);
+    },
+    keep(set) {
+      sets[set.def.kind] = set;
+      page.set = sets[page.def.kind];
+    },
     furnish: furnishOpening,
     section,
     actor: hero,
     clock: '오전 9:00',
-    scene: '페이지의 뒷면. 아침 볕이 드는 작업장에서 나무 인형 일꾼 한 명이 파란 단추를 등으로 받치고 있습니다',
+    scene: '페이지의 뒷면. 아침 볕이 드는 작업장에서 나무 인형 일꾼 한 명이 "무인"의 파란 가로획을 두 손으로 떠받치고 있습니다',
     anchor() {
       start.style.setProperty('--in', 0);
-      const r = start.parentElement.getBoundingClientRect(),
-        unit = r.height / def.BUTTON.h;
+      const hold = start.parentElement,
+        { style } = hold,
+        { bar } = page.def.strokes,
+        was = style.transform;
+      style.transform = 'none'; // 기울어 있어도 제자리를 잰다
+      const r = hold.getBoundingClientRect(),
+        unit = r.width / bar.w;
+      style.transform = was;
       spot = { left: r.left, top: r.top, width: r.width, height: r.height };
-      return { x: r.left + r.width / 2, y: r.bottom + def.BUTTON.y * unit, unit };
+      return { x: r.left + r.width / 2, y: r.bottom + bar.y * unit, unit };
     },
     spot: () => spot,
     // 다가갔을 때 화면 가운데에 둘 자리와 주인공이 차지할 높이
     frame(wide) {
       const { x, up } = hero.body;
       // 사다리는 오른쪽 벽에 붙어 있어 정면에 가깝게 보아야 가리지 않는다
-      if (hero.state === 'come') return { x: clamp(x * 0.8, -1.3, wide ? 3.7 : 4.9), y: (wide ? 1.5 : 1.7) + up * 0.42, tall: wide ? 0.19 : 0.13, yaw: x > 3.4 ? -15 : 0 }; // prettier-ignore
-      return { x: clamp(x * 0.45, -1.3, 0.6) + (wide ? 0.12 : 0), y: wide ? 1.5 : 1.7, tall: wide ? 0.205 : 0.135 };
+      if (hero.state === 'come') return { x: clamp(x * 0.8, -1.3, wide ? 3.7 : 4.9), y: (wide ? 1.5 : 1.7) + up * 0.42, tall: wide ? 0.19 : 0.13, yaw: x > 3.4 ? 15 : 0 }; // prettier-ignore
+      return { x: clamp(x * 0.62, -3.2, 0.6) + (wide ? 0.85 : 0), y: wide ? 1.62 : 1.7, tall: wide ? 0.165 : 0.135 };
     },
     flipped: () => hero.flipped(),
     step(dt) {
@@ -47,7 +72,8 @@ export function createOpening(stage) {
       sigh: ['sigh', 1, 0.35],
       pant: ['sigh', 0.6],
       sit: ['cloth'],
-      lean: ['cloth', 0.7],
+      hold: ['hold', 0.5],
+      chalk: ['tap', 0.6],
       found: ['gasp'],
       'land!': ['fall'],
       'bag!': ['cloth', 1.2],
@@ -57,6 +83,7 @@ export function createOpening(stage) {
     cast: () => [hero],
     hum: () => 1,
     paint() {
+      move(hero.sway.strokes);
       start.style.setProperty('--in', (hero.depth + Math.sin(performance.now() * 0.07) * 0.025 * hero.shake * (hero.depth > 0.05)).toFixed(3)); // prettier-ignore
     },
     near: () => hero.near,
@@ -77,7 +104,7 @@ export function createOpening(stage) {
   };
   watch(start, (name, value) => {
     if (name !== 'move') return hero.on(name, value);
-    const unit = spot.height / def.BUTTON.h;
+    const { unit } = page.place;
     hero.on('move', { x: -value.x / unit, y: 0.5 - value.y / unit });
   }, {
     at: e => (stage.behind() ? stage.now === page && page.set?.at(e) : stage.now === page && { x: e.clientX, y: e.clientY }),
@@ -86,7 +113,7 @@ export function createOpening(stage) {
     poke: () => start.click(),
   }); // prettier-ignore
   start.addEventListener('click', () => {
-    said.textContent = '시작되었습니다. 앞으로는 아무것도 하지 않으셔도 됩니다.';
+    said.textContent = '시작되었습니다.\n이제 가만히 계세요.';
     said.classList.add('on');
   });
   return page;

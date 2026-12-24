@@ -1,7 +1,8 @@
 // 첫 장면의 계산 검사. 브라우저 없이 끝난다: npm test
 import { ATLAS } from '../src/scene/shell.js';
-import { BOARD, buildRoom, BUTTON } from '../src/scene/opening.js';
+import { BOARD, define } from '../src/scene/opening.js';
 import { createHero, faceAt, FOUND } from '../src/scene/hero.js';
+import { kindOf, LAYOUTS, UNDER } from '../src/scene/letters.js';
 import { random } from '../src/util.js';
 
 let failed = 0;
@@ -17,7 +18,16 @@ const run = (hero, seconds, each) => {
 };
 const shape = h => {
   const n = h.body.now;
-  return [h.body.hip() * 2, n.lean, n.nod, n.shrug * 3, Math.cos(n.turn), h.body.z / 2, n.grip * 0.5, Math.abs(n.look) * 0.3];
+  return [
+    h.body.hip() * 2,
+    n.lean,
+    n.nod,
+    n.shrug * 3,
+    Math.cos(n.turn),
+    h.body.z / 2,
+    [0, 1].reduce((sum, i) => sum + (h.body.hands?.[i]?.k ?? 0) * 0.3, 0),
+    Math.abs(n.look) * 0.3,
+  ];
 };
 const apart = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
 
@@ -26,26 +36,40 @@ const h = createHero();
 h.flipped();
 run(h, FOUND.notice - 0.1);
 const frozen = [h.body.x, h.body.z];
-ok('들켰을 때 정적이 있다', h.state === 'found' && Math.abs(h.body.now.look - 1.15) < 0.1);
+ok('들켰을 때 정적이 있다', h.state === 'found' && Math.abs(h.body.now.look - 0.95) < 0.1);
 run(h, 1);
 ok(
   '고개만 돌려 이쪽을 본다',
   Math.abs(h.body.now.look) < 0.2 && h.body.now.y < 0.16 && Math.hypot(h.body.x - frozen[0], h.body.z - frozen[1]) < 0.03,
 );
 run(h, 12);
-ok('들킨 뒤에는 쉬는 자세로 돌아온다', h.state === 'lean', h.state);
+ok('들킨 뒤에는 두 손으로 받치고 선다', h.state === 'hold', h.state);
+for (let i = 0; i < 80 && !h.body.hands.every(p => p?.k > 0.95 && h.body.now.look < 0.1); i++) run(h, 0.05); // 이마를 닦던 손이 돌아올 때까지
+const palms = () => h.body.hands.map(p => (p && p.k > 0.95 ? Math.abs(p.y - UNDER - h.sway.strokes.bar.y) : 9));
+ok('두 손바닥이 획의 밑변에 붙어 있다', Math.max(...palms()) < 0.02 && h.body.hands[0].x * h.body.hands[1].x < 0, palms().map(v => v.toFixed(3)).join()); // prettier-ignore
+// 어깨에서 손목까지. 팔(0.245)이 닿지 않으면 손이 획에서 떨어져 보인다
+const arm = i => {
+  const { body } = h,
+    n = body.now,
+    p = body.hands[i],
+    up = 0.178 + n.shrug;
+  return Math.hypot((i ? -1 : 1) * (p.x - (i ? -1 : 1) * 0.045) - 0.118, p.y - 0.008 - body.hip() - up * Math.cos(n.lean), p.z - 0.01 - body.z - up * Math.sin(n.lean)); // prettier-ignore
+};
+ok('팔이 획까지 닿는다', Math.max(arm(0), arm(1)) < 0.27, `${arm(0).toFixed(3)} ${arm(1).toFixed(3)}`);
 const poses = { 쉼: shape(h) };
 h.on('near');
 run(h, 1);
 poses.긴장 = shape(h);
 h.on('press');
-run(h, 0.15);
+let shook = 0;
+run(h, 0.15, () => (shook = Math.max(shook, Math.abs(h.sway.strokes.mieum.y))));
 h.on('release');
 run(h, 0.35);
 poses.밀려남 = shape(h);
 const flew = h.body.z;
 run(h, 0.6);
 poses.넘어짐 = shape(h);
+ok('눌리면 글자가 흔들린다', shook > 0.02 && shook < 0.2, shook.toFixed(3));
 ok('눌리면 멀리 나가떨어진다', flew > faceAt(0) + 0.9 && flew < 3, flew.toFixed(2));
 ok('단추는 저절로 다 돌아오지 않는다', h.depth > 0.4, h.depth.toFixed(2));
 let spent = 0;
@@ -70,6 +94,10 @@ run(h, 12, () => h.chalked < h.presses && h.state === 'chalk' && (reach = Math.m
 ok('혼자 남으면 판에 횟수를 적는다', h.chalked === h.presses && reach < 0.3, `${h.chalked}번, 판까지 ${reach.toFixed(2)}`);
 run(h, 6);
 ok('적고 나면 단추로 돌아온다', Math.abs(h.body.x) < 0.1, h.state);
+ok(
+  '다 돌려놓으면 글자가 제자리에 멈춘다',
+  Object.values(h.sway.strokes).every(s => Math.abs(s.x) + Math.abs(s.y) + Math.abs(s.tilt) < 2e-3),
+);
 
 /* 누르고 있으면 버티고, 아무렇게나 눌러도 망가지지 않는다 */
 const held = createHero();
@@ -95,7 +123,7 @@ wild.on('leave');
 run(wild, 120);
 ok(
   '마지막에는 언제나 단추를 받치러 돌아온다',
-  ['lean', 'sit'].includes(wild.state) && wild.depth < 0.03 && wild.chalked === wild.presses,
+  ['hold', 'sit'].includes(wild.state) && wild.depth < 0.03 && wild.chalked === wild.presses,
   wild.state,
 );
 
@@ -123,18 +151,29 @@ for (const poke of [false, true]) {
   late.on('leave');
   run(late, 60, watch);
   const name = poke ? '출근하는 길에 마구 눌러도' : '출근하면';
-  ok(`${name} 사다리를 내려와 가방을 놓고 단추를 받친다`, from > 4 && dropped && !late.body.up && late.depth < 0.03 && ['lean', 'sit', 'chalk', 'back'].includes(late.state), late.state); // prettier-ignore
+  ok(`${name} 사다리를 내려와 가방을 놓고 단추를 받친다`, from > 4 && dropped && !late.body.up && late.depth < 0.03 && ['hold', 'sit', 'chalk', 'back'].includes(late.state), late.state); // prettier-ignore
   ok(`${name} 순간이동하지 않는다`, leap < 0.09, leap.toFixed(3));
 }
 
-/* 방 */
-const { patches, height, piles } = buildRoom();
-const used = new Uint8Array(ATLAS * height);
-let clash = 0;
-for (const p of patches) for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) if (used[(p.y + y) * ATLAS + p.x + x]++) clash++;
-ok('빛 그림의 네모가 겹치지 않는다', !clash && patches.every(p => p.y + p.h <= height));
-ok('방의 재료가 스물다섯 가지 이하다', Object.keys(piles).length <= 25, Object.keys(piles).length);
-ok('단추가 일꾼보다 작다', BUTTON.y + BUTTON.h < 1);
+/* 방: 옆으로 나란한 것과 위아래로 쌓은 것 */
+ok('화면의 모양에 맞는 구도를 고른다', kindOf(1440, 900) === 'wide' && kindOf(844, 390) === 'wide' && kindOf(390, 844) === 'tall');
+for (const kind of ['wide', 'tall']) {
+  const def = define(kind),
+    { patches, height, piles, parts } = def.buildRoom(),
+    used = new Uint8Array(ATLAS * height),
+    { strokes } = LAYOUTS[kind],
+    paint = new Set([piles, ...Object.values(parts)].flatMap(p => Object.keys(p)));
+  let clash = 0;
+  for (const p of patches) for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) if (used[(p.y + y) * ATLAS + p.x + x]++) clash++;
+  ok(`${kind}: 빛 그림의 네모가 겹치지 않는다`, !clash && patches.every(p => p.y + p.h <= height));
+  ok(`${kind}: 방의 재료가 스물다섯 가지 이하다`, paint.size <= 25, paint.size);
+  ok(
+    `${kind}: 획마다 뒤의 물건이 있다`,
+    Object.keys(strokes).every(id => id === 'bar' || parts[id]),
+    Object.keys(parts).join(),
+  );
+  ok(`${kind}: 획의 밑변이 일꾼의 손이 닿는 높이다`, strokes.bar.y >= 0.7 && strokes.bar.y <= 0.8, strokes.bar.y);
+}
 
 console.log(failed ? `${failed}개 실패` : '모두 통과');
 process.exit(failed ? 1 : 0);

@@ -660,8 +660,12 @@ export async function createFigure(pause = () => {}, look = {}) {
       // 줄이나 손잡이처럼 방의 정해진 자리를 잡는다. 손목이 아니라 손바닥이 그 자리에 온다
       const hold = body.hands?.[i];
       if (hold) {
-        way.subVectors(hold, from);
-        to.lerp(bend.copy(hold).addScaledVector(way, -0.05 / (way.length() || 1)), hold.k ?? 1);
+        if (hold.palm) bend.set(hold.x - side * hold.palm * 0.045, hold.y - 0.008, hold.z - 0.01);
+        else {
+          way.subVectors(hold, from);
+          bend.copy(hold).addScaledVector(way, -0.05 / (way.length() || 1));
+        }
+        to.lerp(bend, hold.k ?? 1);
       }
       pole.set(side * 0.7, -0.5, -0.6).applyAxisAngle(UP, n.turn);
       reach(arm, SIZE.arm);
@@ -671,6 +675,14 @@ export async function createFigure(pause = () => {}, look = {}) {
       arm.fist.scale.setScalar(shut ? 1 : 1e-4);
       arm.end.scale.setScalar(shut ? 1e-4 : 1);
       arm.end.quaternion.copy(arm.lower.quaternion);
+      if (hold?.palm) {
+        // 손목을 젖혀 손바닥으로 밑을 받친다. 손가락은 바깥으로 눕는다. palm이 -1이면 벽을 보고 선 것
+        way.set(-side * hold.palm * 0.95, 0, -0.3).normalize();
+        ax.set(0, -side * hold.palm, 0);
+        az.crossVectors(ax, way);
+        flat.setFromRotationMatrix(basis.makeBasis(ax, way, az));
+        arm.end.quaternion.slerp(flat, hold.k);
+      }
       if (grip > 0) {
         // 손목을 꺾어 손바닥을 판에 붙인다. 손가락은 위로, 등지고 짚을 때는 바깥으로 눕는다
         const behind = Math.cos(n.turn) > 0;

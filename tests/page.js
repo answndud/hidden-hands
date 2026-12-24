@@ -76,7 +76,7 @@ const run = (page, seconds) =>
       presses,
       head: set.project(body.x, 1, body.z),
       foot: set.project(body.x, 0, body.z),
-      chest: set.project(body.x + 0.6, 0.5, 0.3),
+      button: set.project(body.x + 0.6, 1.3, 0.3),
       calls: app.stage.renderer.info.render.calls,
       k: app.flip.k,
     };
@@ -91,7 +91,7 @@ try {
       const start = page.getByRole('button', { name: '지금 시작하기' }),
         inside = await page.evaluate(() => ['h1', '.opening .lead', '#start', '.state', '#corner', '#scenes'].filter(q => { const r = document.querySelector(q).getBoundingClientRect(); return r.left < 0 || r.right > innerWidth + 1 || r.top < 0 || r.bottom > innerHeight + 1; })); // prettier-ignore
       ok(`${name}: 앞면의 글과 단추가 화면 안에 있다`, !inside.length, inside.join());
-      const sizes = await page.evaluate(() => new Set([...document.querySelectorAll('h1, h2, .lead, .brand, .state span, #start, .said, #corner .label, .board, .board p, .board li, #order')].map(e => getComputedStyle(e).fontSize).filter(s => parseFloat(s))).size); // prettier-ignore
+      const sizes = await page.evaluate(() => new Set([...document.querySelectorAll('.opening h1, .opening .lead, #start, .opening .said, .state span, #jobs, #corner .label')].map(e => getComputedStyle(e).fontSize).filter(s => parseFloat(s))).size); // prettier-ignore
       ok(`${name}: 글자 크기가 여섯 단계를 넘지 않는다`, sizes <= 6, sizes);
       await start.click();
       let now = await run(page, 0.3);
@@ -111,7 +111,7 @@ try {
       ok(`${name}: 주인공이 화면 안에 있다`, now.head[0] > 0 && now.head[0] < viewport.width && now.foot[1] < viewport.height);
       ok(`${name}: 한 장에 그리는 명령이 250번 이하다`, now.calls <= 250, now.calls);
       // 뒷면에서도 비치는 단추를 누를 수 있다
-      await page.mouse.move(...now.chest);
+      await page.mouse.move(...now.button);
       now = await run(page, 0.6);
       ok(`${name}: 뒤에서 단추에 다가가면 버틴다`, now.state === 'brace', now.state);
       await page.mouse.down();
@@ -129,6 +129,116 @@ try {
         `${name}: Esc로 앞면에 돌아온다`,
         now.k === 0 && (await page.evaluate(() => !document.documentElement.className.includes('behind'))),
       );
+    });
+
+  // 첫 화면의 큰 글자. 앞면의 획마다 뒤에 있는 물건의 네 변과 견준다. 가만히 있을 때와 눌려서 흔들리는 도중 모두 본다
+  for (const [name, viewport] of [
+    ['획 1440', { width: 1440, height: 900 }],
+    ['획 390', { width: 390, height: 844 }],
+    ['획 844', { width: 844, height: 390 }],
+  ])
+    await visit(name, { viewport }, async page => {
+      const got = await page.evaluate(async () => {
+        const { lay } = await import('/src/sheet.js'),
+          root = document.documentElement,
+          section = document.querySelector('.opening'),
+          out = [],
+          now = app.page(),
+          box = id => {
+            // 뒤의 물건: 겉에 칠한 판을 둘러싼 네모의 네 귀퉁이를 종이에 대고 본다. 앞면의 네모도 귀퉁이로 잰다
+            const group = now.set.room.getObjectByName(id),
+              v = group.position.clone(),
+              own = [9e9, 9e9, -9e9, -9e9],
+              r = [9e9, 9e9, -9e9, -9e9],
+              grow = (b, x, y) => ((b[0] = Math.min(b[0], x)), (b[1] = Math.min(b[1], y)), (b[2] = Math.max(b[2], x)), (b[3] = Math.max(b[3], y))); // prettier-ignore
+            group.updateMatrix();
+            group.traverse(m => {
+              if (!m.isMesh || (id !== 'bar' && m.name !== 'ink')) return;
+              const p = m.geometry.attributes.position;
+              for (let i = 0; i < p.count; i++) grow(own, p.getX(i), p.getY(i));
+            });
+            for (const x of [own[0], own[2]])
+              for (const y of [own[1], own[3]]) {
+                v.set(x, y, 0).applyMatrix4(group.matrix);
+                const [a, b] = now.set.project(v.x, v.y, 0);
+                grow(r, innerWidth - a, b);
+              }
+            return r;
+          },
+          measure = when => {
+            root.classList.add('jump');
+            now.set.show();
+            now.set.look(lay(1, { yaw: 0, pitch: 0, scale: 1, width: innerWidth }), 0, { x: 0, y: 0 });
+            now.set.pose(now.actor, 0);
+            for (const e of section.querySelectorAll('[data-stroke]')) {
+              const q = e.getBoundingClientRect(),
+                b = box(e.dataset.stroke);
+              out.push([when, e.dataset.stroke, Math.max(...[q.left, q.top, q.right, q.bottom].map((v, i) => Math.abs(v - b[i])))]);
+            }
+          };
+        measure('평소');
+        // 넘어가는 도중에도 같은 종이 위에 있다. 이때는 앞면도 같이 돌므로 좌우를 바꾸지 않고 견준다
+        root.classList.remove('jump');
+        app.flip.goal = 1;
+        while (app.sheet().pose.turn < 55) app.step(1 / 60);
+        app.draw(true);
+        for (const e of section.querySelectorAll('[data-stroke]')) {
+          const q = e.getBoundingClientRect(),
+            [r, t, l, b] = box(e.dataset.stroke).map((v, i) => (i % 2 ? v : innerWidth - v));
+          out.push(['뒤집는 도중', e.dataset.stroke, Math.max(Math.abs(q.left - l), Math.abs(q.top - t), Math.abs(q.right - r), Math.abs(q.bottom - b))]); // prettier-ignore
+        }
+        app.flip.k = app.flip.goal = 0;
+        app.step(1 / 60);
+        app.draw(true);
+        now.actor.on('press');
+        for (let i = 0; i < 8; i++) app.step(1 / 60);
+        const { tilt } = now.actor.sway.strokes.mieum;
+        now.actor.on('release');
+        app.draw(true);
+        measure('눌린 순간');
+        return { out, tilt };
+      });
+      for (const when of ['평소', '뒤집는 도중', '눌린 순간']) {
+        const list = got.out.filter(o => o[0] === when),
+          worst = list.reduce((a, b) => (b[2] > a[2] ? b : a));
+        ok(`${name}: ${when}, 앞뒤의 획 여섯이 겹친다`, list.length === 6 && worst[2] <= 3, `${worst[1]} ${worst[2].toFixed(1)}px`);
+      }
+      ok(`${name}: 누르면 앞면의 글자도 기운다`, Math.abs(got.tilt) > 0.004, got.tilt.toFixed(3));
+      // 글과 획, 글과 글이 서로 겹치지 않는다
+      const hit = await page.evaluate(() => {
+        for (let i = 0; i < 1500; i++) app.step(1 / 60);
+        app.draw(true);
+        document.querySelector('#start').click(); // 안내 문구도 함께 본다
+        const ink = q => {
+            const range = document.createRange();
+            range.selectNodeContents(document.querySelector(q));
+            return [...range.getClientRects()].filter(r => r.width > 1 && r.height > 1).map(r => ({ q, left: r.left, right: r.right, top: r.top + r.height * 0.12, bottom: r.bottom - r.height * 0.12 })); // prettier-ignore
+          },
+          texts = ['h1', '.opening .lead', '.opening .said', '.state', '#corner .label'].flatMap(ink),
+          // 획에서 속이 찬 곳만: 테두리는 네 변, 꺾인 것은 두 토막으로 나눈다
+          solid = [...document.querySelectorAll('.opening [data-stroke]')].flatMap(e => {
+            const { left, right, top, bottom } = e.getBoundingClientRect(),
+              c = getComputedStyle(e),
+              u = (right - left) / +c.getPropertyValue('--w'),
+              [t, s] = [c.getPropertyValue('--t') * u, c.getPropertyValue('--s') * u],
+              q = e.dataset.stroke;
+            if (q === 'mieum') return [{ q, left, right, top, bottom: top + t }, { q, left, right, top: bottom - t, bottom }, { q, left, right: left + s, top, bottom }, { q, left: right - s, right, top, bottom }]; // prettier-ignore
+            if (q === 'nieun')
+              return [
+                { q, left, right, top: bottom - t, bottom },
+                { q, left, right: left + s, top, bottom },
+              ];
+            return [{ q, left, right, top, bottom }];
+          }),
+          cross = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5,
+          bad = new Set();
+        for (const a of texts) for (const b of [...solid, ...texts]) if (a.q !== b.q && cross(a, b)) bad.add(`${a.q}/${b.q}`);
+        for (const [i, a] of solid.entries()) for (const b of solid.slice(i + 1)) if (a.q !== b.q && cross(a, b)) bad.add(`${a.q}/${b.q}`);
+        for (const b of [...solid, ...texts])
+          if (b.left < 0 || b.right > innerWidth || b.top < 0 || b.bottom > innerHeight) bad.add(`${b.q} 잘림`);
+        return [...bad];
+      });
+      ok(`${name}: 획과 글이 겹치거나 잘리지 않는다`, !hit.length, hit.join());
     });
 
   // 앞면을 정면으로 뒤집었을 때 같은 자리에 비치는가. 앞면 부품의 한가운데와 뒤의 물건의 한가운데를 px로 견준다
@@ -442,7 +552,11 @@ try {
       document.querySelector('#sound').hidden = false;
       document.querySelector('#start').click();
       range.selectNodeContents(said);
-      return Math.min(...[...range.getClientRects()].map(r => r.left)) - document.querySelector('#sound').getBoundingClientRect().right;
+      const b = document.querySelector('#sound').getBoundingClientRect();
+      // 옆으로든 위아래로든 떨어진 거리
+      return Math.min(
+        ...[...range.getClientRects()].map(r => Math.max(r.left - b.right, b.left - r.right, r.top - b.bottom, b.top - r.bottom)),
+      );
     });
     ok('안내 문구: 소리 단추에 가리지 않는다', gap > 0, `${gap.toFixed(0)}px`);
   });
@@ -505,14 +619,14 @@ try {
       const measure = () => {
         app.draw(true);
         seen.add(hero.state);
-        const face = 0.313 + hero.depth * 0.62;
+        const face = 0.28 + hero.depth * 0.62;
         back.copy(group.matrixWorld).invert();
         for (const m of parts) {
           const p = m.geometry.attributes.position;
           for (let i = 0; i < p.count; i += 9) {
             m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld).applyMatrix4(back);
             if (v.y < floor[0]) floor.splice(0, 2, v.y, `${hero.state} ${hero.t.toFixed(1)}`);
-            if (Math.abs(v.x) < 1.6 && v.y < 0.9 && v.z - face < wall[0])
+            if (Math.abs(v.x) < 3.4 && v.y > 0.72 + hero.sway.strokes.bar.y && v.y < 1.9 && v.z - face < wall[0])
               wall.splice(0, 2, v.z - face, `${hero.state} ${hero.t.toFixed(1)}`);
           }
         }

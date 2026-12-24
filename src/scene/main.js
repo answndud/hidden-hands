@@ -88,6 +88,7 @@ function show(page) {
   track.style.setProperty('--at', i);
   linger = 0;
   tick(page);
+  root.classList.toggle('big', !!page.big);
   canvas.setAttribute('aria-label', page.scene);
   pages.forEach((p, k) => (p.section.inert = k !== i));
   dots.forEach((d, k) => (k === i ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current')));
@@ -200,12 +201,14 @@ function measure(list = pages, sized = true) {
   root.classList.add('jump');
   main.style.transform = 'none';
   if (sized) stage?.size(innerWidth, innerHeight);
-  // 불을 끄면 제목은 사라지고 "영업 종료"가 된다. 뒤에 비치는 글도 그렇다
-  const header = readInk(document.querySelector('header')),
-    open = text => header.map(l => (l.text.startsWith('영업') ? { ...l, text } : l));
   list.forEach(page => {
+    root.classList.toggle('big', !!page.big);
+    // 불을 끄면 제목은 사라지고 "영업 종료"가 된다. 뒤에 비치는 글도 그렇다
+    const header = readInk(document.querySelector('header')),
+      open = text => header.map(l => (l.text.startsWith('영업') ? { ...l, text } : l));
     track.style.setProperty('--at', pages.indexOf(page));
     page.place = page.anchor();
+    if (page.choose?.() && stage) build(page).catch(lose); // 화면을 돌려 구도가 바뀌면 그 구도의 방을 새로 짓는다
     if (!page.set) return;
     const said = page.section.querySelector('.said'),
       style = getComputedStyle(said),
@@ -216,12 +219,19 @@ function measure(list = pages, sized = true) {
       anchor: page.place,
       lines: [...open(page.state ?? '영업 중'), ...readInk(page.section)],
       late: [...open('영업 종료'), ...readInk(page.section, '[data-dry], h2, .lead')],
-      say: { x: box.left + box.width / 2, y: box.top + said.offsetTop + size * 0.6, size, font: `${style.fontWeight} ${size}px ${style.fontFamily}` }, // prettier-ignore
+      say: {
+        size,
+        font: `${style.fontWeight} ${size}px ${style.fontFamily}`,
+        ...(page.big
+          ? { left: true, x: box.left + said.offsetLeft, y: box.top + said.offsetTop, line: parseFloat(style.lineHeight) }
+          : { x: box.left + box.width / 2, y: box.top + said.offsetTop + size * 0.6 }),
+      },
       find,
       ink: q => readInk(page.section.querySelector(q), 'none'),
     });
   });
   track.style.setProperty('--at', was);
+  root.classList.toggle('big', !!pages[was].big);
   main.style.transform = before;
   void track.offsetWidth;
   root.classList.remove('jump');
@@ -445,8 +455,10 @@ function arrive() {
 }
 // 화면 하나의 뒷면을 준비한다
 async function build(page) {
-  const set = await stage.add(page.def, page.furnish);
-  page.set = set;
+  const { def } = page,
+    set = await stage.add(def, page.furnish);
+  if (page.keep) page.keep(set);
+  else page.set = set;
   measure();
   await new Promise(done => setTimeout(done));
   await set.prepare(page.actor);

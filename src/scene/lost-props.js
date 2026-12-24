@@ -3,7 +3,7 @@ import { clamp, ease } from '../util.js';
 import { createBag, createBundle } from './bag.js';
 import { createFigure } from './figure.js';
 import { CAMP, DOOR, POST } from './lost.js';
-import { createBack } from './opening-props.js';
+import { createBack } from './workshop-props.js';
 import { drawn, smudge } from './surfaces.js';
 
 const SHUT = 0.3; // 닫힌 문의 뒤가 종이에서 나온 두께

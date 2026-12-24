@@ -10,7 +10,7 @@ if (getPriority() < 19) setPriority(19); // 다른 일에 지장이 없게 맨 �
 const scene = isMainThread ? process.argv[2] : workerData.scene;
 if (!/^[a-z]+$/.test(scene ?? '')) throw new Error('어느 장면을 구울지 적어 주세요: npm run bake -- opening');
 const { buildRoom, BULB, LIGHT, ROOM, sky, SUN } = await import(`../src/scene/${scene}.js`),
-  { patches, height, piles } = buildRoom(),
+  { patches, height, piles, parts = {} } = buildRoom(),
   N = ATLAS * height;
 
 if (isMainThread) {
@@ -140,7 +140,7 @@ if (isMainThread) {
     B = new Uint8Array(workerData.bad);
   /* 삼각형: 꼭짓점과 두 변, 빛 그림의 자리, 재료 */
   const list = [];
-  for (const [name, g] of Object.entries(piles))
+  for (const [name, g] of [piles, ...Object.values(parts)].flatMap(Object.entries))
     for (let i = 0; i < g.index.length; i += 3) {
       const [a, b, c] = [g.index[i], g.index[i + 1], g.index[i + 2]],
         P = k => g.position.slice(k * 3, k * 3 + 3),

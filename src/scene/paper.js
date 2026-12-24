@@ -30,13 +30,13 @@ export function readInk(root, skip = '[data-dry]') {
 }
 
 // at은 방의 원점이 앞면의 어디인가(px)
-export function drawPaper(canvas, lines, { at, unit }) {
-  const scale = canvas.width / (PAPER.x * 2), // 길이 1의 점 수
+export function drawPaper(canvas, lines, { at, unit, paper: { x: half, mid = 0, down, up } = PAPER }) {
+  const scale = canvas.width / (half * 2), // 길이 1의 점 수
     c = canvas.getContext('2d'),
     { width: w, height: h } = canvas,
     r = random(31),
-    X = x => (x + PAPER.x) * scale,
-    Y = y => (PAPER.up - y) * scale;
+    X = x => (x - mid + half) * scale,
+    Y = y => (up - y) * scale;
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.fillStyle = '#e9e4da';
   c.fillRect(0, 0, w, h);
@@ -67,9 +67,9 @@ export function drawPaper(canvas, lines, { at, unit }) {
   }
   // 종이를 이어 붙인 자리는 두 겹이라 어둡다
   c.fillStyle = 'rgb(120 98 66 / 0.12)';
-  for (let y = -PAPER.down; y < PAPER.up; y += 1.28) c.fillRect(0, Y(y), w, 0.05 * scale);
-  for (let y = -PAPER.down, k = 0; y < PAPER.up; y += 1.28, k++)
-    for (let x = -PAPER.x + (k % 2) * 1.1; x < PAPER.x; x += 2.2) c.fillRect(X(x), Y(y + 1.28), 0.05 * scale, 1.28 * scale);
+  for (let y = -down; y < up; y += 1.28) c.fillRect(0, Y(y), w, 0.05 * scale);
+  for (let y = -down, k = 0; y < up; y += 1.28, k++)
+    for (let x = mid - half + (k % 2) * 1.1; x < mid + half; x += 2.2) c.fillRect(X(x), Y(y + 1.28), 0.05 * scale, 1.28 * scale);
 
   // 앞면의 글자. 뒤에서 보므로 좌우가 바뀐다
   c.save();

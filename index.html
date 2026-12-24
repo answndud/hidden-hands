@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" class="big">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -7,7 +7,7 @@
 <meta name="description" content="무인은 100% 자동입니다. 사람의 손이 닿지 않습니다. (뒤집지 마세요.)">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#ffffff">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect y='6' width='32' height='20' rx='6' fill='%231f5eff'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M0 7h32v11H0z' fill='%231f5eff'/%3E%3Cpath d='M12 20h8v7h-8z' fill='%2314161c'/%3E%3C/svg%3E">
 <script type="importmap">{ "imports": { "three": "./vendor/three.js" } }</script>
 <link rel="modulepreload" href="vendor/three.js">
 <link rel="stylesheet" href="scene.css">
@@ -28,8 +28,9 @@ if (location.hash === '#come') {
   </header>
   <div id="track">
     <section class="opening">
+      <div class="word" aria-hidden="true" data-dry></div>
       <h1>아무도 <br>없습니다.</h1>
-      <p class="lead">주문도, 재고도, 정산도 저절로 됩니다. <br>무인은 사람의 손이 닿지 않는 가게입니다.</p>
+      <p class="lead">주문도, 재고도, <br>정산도 저절로. <br><span>무인은 사람의 손이 <br>닿지 않는 가게입니다.</span></p>
       <div class="hold"><button type="button" id="start" class="keep" data-dry><span>지금 시작하기</span></button></div>
       <p class="said" role="status" data-dry></p>
     </section>
@@ -94,6 +95,7 @@ if (location.hash === '#come') {
 <p id="hour" aria-hidden="true"></p>
 <button type="button" id="sound" aria-pressed="true" aria-label="소리" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path class="on" d="M15 9.2a4 4 0 0 1 0 5.6M17.5 6.5a8 8 0 0 1 0 11"/><path class="off" d="M15.5 9.5l5 5m0-5l-5 5"/></svg></button>
 <button type="button" id="corner"><span class="label">뒤집지 마세요</span><i aria-hidden="true"></i></button>
+<script type="module" src="src/scene/letters-front.js"></script>
 <script type="module" src="src/scene/main.js"></script>
 </body>
 </html>

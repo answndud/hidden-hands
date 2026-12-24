@@ -48,9 +48,17 @@ export function createSlack() {
       )
       .map((who, i) => {
         const { body } = who,
+          nap = Math.abs(body.x) < 0.3 && body.z < 0.7 && who.nap, // 제자리에서 조는 모습이 따로 있는 사람
           way = body.z > 1.05 && !body.up ? ['lie', 'stretch'][i % 2] : ['doze', 'chin', 'stretch'][i % 3],
           turn = body.up || body.z < 0.6 ? 0 : (i % 2 ? -1 : 1) * (way === 'lie' ? 1.15 : 0.35); // 누운 사람은 옆모습이 보인다
-        return { body, way: WAYS[way], turn, i, was: { now: { ...body.now }, to: { ...body.to }, hands: body.hands } };
+        return {
+          body,
+          way: nap?.pose ?? WAYS[way],
+          turn,
+          i,
+          seat: nap?.z ?? body.z,
+          was: { z: body.z, now: { ...body.now }, to: { ...body.to }, hands: body.hands },
+        };
       });
     if (!list.length) return false;
     Object.assign(slack, { busy: true, t: 0 });
@@ -59,6 +67,7 @@ export function createSlack() {
       for (const k in p.body.speed) p.body.speed[k] = 0;
       p.body.vx = p.body.vz = 0;
       p.body.hands = null;
+      p.body.z = p.seat;
       p.body.plant();
     }
     return true;
@@ -71,6 +80,7 @@ export function createSlack() {
       Object.assign(body.now, was.now);
       Object.assign(body.to, was.to);
       body.hands = was.hands;
+      body.z = was.z;
       body.plant();
     }
     list = [];
@@ -99,13 +109,14 @@ export function createSlack() {
         }
         body.set({ ...was.to, look: 0, nod: -0.05, shrug: 0.03 });
       }
+      if (t >= rush) body.z += (was.z - body.z) * Math.min(1, dt * 14);
       body.vx = body.vz = 0;
       const spin = body.to.turn - body.now.turn;
       if (Math.abs(spin) > Math.PI) body.now.turn += Math.sign(spin) * Math.PI * 2;
       body.step(dt);
     }
     if (t < OVER) return;
-    for (const { body, was } of list) (body.set(was.to), (body.hands = was.hands));
+    for (const { body, was } of list) (body.set(was.to), (body.hands = was.hands), (body.z = was.z));
     list = [];
     slack.busy = false;
   };

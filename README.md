@@ -2,9 +2,9 @@
 
 > 이 웹사이트는 100% 자동입니다. 사람의 손이 닿지 않습니다. (뒤집지 마세요.)
 
-매끈한 회사 「무인」의 페이지를 뒤집으면, 나무 인형 일꾼들이 단추를 등으로 받치고, 막대그래프를 줄로 끌어 올리고, 입력창에 적은 글자를 하나씩 던지고 받아 끼우고 있습니다.
+매끈한 회사 「무인」의 페이지를 뒤집으면, 나무 인형 일꾼들이 화면만 한 글자를 두 손으로 받치고, 막대그래프를 줄로 끌어 올리고, 입력창에 적은 글자를 하나씩 던지고 받아 끼우고 있습니다.
 
-지금은 대대적으로 고쳐 만드는 중입니다. **첫 화면, 운영 화면, 써 보는 화면, 요금 화면, 끄는 화면**의 다섯 장면을 새로 만들었고, 이제 하나로 이어 다듬을 차례입니다. 고치기 전의 전체 페이지는 `old.html`에 남아 있습니다.
+지금은 화면마다 큰 글자를 세우고, 그 글자를 뒤에서 굴리게 고치는 중입니다(`SPEC.md`). 첫 화면 "무인"을 새로 만들었고, 나머지 네 화면은 아직 그대로입니다. 고치기 전의 전체 페이지는 `old.html`에 남아 있습니다.
 
 ## 보는 법
 
@@ -35,7 +35,7 @@ npm run test:built    # 올릴 파일을 모아, Cloudflare Pages처럼 내보�
 npm run test:old      # 고치기 전의 페이지
 ```
 
-방의 물건이나 빛을 바꾸면 `npm run bake -- opening`이나 `-- product`, `-- trial`, `-- price`, `-- night`, `-- moon`, `-- lost`(코어 하나로 몇 분, 끝에 `16`을 붙이면 거친 시험판이 30초 안팎), three.js의 새 기능을 쓰면 `npm run vendor`를 다시 실행합니다.
+방의 물건이나 빛을 바꾸면 `npm run bake -- opening`이나 `-- stack`(세로 화면의 첫 방), `-- product`, `-- trial`, `-- price`, `-- night`, `-- moon`, `-- lost`(코어 하나로 몇 분, 끝에 `16`을 붙이면 거친 시험판이 30초 안팎), three.js의 새 기능을 쓰면 `npm run vendor`를 다시 실행합니다.
 
 ## 올리기
 
@@ -79,7 +79,8 @@ npm run test:old      # 고치기 전의 페이지
 | 위치 | 내용 |
 |---|---|
 | `src/scene/main.js` | 화면을 옮기고, 뒤집고, 카메라를 움직임 |
-| `src/scene/opening.js`, `product.js`, `trial.js`, `price.js`, `night.js` | 장면마다의 방과 빛. `moon.js`는 불을 끈 뒤의 달빛 |
+| `src/scene/letters.js`, `letters-front.js` | 큰 글자 "무인"의 획마다 자리와 크기, 흔들림. 앞면의 HTML과 뒷면의 방이 함께 읽는다 |
+| `src/scene/opening.js`, `product.js`, `trial.js`, `price.js`, `night.js` | 장면마다의 방과 빛. `stack.js`는 세로 화면에서 위아래로 쌓은 첫 방, `workshop.js`는 끄는 화면이 쓰는 작업실, `moon.js`는 불을 끈 뒤의 달빛 |
 | `src/scene/*-page.js`, `*-props.js` | 장면마다의 앞면과, 뒷면에서 움직이는 물건 |
 | `src/scene/shell.js` | 방들이 함께 쓰는 벽과 종이의 크기 |
 | `src/scene/shapes.js` | 방을 이루는 조각과 빛 그림의 자리 나누기 |

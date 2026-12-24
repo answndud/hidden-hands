@@ -163,6 +163,7 @@ export async function createStage(canvas) {
   // def는 opening.js나 product.js처럼 방과 빛을 적은 것, furnish는 그 방에서 움직이는 것들
   async function add(def, furnish) {
     const { ROOM, SUN, LIGHT } = def,
+      sized = def.PAPER ?? PAPER, // 종이 벽이 덮는 넓이. 큰 글자의 방은 더 넓다
       room = new THREE.Group(), // 뒤에서 본 방. x가 뒤집힌다
       live = new THREE.Group(), // 구운 빛이 없는 것들
       movable = [],
@@ -202,7 +203,7 @@ export async function createStage(canvas) {
         baking.push(m);
         return m;
       },
-      sheetOf = () => drawn(INK, Math.round((INK * (PAPER.up + PAPER.down)) / (PAPER.x * 2)), () => {}, { repeat: false }),
+      sheetOf = () => drawn(INK, Math.round((INK * (sized.up + sized.down)) / (sized.x * 2)), () => {}, { repeat: false }),
       paper = sheetOf(),
       dusk = MOON && sheetOf(), // 불을 끈 앞면이 비치는 종이
       { g1, g2, chips, weave, yarn, cloth } = T;
@@ -215,6 +216,8 @@ export async function createStage(canvas) {
       wall: skin('#8f7860', g2),
       dark: skin('#57483b', g2),
       front: skin('#352e2a', g2),
+      ink: skin('#1b1d24', chips),
+      ply: skin('#c79f70', g2),
       iron: shiny({ color: '#5a5c62', map: chips, metalness: 0.7, roughness: 0.55 }),
       brass: shiny({ color: '#c99a45', metalness: 1, roughness: 0.32 }),
       steel: shiny({ color: '#b9bcc2', map: chips, metalness: 0.9, roughness: 0.34 }),
@@ -240,10 +243,11 @@ export async function createStage(canvas) {
     const props = await furnish(kit);
     await pause();
 
-    const { piles } = def.buildRoom();
+    const { piles, parts = {} } = def.buildRoom();
     await pause();
-    const still = new THREE.Group();
-    for (const [name, p] of Object.entries(piles)) {
+    const still = new THREE.Group(),
+      movers = {}; // 구운 빛을 입은 채 조금씩 움직이는 큰 글자의 획
+    for (const [name, p, id] of [[null, piles], ...Object.entries(parts)].flatMap(([id, g]) => Object.entries(g).map(e => [...e, id]))) {
       const g = new THREE.BufferGeometry();
       for (const [key, size] of [['position', 3], ['normal', 3], ['uv', 2], ['uv1', 2], ['color', 3]]) g.setAttribute(key, new THREE.Float32BufferAttribute(p[key], size)); // prettier-ignore
       g.setIndex(p.index);
@@ -252,9 +256,11 @@ export async function createStage(canvas) {
       m.receiveShadow = true;
       m.castShadow = !['paper', 'front', 'drawing', 'slate', 'tea', 'chalk'].includes(name);
       m.matrixAutoUpdate = false;
-      still.add(m);
+      if (id) (movers[id] ??= new THREE.Group()).add(m);
+      else still.add(m);
     }
-    room.add(still, live);
+    for (const id in movers) movers[id].name = id;
+    room.add(still, live, ...Object.values(movers));
     await pause();
 
     /* 해. 밤에는 같은 빛 하나가 등이 되었다가 달이 된다. 빛의 수가 바뀌면 셰이더를 모두 다시 만들어야 한다 */
@@ -420,8 +426,9 @@ export async function createStage(canvas) {
       const { w, h } = view;
       const [W, H, t, D] = [w / unit, h / unit, 0.14, ROOM.deep + 0.1],
         // 방의 양 끝. 앞면이 좁아도 WIDE만큼은 보인다
-        x0 = open && def.WIDE ? Math.min(0, origin.x / unit - def.WIDE) : 0,
-        x1 = open && def.WIDE ? Math.max(W, origin.x / unit + def.WIDE) : W;
+        [toLeft, toRight] = Array.isArray(def.WIDE) ? def.WIDE : [def.WIDE, def.WIDE], // 뒤에서 본 왼쪽과 오른쪽
+        x0 = open && def.WIDE ? Math.min(0, origin.x / unit - toRight) : 0,
+        x1 = open && def.WIDE ? Math.max(W, origin.x / unit + toLeft) : W;
       const put = (m, x, y, sx, sy) => {
         m.position.set(x, y, -D / 2 - 0.02);
         m.scale.set(sx, sy, D);
@@ -437,7 +444,7 @@ export async function createStage(canvas) {
       edge[4].set(new THREE.Vector3(0, 0, -1), 0.1);
       // 세로로 긴 화면의 위아래를 막는다. 널의 너비는 어느 방이나 40px이다
       const up = origin.y / unit - ROOM.top - 0.02,
-        down = H - origin.y / unit - 0.34,
+        down = H - origin.y / unit + (ROOM.low ?? 0) - 0.34,
         tall = h > w;
       [
         [up, -up / 2],
@@ -460,15 +467,16 @@ export async function createStage(canvas) {
     set = {
       room,
       props,
+      def,
       // anchor: 방의 원점이 놓일 앞면의 자리와 길이 1의 px
       fit({ anchor, lines, late, say, find, ink }) {
         ({ unit } = anchor);
         origin = { x: anchor.x, y: anchor.y };
         room.position.set(origin.x / unit, -origin.y / unit, 0);
-        drawPaper(paper.image, lines, { at: origin, unit });
+        drawPaper(paper.image, lines, { at: origin, unit, paper: sized });
         paper.needsUpdate = true;
         if (dusk) {
-          drawPaper(dusk.image, late, { at: origin, unit });
+          drawPaper(dusk.image, late, { at: origin, unit, paper: sized });
           dusk.needsUpdate = true;
         }
         slot = say;
@@ -535,17 +543,20 @@ export async function createStage(canvas) {
         written = text;
         const { width: w, height: h } = m.map.image,
           c = m.map.image.getContext('2d'),
-          k = h / (slot.size * 2); // 앞면의 1px이 그림의 몇 점인가
+          rows = text.split('\n'),
+          line = slot.line ?? slot.size * 2,
+          k = h / (line * rows.length); // 앞면의 1px이 그림의 몇 점인가
         c.setTransform(-1, 0, 0, 1, w, 0);
         c.clearRect(0, 0, w, h);
         c.fillStyle = 'rgb(44 48 62)';
-        c.textAlign = 'center';
+        c.textAlign = slot.left ? 'left' : 'center';
         c.textBaseline = 'middle';
         c.font = slot.font.replace(/[\d.]+px/, `${slot.size * k}px`);
-        c.fillText(text, w / 2, h / 2);
+        rows.forEach((row, i) => c.fillText(row, slot.left ? 0 : w / 2, (h * (i + 0.5)) / rows.length));
         m.map.needsUpdate = true;
         word.scale.set(w / k / unit, h / k / unit, 1);
-        word.position.set((origin.x - slot.x) / unit, (origin.y - slot.y) / unit, 0.008);
+        const { x, y } = slot.left ? { x: slot.x + w / k / 2, y: slot.y + (line * rows.length) / 2 } : slot;
+        word.position.set((origin.x - x) / unit, (origin.y - y) / unit, 0.008);
       },
       point(at, dt, show) {
         const m = finger.material;
@@ -556,6 +567,14 @@ export async function createStage(canvas) {
       pose(actor, dt) {
         clock += dt;
         props.pose(actor, dt, clock);
+        for (const id in movers) {
+          // 앞에서 본 움직임을 뒤에서 본 것으로 바꾼다. 획의 한가운데를 축으로 돈다
+          const { x, y, tilt } = actor.sway.strokes[id],
+            { x: sx, y: sy, h } = def.strokes[id],
+            [px, py, s, c] = [-sx, sy + h / 2, Math.sin(tilt), Math.cos(tilt)];
+          movers[id].rotation.z = tilt;
+          movers[id].position.set(px - (px * c - py * s) - x, py - (px * s + py * c) + y, 0);
+        }
         if (BULB) shine(actor);
         for (let i = 0; i < MOTES; i++) {
           const [a, b, c, p, v] = motes[i],

@@ -1,143 +1,74 @@
-// 첫 장면에서 움직이는 것들: 단추의 뒤, 주인공, 횟수를 적는 판, 잔에서 오르는 김.
+// 첫 장면에서 움직이는 것들: 파란 획의 뒤, 주인공, 받침대로 괴는 막대, 횟수를 적는 판, 가방, 잔에서 오르는 김.
 import * as THREE from 'three';
-import { random } from '../util.js';
 import { fuse } from '../worker/material.js';
 import { createBag } from './bag.js';
 import { createFigure } from './figure.js';
 import { faceAt } from './hero.js';
-import { BAG, BUTTON, PAST } from './opening.js';
-import { crayon, drawn, smudge } from './surfaces.js';
+import { LAYOUTS } from './letters.js';
+import { BAG } from './opening.js';
+import { crayon, smudge } from './surfaces.js';
+import { createTally } from './workshop-props.js';
 
-// 단추의 뒤. 밤에도 같은 단추다
-export function createBack({ T, live, join }) {
-  const box = new THREE.Group(),
+const { w: WIDE, h: HIGH, y: LOW } = LAYOUTS.wide.strokes.bar;
+
+// "무"의 가로획. 앞은 매끈한 파란 덩어리고 뒤는 널을 덧댔다. 획의 한가운데가 원점이다
+function createBar({ T, live, join }) {
+  const bar = new THREE.Group(),
     blue = new THREE.MeshStandardMaterial({ color: '#1f5eff', map: T.chips, roughness: 0.42 }),
-    batten = new THREE.MeshStandardMaterial({ color: '#5f4433', map: T.g1, bumpMap: T.g1, bumpScale: 1.4, roughness: 0.65 }),
+    batten = new THREE.MeshStandardMaterial({ color: '#8a6647', map: T.g1, bumpMap: T.g1, bumpScale: 1.2, roughness: 0.7 }),
+    dark = new THREE.MeshStandardMaterial({ color: '#5f4433', map: T.g1, bumpMap: T.g1, bumpScale: 1.4, roughness: 0.65 }),
     bolt = new THREE.MeshStandardMaterial({ color: '#c99a45', metalness: 1, roughness: 0.3 }),
     spring = new THREE.MeshStandardMaterial({ color: '#b9bcc2', metalness: 0.9, roughness: 0.35 }),
+    deep = 1.2, // 밀려 나와도 뒤가 비지 않게 깊다
     part = (geometry, material, x, y, z) => {
       const m = new THREE.Mesh(geometry, material);
       m.position.set(x, y, z);
       m.castShadow = m.receiveShadow = true;
-      box.add(m);
+      bar.add(m);
       return m;
     };
-  join([blue, batten, bolt, spring]);
-  {
-    // 앞면과 같은 둥근 모서리의 파란 덩어리. 앞은 새것처럼 매끈하고 뒤는 널을 덧댔다
-    const { w, h } = BUTTON,
-      r = 0.2,
-      shape = new THREE.Shape(),
-      deep = 1.2,
-      [x, y] = [w / 2 - 0.02, h / 2 - 0.02];
-    shape.moveTo(-x + r, -y);
-    shape.lineTo(x - r, -y);
-    shape.quadraticCurveTo(x, -y, x, -y + r);
-    shape.lineTo(x, y - r);
-    shape.quadraticCurveTo(x, y, x - r, y);
-    shape.lineTo(-x + r, y);
-    shape.quadraticCurveTo(-x, y, -x, y - r);
-    shape.lineTo(-x, -y + r);
-    shape.quadraticCurveTo(-x, -y, -x + r, -y);
-    const body = new THREE.ExtrudeGeometry(shape, {
-      depth: deep,
-      bevelEnabled: true,
-      bevelThickness: 0.025,
-      bevelSize: 0.02,
-      bevelSegments: 3,
-      curveSegments: 10,
-    });
-    part(body, blue, 0, h / 2, -deep - 0.06);
-    const plank = (sx, sy, px, py, turn = 0) => {
-      const g = new THREE.BoxGeometry(sx, sy, 0.05),
-        { uv, position: p } = g.attributes;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getY(i) + px, (p.getX(i) + py) * 0.4);
-      const m = part(g, batten, px, py, -0.03);
-      m.rotation.z = turn;
-      return m;
-    };
-    plank(w - 0.3, h - 0.2, 0, h / 2).position.z = -0.045; // 파랑은 테두리에만 남긴다
-    plank(w - 0.3, 0.15, 0, h - 0.17);
-    plank(w - 0.3, 0.15, 0, 0.17);
-    for (const s of [-1, 1]) plank(0.62, 0.13, s * 1.38, h / 2, (s * Math.PI) / 2).position.z = -0.026;
-    plank(1.2, 0.3, 0, h / 2).position.z = -0.012; // 등이 닿는 자리. 닳아서 반들거린다
-    for (const [bx, by] of [
-      [-1.45, 0.17],
-      [1.45, 0.17],
-      [-1.45, h - 0.17],
-      [1.45, h - 0.17],
-      [-0.52, h / 2],
-      [0.52, h / 2],
-    ]) {
-      // prettier-ignore
-      const m = part(new THREE.SphereGeometry(0.03, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), bolt, bx, by, 0);
+  join([blue, batten, dark, bolt, spring]);
+  const shape = new THREE.Shape(),
+    [x, y] = [WIDE / 2 - 0.015, HIGH / 2 - 0.015];
+  shape.moveTo(-x, -y).lineTo(x, -y).lineTo(x, y).lineTo(-x, y);
+  part(new THREE.ExtrudeGeometry(shape, { depth: deep, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 2 }), blue, 0, 0, -deep - 0.05); // prettier-ignore
+  let seed = 0;
+  const plank = (material, sx, sy, px, py, z, turn = 0) => {
+    const g = new THREE.BoxGeometry(sx, sy, 0.05),
+      { uv, position: p } = g.attributes,
+      shift = (seed += 0.37);
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, sx > sy ? p.getY(i) + shift : p.getX(i) + shift, (sx > sy ? p.getX(i) : p.getY(i)) * 0.4 + shift); // prettier-ignore
+    const m = part(g, material, px, py, z);
+    m.rotation.z = turn;
+    return m;
+  };
+  // 누인 널 석 장에 세로 띠장을 대고 못을 박았다. 파랑은 테두리에만 남는다
+  const row = (HIGH - 0.24) / 3;
+  for (const i of [-1, 0, 1]) plank(batten, WIDE - 0.24, row - 0.014, 0, i * row, -0.04);
+  for (const px of [-3.1, -1.9, -0.7, 0.7, 1.9, 3.1]) {
+    plank(dark, 0.17, HIGH - 0.28, px, 0, -0.012);
+    for (const py of [-row, 0, row]) {
+      const m = part(new THREE.SphereGeometry(0.03, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), bolt, px, py, 0.012);
       m.rotation.x = Math.PI / 2;
       m.scale.y = 0.6;
     }
-    // 끊어진 용수철의 남은 토막
-    for (const s of [-1, 1]) {
-      const stub = part(new THREE.TorusGeometry(0.1, 0.02, 8, 24, 5.2), spring, s * 1.12, h / 2, 0.02);
-      stub.rotation.z = s;
-      stub.rotation.x = 0.2;
-    }
-    fuse(box);
-    box.position.y = BUTTON.y;
   }
-  live.add(box);
-  return box;
-}
-// 판에 적힌 횟수
-export function createTally({ M, std }) {
-  const slate = drawn(1024, 640, () => {}, { repeat: false });
-  M.slate = std({ map: slate });
-  let written = -1;
-  function tally(count) {
-    if (count === written) return;
-    written = count;
-    const c = slate.image.getContext('2d'),
-      { width: w, height: h } = slate.image,
-      q = random(12);
-    c.fillStyle = '#2d3a36';
-    c.fillRect(0, 0, w, h);
-    for (let i = 0; i < 60; i++) {
-      c.strokeStyle = `rgb(220 230 224 / ${0.02 + q() * 0.04})`;
-      c.lineWidth = 20 + q() * 60;
-      c.beginPath();
-      const [x, y] = [q() * w, q() * h];
-      c.moveTo(x, y);
-      c.lineTo(x + (q() - 0.5) * 420, y + (q() - 0.5) * 130);
-      c.stroke();
-    }
-    c.lineCap = 'round';
-    const total = Math.min(PAST + count, 5 * 9 * 5),
-      cols = 9;
-    const mark = (x0, y0, x1, y1, fresh) => {
-      for (let k = 0; k < 3; k++) {
-        c.strokeStyle = `rgb(246 244 234 / ${fresh ? 0.62 : 0.34})`;
-        c.lineWidth = 3 + q() * 4;
-        c.beginPath();
-        c.moveTo(x0 + (q() - 0.5) * 4, y0 + (q() - 0.5) * 4);
-        c.lineTo(x1 + (q() - 0.5) * 4, y1 + (q() - 0.5) * 4);
-        c.stroke();
-      }
-    };
-    for (let i = 0; i < total; i++) {
-      const group = Math.floor(i / 5),
-        x = 54 + (group % cols) * 104 + (q() - 0.5) * 7,
-        y = 56 + Math.floor(group / cols) * 114,
-        k = i % 5;
-      if (k < 4) mark(x + k * 17, y + q() * 7, x + k * 17 + (q() - 0.5) * 8, y + 68, i >= PAST);
-      else mark(x - 14, y + 54, x + 66, y + 12, i >= PAST);
-    }
-    slate.needsUpdate = true;
+  // 끊어진 용수철의 남은 토막
+  for (const s of [-1, 1]) {
+    const stub = part(new THREE.TorusGeometry(0.11, 0.022, 8, 24, 5.2), spring, s * 2.5, 0.02, 0.03);
+    stub.rotation.z = s;
+    stub.rotation.x = 0.2;
   }
-  return tally;
+  fuse(bar);
+  bar.name = 'bar';
+  live.add(bar);
+  return bar;
 }
 
 export async function furnishOpening({ T, M, live, pause, std, join }) {
   const tally = createTally({ M, std });
   M.drawing = std({ map: crayon() });
-  const box = createBack({ T, live, join });
+  const bar = createBar({ T, live, join });
 
   // 주인공의 가방. 아침에는 비어 있고, 하루 동안 채워져 마지막 장면에서 같은 자리에 있다
   const own = o => {
@@ -148,6 +79,20 @@ export async function furnishOpening({ T, M, live, pause, std, join }) {
     bag = createBag(live, own({ color: '#8a7a55', map: T.weave, roughness: 1 }), own({ color: '#5f4433', map: T.g1, roughness: 0.65 }));
   bag.scale.setScalar(0.82);
   bag.position.set(BAG.x, 0, BAG.z);
+
+  // 자리를 비울 때 대신 괴어 두는 막대. 평소에는 바닥에 누워 있다
+  const pole = new THREE.Group(),
+    wood = own({ color: '#a57b52', map: T.g1, roughness: 0.75 }),
+    stick = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.74, 0.085), wood),
+    pad = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.13), wood);
+  stick.position.y = 0.37;
+  pad.position.y = 0.76;
+  pole.add(stick, pad);
+  for (const m of [stick, pad]) m.castShadow = m.receiveShadow = true;
+  live.add(pole);
+  const lying = { p: new THREE.Vector3(0.75, 0.05, 1.0), r: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0.97, 0, 0.24).normalize()) }, // prettier-ignore
+    wedged = { p: new THREE.Vector3(0.44, 0, 0.62), r: new THREE.Quaternion() };
+  wedged.r.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-0.06, LOW - 0.02, -0.42).normalize());
 
   await pause();
   const doll = await createFigure(pause);
@@ -168,8 +113,12 @@ export async function furnishOpening({ T, M, live, pause, std, join }) {
     dolls: [doll],
     pose(hero, dt, clock) {
       const face = faceAt(hero.depth);
-      box.position.z = face;
-      box.position.x = Math.sin(clock * 71) * 0.004 * hero.shake;
+      const { x, y, tilt } = hero.sway.strokes.bar;
+      bar.position.set(-x + Math.sin(clock * 71) * 0.004 * hero.shake, LOW + HIGH / 2 + y, face);
+      bar.rotation.z = tilt;
+      pole.position.lerpVectors(lying.p, wedged.p, hero.prop);
+      pole.position.y += Math.sin(hero.prop * Math.PI) * 0.12;
+      pole.quaternion.slerpQuaternions(lying.r, wedged.r, hero.prop);
       doll.pose(hero.body, face);
       tally(hero.chalked);
       const b = hero.bag;
@@ -177,7 +126,7 @@ export async function furnishOpening({ T, M, live, pause, std, join }) {
       bag.rotation.set(b?.tilt ?? 0, b?.turn ?? 0.35, 0, 'YXZ');
       steam.forEach((m, i) => {
         const k = (clock * 0.22 + i / 3) % 1;
-        m.position.set(3.5 + Math.sin(k * 5 + i * 2) * 0.03, 0.78 + k * 0.34, 0.86);
+        m.position.set(5.15 + Math.sin(k * 5 + i * 2) * 0.03, 0.78 + k * 0.34, 0.82);
         m.scale.set(0.5 + k, 0.7 + k * 0.8, 1);
         m.material.opacity = Math.sin(k * Math.PI) * 0.16;
       });

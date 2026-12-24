@@ -23,6 +23,7 @@ export function createShapes(seed = 1) {
   const r = random(seed),
     patches = [],
     stack = [];
+  let part = null; // 따로 움직일 물건의 이름
 
   // at(u, v)는 { p, n }을 돌려준다. us, vs는 그물의 눈금, size는 겉면의 크기, grain은 나뭇결이 흐르는 쪽
   function patch(material, at, us, vs, size, { tint = 1, density = 1, fit = false, grain = 'v', shift = [r(), r()], flat = at } = {}) {
@@ -34,6 +35,7 @@ export function createShapes(seed = 1) {
       };
     patches.push({
       material,
+      part,
       at: all(at),
       flat: all(flat), // 빛을 재는 자리. 모서리를 둥글리지 않은 면
       us,
@@ -52,6 +54,12 @@ export function createShapes(seed = 1) {
   const shapes = {
     patches,
     r,
+    // 그 안에서 만든 조각은 방에 합치지 않고 따로 움직일 수 있게 남긴다
+    part(name, build) {
+      part = name;
+      build();
+      part = null;
+    },
     put(position, rotation, build) {
       stack.push(place(position, rotation));
       build();
