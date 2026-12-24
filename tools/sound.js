@@ -22,8 +22,8 @@ function ffmpeg(args, input) {
   if (status) throw new Error(String(stderr));
   return stdout;
 }
-const read = file => {
-  const raw = ffmpeg(['-i', file, '-map', '0:a:0', '-ac', '1', '-ar', RATE, '-af', 'highpass=f=55', '-f', 'f32le', '-']);
+const read = (file, eq = 'highpass=f=55') => {
+  const raw = ffmpeg(['-i', file, '-map', '0:a:0', '-ac', '1', '-ar', RATE, '-af', eq, '-f', 'f32le', '-']);
   return new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length - (raw.length % 4)));
 };
 const levels = data => {
@@ -38,7 +38,7 @@ const levels = data => {
 const peakOf = data => data.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
 
 // 조용한 곳에서 자른다
-function cut(data, { gap }) {
+function cut(data, { gap, lead, long = 9 }) {
   const loud = levels(data),
     sorted = [...loud].sort((a, b) => a - b),
     floor = pick(sorted, 0.15),
@@ -59,13 +59,41 @@ function cut(data, { gap }) {
   }
   const takes = runs
     .filter(([a, b]) => a > 1 && b < loud.length - 2) // 녹음 단추를 누르는 소리는 버린다
+    .filter(
+      (run, _, all) =>
+        run[1] - run[0] >
+        0.35 *
+          pick(
+            all.map(([a, b]) => b - a).sort((a, b) => a - b),
+            0.5,
+          ),
+    ) // 혼자 짧은 것은 딱 하는 잡음이다
     .map(([a, b]) => {
-      const piece = data.slice(Math.max(0, a * FRAME - 220), Math.min(data.length, (b + 1) * FRAME + 900)),
-        peak = peakOf(piece);
-      return { piece, peak, clear: db(peak) - floor };
+      if (lead) {
+        // 순간의 잡음에 속지 않게 50ms씩 고르게 보고, 가장 큰 곳에서 앞으로 거슬러 간다
+        const smooth = i => loud.slice(Math.max(a, i - 5), i + 5).reduce((s, v) => s + v, 0) / (i + 5 - Math.max(a, i - 5));
+        let top = a;
+        for (let i = a; i <= b; i++) if (smooth(i) > smooth(top)) top = i;
+        const least = smooth(top) - lead;
+        while (top > a && smooth(top - 1) > least) top--;
+        a = top;
+      }
+      const start = Math.max(0, a * FRAME - 220),
+        piece = data.slice(start, Math.min(data.length, (b + 1) * FRAME + 900, start + Math.round(long * RATE)));
+      return { piece, peak: peakOf(piece) };
     })
     .filter(t => t.piece.length > RATE * 0.02);
   return { takes, range: top - floor };
+}
+// 귀에는 뾰족한 끝이 아니라 50ms 동안의 세기가 크기로 들린다. 그 세기를 맞추고, 넘치는 끝은 부드럽게 누른다
+function even({ piece, peak }) {
+  const parts = levels(piece),
+    most = Math.max(...parts.map((_, i) => Math.sqrt(parts.slice(i, i + 10).reduce((sum, v) => sum + 10 ** (v / 10), 0) / 10))),
+    gain = Math.min(0.24 / most, 2.4 / peak);
+  return piece.map(v => {
+    const x = Math.abs(v * gain);
+    return Math.sign(v) * (x < 0.5 ? x : 0.5 + 0.4 * Math.tanh((x - 0.5) / 0.4));
+  });
 }
 function fade(piece, a, b) {
   for (let i = 0; i < a; i++) piece[i] *= i / a;
@@ -100,7 +128,7 @@ for (const [kind, k] of Object.entries(KINDS)) {
   }
   const notes = [];
   let whole, at;
-  const raws = mine.map(f => read(join(from, f)));
+  const raws = mine.map(f => read(join(from, f), k.eq));
   if (raws.some(r => peakOf(r) > 0.995)) notes.push('너무 커서 찌그러진 곳이 있음. 조금 멀리서 다시 하면 좋음');
   if (kind === 'room') {
     if (raws[0].length < RATE * 8) {
@@ -130,11 +158,7 @@ for (const [kind, k] of Object.entries(KINDS)) {
     let now = air.length;
     at = [];
     for (const t of found.filter(t => best.includes(t))) {
-      const piece = fade(
-        t.piece.map(v => (v * 0.8) / t.peak),
-        110,
-        700,
-      );
+      const piece = fade(even(t), 110, Math.min(RATE * 0.12, Math.round(t.piece.length * 0.4)));
       at.push([+(now / RATE).toFixed(4), +(piece.length / RATE).toFixed(4)]);
       parts.push(piece, air);
       now += piece.length + air.length;

@@ -64,23 +64,32 @@ export function createSound(button) {
   sound.play = (kind, { x = 0, gain = 1, wait = 0 } = {}) => {
     if (!behind && !WALL.includes(kind)) return;
     counts[kind] = (counts[kind] ?? 0) + 1;
-    const takes = list[kind],
-      buffer = buffers[kind];
+    const { borrow } = KINDS[kind],
+      lent = buffers[kind] ? null : borrow,
+      own = lent ? lent.from : kind,
+      takes = list[own],
+      buffer = buffers[own];
     if (!buffer || !out || muted || audio.state !== 'running' || playing >= MOST) return;
     // 방금 쓴 것은 피해서 고른다
     let i = Math.floor(Math.random() * takes.length);
-    if (i === last[kind]) i = (i + 1) % takes.length;
-    last[kind] = i;
+    if (i === last[own]) i = (i + 1) % takes.length;
+    last[own] = i;
     const [from, long] = takes[i],
-      node = new AudioBufferSourceNode(audio, { buffer, playbackRate: 0.95 + Math.random() * 0.1 }),
-      level = new GainNode(audio, { gain: KINDS[kind].gain * gain * (0.85 + Math.random() * 0.3) }),
+      node = new AudioBufferSourceNode(audio, { buffer, playbackRate: (lent?.rate ?? 1) * (0.95 + Math.random() * 0.1) }),
+      loud = KINDS[kind].gain * gain * (lent?.gain ?? 1) * (0.85 + Math.random() * 0.3),
+      at = audio.currentTime + wait,
+      level = new GainNode(audio, { gain: lent?.rise ? 0 : loud }),
       side = new StereoPannerNode(audio, { pan: clamp((x * (behind ? 1 : -1)) / 7, -0.75, 0.75) });
     node.connect(level).connect(side);
     side.connect(veil);
     side.connect(hall);
     playing++;
     node.onended = () => (playing--, side.disconnect());
-    node.start(audio.currentTime + wait, from, long);
+    if (lent) {
+      if (lent.rise) level.gain.setTargetAtTime(loud, at, lent.rise / 2);
+      level.gain.setTargetAtTime(0, at + lent.long * 0.6, lent.long * 0.13);
+    }
+    node.start(at, from, long);
   };
 
   // 한 장마다: 쌓인 소리를 내고, 발이 닿는 순간을 듣는다
