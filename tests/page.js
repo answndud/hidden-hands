@@ -746,32 +746,35 @@ try {
     { viewport: { width: 960, height: 600 } },
     async page => {
       const counts = () => page.evaluate(() => ({ ...app.sound.counts })),
+        played = () => page.evaluate(() => ({ ...app.sound.played })),
         button = page.locator('#sound');
       await button.waitFor();
       await page.locator('#start').click();
       await page.waitForTimeout(1200);
       const front = await counts();
-      ok('소리: 앞면에서 누르면 종이 너머로 밀리는 소리가 난다', front.push === 1, JSON.stringify(front));
+      ok('소리: 앞면에서 누르면 밀리는 소리가 난다', front.push === 1, JSON.stringify(front));
       // 둘째부터 넷째까지, 앞면에서 만진 일의 소리가 난다
       const more = async (i, act) => {
         await page.evaluate(i => app.go(i), i);
         await page.waitForTimeout(1000);
-        const was = await counts();
+        const was = await played();
         await act();
         await page.waitForTimeout(3000);
-        const now = await counts();
+        const now = await played();
         return Object.keys(now).filter(k => now[k] > (was[k] ?? 0));
       };
       for (const [name, i, act] of [
         ['주문을 넣으면', 1, () => page.locator('#order').click()],
         ['글자를 치면', 2, () => page.locator('.line input').pressSequentially('hey', { delay: 90 })],
         ['요금을 바꾸면', 3, () => page.locator('#term').click()],
+        ['사람을 늘리면', 3, () => page.locator('#more').click()],
       ]) {
         const heard = await more(i, act);
         ok(`소리: 앞면에서 ${name} 소리가 난다`, heard.length > 0, heard.join());
       }
       const all = await counts();
-      ok('소리: 발소리와 놀람과 한숨은 앞면에서 나지 않는다', !all.step && !all.gasp && !all.sigh, JSON.stringify(all));
+      const body = ['step', 'gasp', 'sigh', 'hold', 'cloth'].filter(k => all[k]);
+      ok('소리: 몸에서 나는 소리는 앞면에서 나지 않는다', !body.length, JSON.stringify(all));
       await page.evaluate(() => app.go(0));
       ok('소리: 손짓이 있으면 소리 장치가 깨어난다', (await page.evaluate(() => app.sound.state)) === 'running');
       await page.locator('#corner').click();

@@ -1,24 +1,30 @@
 // 녹음한 소리를 튼다. 소리를 만들어 내지는 않는다. 녹음이 아직 없는 종류는 조용히 지나간다.
+// voices의 한 줄은 [종류, 크기, 늦추는 시간, 앞면에서 대신 낼 종류]이다.
 // 연기는 { state, who }(몸짓이 바뀌었다)나 { event, who }(무언가 부딪혔다)를 쌓아 두고, 화면의 voices가 그것을 소리의 종류로 옮긴다.
 import { clamp } from '../util.js';
 import { KINDS } from './sounds.js';
 
 const MOST = 14, // 한꺼번에 나는 소리의 수
-  DULL = 900, // 종이 너머로는 이보다 높은 소리가 깎인다(Hz)
-  // 앞면에서도 종이 너머로 먹먹하게 들리는 소리와, 깎이는 만큼 키우는 정도. 발소리와 놀람과 한숨은 뒤집어야 들린다
-  WALL = { push: 1.05, fall: 1.2, metal: 1.2, switch: 1.4 },
-  SOFT = { tap: 1.7, hold: 1.3, paper: 1.5, cloth: 1.5 }, // 작은 소리는 방문자가 만진 뒤에만 난다
+  // 앞면의 소리는 먹먹하지 않고 작고 멀다. 높은 소리는 조금만, 웅웅거리는 낮은 소리는 많이 깎고, 울림을 줄인다
+  FAR = { top: 5000, low: 260, hall: 0.07 },
+  NEAR = { top: 18000, low: 20, hall: 0.22 },
+  // 앞면에서도 들리는 소리와 그 크기. 몸에서 나는 소리(버티기, 옷, 발소리, 놀람, 한숨)는 까닭을 모르고 들으면 징그러워서 뒤집어야 들린다
+  WALL = { push: 0.5, fall: 0.6, metal: 0.6, switch: 0.8 },
+  SOFT = { tap: 0.9, paper: 0.9 }, // 작은 소리는 방문자가 만진 뒤에만 난다
   AFTER = 8; // 만진 뒤 이만큼(초). 주문 하나를 다 나르는 시간이다
 
 export function createSound(button) {
   const buffers = {},
     last = {},
     feet = new WeakMap(),
-    counts = {}; // 종류마다 몇 번 냈는가. 검사가 본다
+    counts = {}, // 종류마다 몇 번 냈는가. 검사가 본다
+    played = {}; // 그 가운데 정말로 튼 것
   let audio = null,
     out = null, // 전체의 크기
-    veil = null, // 종이가 가린 정도
+    veil = null, // 종이가 높은 소리를 가린 정도
+    thin = null, // 낮은 소리를 덜어 낸 정도
     hall = null, // 작업장의 울림
+    ring = null, // 울림의 크기
     bed = null, // 바탕 소리의 크기
     list = {},
     playing = 0,
@@ -26,7 +32,7 @@ export function createSound(button) {
     touched = -Infinity, // 마지막으로 만진 때
     behind = false,
     muted = false;
-  const sound = { counts, get muted() { return muted; }, get playing() { return playing; }, get state() { return audio?.state; } }; // prettier-ignore
+  const sound = { counts, played, get muted() { return muted; }, get playing() { return playing; }, get state() { return audio?.state; } }; // prettier-ignore
 
   // 소리 장치를 여는 데 0.2초쯤 멈춘다. 아직 아무것도 움직이지 않는 맨 처음에 연다
   sound.open = async () => {
@@ -38,14 +44,17 @@ export function createSound(button) {
     if (!audio) return;
     const kinds = Object.keys(list).filter(k => KINDS[k]);
     out = new GainNode(audio, { gain: 0.9 });
-    veil = new BiquadFilterNode(audio, { type: 'lowpass', frequency: DULL, Q: 0.4 });
+    veil = new BiquadFilterNode(audio, { type: 'lowpass', frequency: FAR.top, Q: 0.4 });
+    thin = new BiquadFilterNode(audio, { type: 'highpass', frequency: FAR.low, Q: 0.4 });
+    ring = new GainNode(audio, { gain: FAR.hall });
     hall = new ConvolverNode(audio, { buffer: echo(audio) });
     bed = new GainNode(audio, { gain: 0 });
     veil
+      .connect(thin)
       .connect(out)
       .connect(new DynamicsCompressorNode(audio, { threshold: -12, ratio: 5 }))
       .connect(audio.destination);
-    hall.connect(new GainNode(audio, { gain: 0.22 })).connect(veil);
+    hall.connect(ring).connect(veil);
     bed.connect(veil);
     for (const name of ['pointerdown', 'keydown', 'input']) addEventListener(name, () => (touched = performance.now()), { passive: true });
     // 브라우저는 손짓이 있어야 소리를 낸다
@@ -74,7 +83,11 @@ export function createSound(button) {
     counts[kind] = (counts[kind] ?? 0) + 1;
     const takes = list[kind],
       buffer = buffers[kind];
-    if (!buffer || !out || muted || audio.state !== 'running' || playing >= MOST) return;
+    if (!buffer || !out || muted || playing >= MOST) return;
+    // 첫 손짓에는 장치가 아직 깨는 중이다. 그때 난 소리는 걸어 두면 깨자마자 난다
+    if (audio.state !== 'running' && (document.hidden || performance.now() - touched > 500)) return;
+    played[kind] = (played[kind] ?? 0) + 1;
+    if (!behind) gain = Math.max(gain, 0.8); // 앞면은 조용해서 작은 소리도 고르게 들려야 한다
     // 방금 쓴 것은 피해서 고른다
     let i = Math.floor(Math.random() * takes.length);
     if (i === last[kind]) i = (i + 1) % takes.length;
@@ -104,7 +117,7 @@ export function createSound(button) {
     behind = isBehind;
     for (const { state, event, who } of actor.sounds) {
       const line = voices[state ?? `${event}!`];
-      if (line) sound.play(line[0], { x: who?.body.x, gain: line[1], wait: line[2] });
+      if (line) sound.play((!behind && line[3]) || line[0], { x: who?.body.x, gain: line[1], wait: line[2] });
     }
     actor.sounds.length = 0;
     for (const { body, state } of page.cast()) {
@@ -118,7 +131,12 @@ export function createSound(button) {
       else if (!now.hop && ((old.a < 1 && now.a === 1) || (old.b < 1 && now.b === 1))) sound.play('step', { x: body.x, gain: 0.45 + pace * 0.75 }); // prettier-ignore
     }
     if (!bed) return;
-    if (was !== behind || !bed.set) veil.frequency.setTargetAtTime(behind ? 18000 : DULL, audio.currentTime, 0.12);
+    if (was !== behind || !bed.set) {
+      const { top, low, hall } = behind ? NEAR : FAR;
+      veil.frequency.setTargetAtTime(top, audio.currentTime, 0.12);
+      thin.frequency.setTargetAtTime(low, audio.currentTime, 0.12);
+      ring.gain.setTargetAtTime(hall, audio.currentTime, 0.12);
+    }
     bed.set = true;
     // 바탕 소리는 하루가 저물수록 얇아지고, 불을 끄면 사라져 발소리만 남는다
     const level = behind ? page.hum() * KINDS.room.gain : 0;

@@ -56,7 +56,7 @@ export function createPrice(stage) {
       lift: ['hold'],
       pant: ['sigh', 0.6, 0.3],
       sit: ['cloth', 0.7],
-      haul: ['hold', 0.8],
+      haul: ['hold', 0.8, 0, 'tap'],
       spent: ['sigh'],
       let: ['sigh', 1, 0.3],
       fold: ['paper'],
