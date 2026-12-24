@@ -30,15 +30,16 @@ export function timber({ r, box, lathe }, { left, right, deep }, vary) {
       box('wall', [0.12, h - 0.012, d - c], [x, a + h * (i + 0.5), (c + d) / 2], { tint: vary(0.22), skip: x < 0 ? 'ldub' : 'rdub', density: 0.7 }); // prettier-ignore
     }
   };
-  // 오른쪽 벽의 창틀과 창살
-  const sash = W => {
+  // 오른쪽 벽(way가 -1이면 왼쪽 벽)의 창틀과 창살
+  const sash = (W, way = 1) => {
+    const at = d => (way > 0 ? right + d : left - d);
     const zc = (W.z0 + W.z1) / 2,
       yc = (W.y0 + W.y1) / 2,
       tallness = W.y1 - W.y0;
-    for (const y of [W.y0, W.y1]) box('beam', [0.26, 0.12, W.z1 - W.z0 + 0.24], [right + 0.02, y, zc], { tint: 0.95 });
-    for (const z of [W.z0, W.z1]) box('beam', [0.22, tallness, 0.1], [right + 0.02, yc, z], { skip: 'du' });
-    for (const k of [0.36, 0.7]) box('beam', [0.07, tallness, 0.06], [right + 0.05, yc, W.z0 + (W.z1 - W.z0) * k], { skip: 'du' });
-    for (let y = W.y0 + 1.25; y < W.y1 - 0.4; y += 1.25) box('beam', [0.07, 0.06, W.z1 - W.z0], [right + 0.05, y, zc], { skip: 'bf' });
+    for (const y of [W.y0, W.y1]) box('beam', [0.26, 0.12, W.z1 - W.z0 + 0.24], [at(0.02), y, zc], { tint: 0.95 });
+    for (const z of [W.z0, W.z1]) box('beam', [0.22, tallness, 0.1], [at(0.02), yc, z], { skip: 'du' });
+    for (const k of [0.36, 0.7]) box('beam', [0.07, tallness, 0.06], [at(0.05), yc, W.z0 + (W.z1 - W.z0) * k], { skip: 'du' });
+    for (let y = W.y0 + 1.25; y < W.y1 - 0.4; y += 1.25) box('beam', [0.07, 0.06, W.z1 - W.z0], [at(0.05), y, zc], { skip: 'bf' });
   };
   const nail = (x, y, z, size = 0.026) => lathe('brass', [[size, 0], [size, 0.008], [size * 0.55, 0.018], [0, 0.02]], [x, y, z], { rot: [Math.PI / 2, 0, 0], around: 8, density: 0.6 }), // prettier-ignore
     // 두 점을 잇는 각목

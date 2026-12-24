@@ -1,6 +1,7 @@
 // 앞면에 큰 글자의 획을 놓는다. three.js를 기다리지 않고 먼저 보이게 따로 부른다.
 import { kindOf, LAYOUTS } from './letters.js';
 import { LAYOUTS as OFF } from './off-letters.js';
+import { LAYOUTS as COUNT } from './product-letters.js';
 
 const set = (el, values) => {
   for (const [name, v] of Object.entries(values)) el.style.setProperty(`--${name}`, v);
@@ -16,9 +17,11 @@ function letters(section, layouts) {
     const now = kindOf(innerWidth, innerHeight);
     if (now === kind) return now;
     kind = now;
-    const { strokes, texts } = layouts[kind];
+    const { strokes, texts, size = 0 } = layouts[kind];
+    set(section, { size });
     for (const [id, s] of Object.entries(strokes)) {
-      const el = (part[id] ??= id === 'bar' ? hold : word.appendChild(document.createElement('i')));
+      const el = (part[id] ??=
+        section.querySelector(`[data-stroke="${id}"]`) ?? (id === 'bar' ? hold : word.appendChild(document.createElement('i'))));
       el.dataset.stroke = id;
       el.classList.add(s.kind);
       set(el, { x: s.x - s.w / 2, y: s.y, w: s.w, h: s.h, t: s.t ?? 0, s: s.s ?? s.t ?? 0 });
@@ -40,4 +43,5 @@ function letters(section, layouts) {
   return { place, move };
 }
 export const opening = letters(document.querySelector('.opening'), LAYOUTS),
-  off = letters(document.querySelector('.night'), OFF);
+  off = letters(document.querySelector('.night'), OFF),
+  count = letters(document.querySelector('.product'), COUNT);

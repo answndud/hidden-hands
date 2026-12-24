@@ -35,7 +35,7 @@ npm run test:built    # 올릴 파일을 모아, Cloudflare Pages처럼 내보�
 npm run test:old      # 고치기 전의 페이지
 ```
 
-방의 물건이나 빛을 바꾸면 `npm run bake -- opening`이나 `-- stack`(세로 화면의 첫 방), `-- product`, `-- trial`, `-- price`, `-- night`, `-- moon`(불을 끄고 글자가 내려앉은 뒤), `-- nightstack`, `-- moonstack`(세로 화면의 밤), `-- lost`(코어 하나로 몇 분, 끝에 `16`을 붙이면 거친 시험판이 30초 안팎), three.js의 새 기능을 쓰면 `npm run vendor`를 다시 실행합니다.
+방의 물건이나 빛을 바꾸면 `npm run bake -- opening`이나 `-- stack`(세로 화면의 첫 방), `-- product`, `-- countstack`(세로 화면의 둘째 방), `-- trial`, `-- price`, `-- night`, `-- moon`(불을 끄고 글자가 내려앉은 뒤), `-- nightstack`, `-- moonstack`(세로 화면의 밤), `-- lost`(코어 하나로 몇 분, 끝에 `16`을 붙이면 거친 시험판이 30초 안팎), three.js의 새 기능을 쓰면 `npm run vendor`를 다시 실행합니다.
 
 ## 올리기
 
@@ -81,7 +81,8 @@ npm run test:old      # 고치기 전의 페이지
 | `src/scene/main.js` | 화면을 옮기고, 뒤집고, 카메라를 움직임 |
 | `src/scene/letters.js`, `letters-front.js` | 큰 글자 "무인"의 획마다 자리와 크기, 흔들림. 앞면의 HTML과 뒷면의 방이 함께 읽는다 |
 | `src/scene/off-letters.js` | 큰 글자 "끔"의 획마다 자리와 크기, 모두 나간 뒤 내려앉는 움직임 |
-| `src/scene/opening.js`, `product.js`, `trial.js`, `price.js`, `off.js` | 장면마다의 방과 빛. `stack.js`는 세로 화면에서 위아래로 쌓은 첫 방. `night.js`, `moon.js`, `nightstack.js`, `moonstack.js`는 `off.js`의 방을 등불과 달빛으로 구울 때 쓰는 이름 |
+| `src/scene/product-letters.js` | 큰 글자 "1204"의 숫자판, 막대, 단추의 자리와 크기 |
+| `src/scene/opening.js`, `product.js`, `trial.js`, `price.js`, `off.js` | 장면마다의 방과 빛. `stack.js`와 `countstack.js`는 세로 화면에서 위아래로 쌓은 첫 방과 둘째 방. `night.js`, `moon.js`, `nightstack.js`, `moonstack.js`는 `off.js`의 방을 등불과 달빛으로 구울 때 쓰는 이름 |
 | `src/scene/timber.js` | 큰 글자의 뒤를 나무로 짓는 법. "무인"과 "끔"이 함께 쓴다 |
 | `src/scene/*-page.js`, `*-props.js` | 장면마다의 앞면과, 뒷면에서 움직이는 물건 |
 | `src/scene/shell.js` | 방들이 함께 쓰는 벽과 종이의 크기 |
@@ -106,3 +107,4 @@ npm run test:old      # 고치기 전의 페이지
 ## 출처
 
 - [three.js](https://threejs.org): MIT 라이선스 ([전문](vendor/three-LICENSE))
+- [Pretendard](https://github.com/orioncactus/pretendard) 1.3.9의 가장 굵은 글꼴(`vendor/Pretendard-Black.woff2`, 800KB): SIL Open Font License 1.1 ([전문](vendor/Pretendard-LICENSE)). 큰 글자 "1204"에 쓴다

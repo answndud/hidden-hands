@@ -468,7 +468,6 @@ async function build(page) {
 }
 try {
   // 앞면이 먼저 보이고, 뒷면은 그다음에 틈틈이 준비한다
-  await document.fonts?.ready;
   if (!still) await sound.open().catch(error => console.warn('소리를 열 수 없습니다', error));
   if (!still) await new Promise(done => setTimeout(done, 120));
   stage = await createStage(canvas);

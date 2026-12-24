@@ -1,51 +1,96 @@
-// 두 번째 장면의 앞면: 가게를 혼자 굴려 주는 운영 화면. 숫자와 막대는 뒤의 세 사람이 움직이는 값을 그대로 따른다.
+// 두 번째 장면의 앞면: 화면을 채운 "1204". 숫자판과 오늘의 막대는 뒤의 세 사람이 움직이는 값을 그대로 따른다.
 import { clamp } from '../util.js';
 import { createCrew, dials } from './crew.js';
-import * as def from './product.js';
+import { kindOf } from './letters.js';
+import { count as front } from './letters-front.js';
+import { define } from './product.js';
+import { LAYOUTS, MOST } from './product-letters.js';
 import { furnishProduct } from './product-props.js';
 
 export function createProduct(stage) {
   const section = document.querySelector('.product'),
-    board = section.querySelector('.board'),
     today = section.querySelector('#today'),
+    bar = today.parentElement,
     button = section.querySelector('#order'),
-    ticket = section.querySelector('.ticket'),
     said = section.querySelector('.said'),
-    steps = [...section.querySelectorAll('.steps li')],
-    strips = [...section.querySelectorAll('.wheels i')].reverse(); // 일의 자리부터
-  let crew = createCrew(),
-    place = null, // 판의 네모와 길이 1의 px
+    // 숫자판. 일의 자리부터. 저마다 위와 아래의 고정된 장, 넘어가는 장의 앞과 뒤가 있다
+    cards = [...section.querySelectorAll('.wheels > span')].reverse().map(el => {
+      const [up, down, front, back] = el.querySelectorAll('b');
+      return { up, down, front, back, was: null };
+    }),
+    // 구도마다 방이 따로 있다. 지금 것만 짓고, 화면을 돌리면 그때 다른 것을 짓는다
+    defs = { wide: define('wide'), tall: define('tall') },
+    sets = {},
+    first = kindOf(innerWidth, innerHeight),
+    asked = new Set([first]);
+  let crew = createCrew(first),
+    place = null, // 방의 원점과 길이 1의 px
     hold = null,
     timer = 0,
-    asked = 0,
+    ordered = 0,
     told = -1,
-    shown = '',
-    looked = 0; // 숫자 바퀴를 비추는 남은 시간
-  const { BARS, TODAY } = def;
+    high = -1,
+    looked = 0; // 숫자판을 비추는 남은 시간
+  // 넘어가는 장. d는 소수로 적은 숫자 하나
+  function flap(card, d) {
+    const n = Math.floor(d + 1e-4) % 10,
+      f = Math.max(0, d - Math.floor(d + 1e-4)),
+      key = `${n}${f.toFixed(3)}`;
+    if (card.was === key) return;
+    card.was = key;
+    const moving = f > 0.002,
+      next = (n + 1) % 10;
+    for (const [side, digit] of [['up', moving ? next : n], ['down', n], ['front', n], ['back', next]]) card[side].firstChild.textContent = digit; // prettier-ignore
+    card.front.style.visibility = card.back.style.visibility = moving ? '' : 'hidden';
+    if (!moving) return;
+    card.front.style.transform = `rotateX(${-180 * f}deg)`;
+    card.back.style.transform = `rotateX(${180 - 180 * f}deg)`;
+  }
   const page = {
-    def,
+    big: true, // 숫자가 화면만 하다. 머리글과 점이 자리를 비켜 준다
+    def: defs[first],
+    // 화면에 맞는 구도를 고른다. 아직 짓지 않은 방이면 true
+    choose() {
+      const kind = front.place();
+      if (page.def === defs[kind]) return false;
+      page.def = defs[kind];
+      page.set = sets[kind];
+      crew.fit(kind);
+      high = -1;
+      page.paint();
+      return !asked.has(kind) && !!asked.add(kind);
+    },
+    keep(set) {
+      sets[set.def.kind] = set;
+      page.set = sets[page.def.kind];
+    },
     furnish: furnishProduct,
     section,
     actor: crew,
     clock: '오전 11:30',
     scene:
-      '페이지의 뒷면. 천창으로 볕이 드는 관제실에서 나무 인형 세 명이 일합니다. 한 명은 줄을 당겨 막대그래프를 올리고, 한 명은 주문서에 도장을 찍고, 한 명은 숫자 바퀴를 돌립니다',
+      '페이지의 뒷면. 창으로 볕이 드는 작업장에서 나무 인형 세 명이 일합니다. 한 명은 줄을 당겨 오늘의 막대를 올리고, 한 명은 주문서에 도장을 찍고, 한 명은 숫자판을 넘깁니다',
     anchor() {
-      const r = board.getBoundingClientRect(),
-        unit = r.width / 9.6;
-      place = { left: r.left, top: r.top, width: r.width, height: r.height, unit, x: r.left + r.width / 2, y: r.bottom + unit * 0.72 };
-      return { x: place.x, y: place.y, unit };
+      const r = button.parentElement.getBoundingClientRect(),
+        { x, y, w } = LAYOUTS[kindOf(innerWidth, innerHeight)].strokes.order,
+        unit = r.width / w;
+      place = { unit, x: r.left + r.width / 2 - x * unit, y: r.bottom + y * unit };
+      return { ...place };
     },
-    spot: () => place,
-    frame: wide => {
+    // 다가갔을 때 화면 가운데에 둘 자리와 주인공이 차지할 높이
+    frame(wide) {
       const { hero } = crew,
-        up = hero.body.hop;
-      if (wide) return { x: clamp(-0.12 + (hero.body.x + 0.95) * 0.15, -0.4, 0.2), y: 2.02 + up * 0.1, tall: 0.158 };
-      // 좁은 화면에서는 주문이 지나가는 자리를 따라간다: 도장, 막대, 숫자 바퀴
-      if (hold || crew.drag !== null) return { x: -1.3, y: 1.55 + up * 0.55, tall: 0.145 };
-      if (crew.orders > crew.stamped) return { x: -3.1, y: 1.75, tall: 0.13 };
-      if (looked > 0 || (crew.orders <= crew.drawn && crew.orders > crew.counted)) return { x: 2.95, y: 2.55, tall: 0.125 };
-      return { x: clamp(hero.body.x, -1.7, -0.6), y: 1.55 + up * 0.55, tall: 0.145 };
+        { ROPE, TABLE, CRANK } = page.def.place,
+        up = hero.body.hop,
+        busy = crew.orders > crew.stamped,
+        turning = looked > 0 || (!busy && crew.orders <= crew.drawn && crew.orders > crew.counted);
+      // 넓은 화면에서는 셋이 함께 보인다. 숫자가 넘어갈 때만 고개를 조금 든다
+      if (wide) return { x: -2.3 + (hero.body.x - ROPE.x) * 0.15, y: turning ? 3.2 : 2.85, tall: 0.152 };
+      // 좁은 화면에서는 주문이 지나가는 자리를 따라간다: 도장, 막대, 숫자판
+      if (hold || crew.drag !== null) return { x: ROPE.x - 0.1, y: 1.35 + up * 0.3, tall: 0.15 };
+      if (busy) return { x: TABLE.x - 0.2, y: TABLE.up + 1.35, tall: 0.14 };
+      if (turning) return { x: CRANK.x + 0.85, y: CRANK.y, tall: 0.12 };
+      return { x: clamp(hero.body.x, ROPE.x - 0.6, ROPE.x + 0.5), y: 1.3 + up * 0.3, tall: 0.15 };
     },
     flipped: () => crew.flipped(),
     step(dt) {
@@ -66,6 +111,7 @@ export function createProduct(stage) {
       catch: ['paper', 0.6],
       start: ['gasp'],
       crank: ['hold', 0.6],
+      'flap!': ['tap', 0.8],
       'land!': ['fall', 0.7],
       'stamp!': ['tap', 1.1],
       'bell!': ['bell'],
@@ -75,26 +121,21 @@ export function createProduct(stage) {
     cast: () => [crew.hero, crew.clerk, crew.counter],
     hum: () => 1,
     paint() {
-      section.style.setProperty('--bar', crew.bar.toFixed(4));
-      const level = Math.round((crew.bar / BARS.most) * 100);
+      if (Math.abs(crew.bar - high) > 2e-4) bar.style.setProperty('--h', (high = crew.bar).toFixed(4));
+      const level = Math.round((crew.bar / MOST) * 100);
       if (level !== told) today.setAttribute('aria-valuenow', Math.min(100, (told = level)));
-      dials(crew.count).forEach((d, i) => (strips[i].style.transform = `translateY(${(-d * 100) / 11}%)`));
-      const state = !asked ? -1 : crew.counted >= asked && crew.drawn >= asked ? 3 : crew.stamped >= asked ? 1 : 0,
-        key = `${state}${crew.counted >= asked}${crew.drawn >= asked}`;
-      if (key === shown) return;
-      shown = key;
-      const done = [crew.stamped >= asked, crew.counted >= asked, crew.drawn >= asked];
-      steps.forEach((li, i) => li.classList.toggle('on', asked > 0 && done[i]));
-      if (state === 3) {
+      dials(crew.count + crew.sag).forEach((d, i) => flap(cards[i], d));
+      button.style.setProperty('--in', crew.push.toFixed(3));
+      if (ordered && crew.counted >= ordered && crew.drawn >= ordered) {
+        ordered = 0;
         said.textContent = '사람 없이 처리했습니다.';
         said.classList.add('on');
       }
     },
     near: () => crew.near,
     renew() {
-      crew = page.actor = createCrew();
-      asked = 0;
-      shown = '';
+      crew = page.actor = createCrew(page.def.kind);
+      ordered = 0;
       said.classList.remove('on');
     },
     demo(beat) {
@@ -107,20 +148,20 @@ export function createProduct(stage) {
   /* 주문 넣기 */
   button.addEventListener('click', () => {
     crew.on('order');
-    asked = crew.orders;
+    ordered = crew.orders;
     said.classList.remove('on');
-    // 주문서가 구멍으로 빨려 들어가고 새 종이가 나온다
-    ticket.classList.remove('in');
-    void ticket.offsetWidth;
-    ticket.classList.add('in');
   });
 
   /* 오늘 막대 끌기. 앞면에서도 뒷면에서도, 키보드로도 된다 */
   const spotOf = e => (stage.now !== page ? null : stage.behind() ? page.set?.at(e) : { x: e.clientX, y: e.clientY }),
-    high = p => (place.y - p.y) / place.unit - BARS.base,
+    rise = p => (place.y - p.y) / place.unit,
     onBar = (p, more = 0) => {
       const x = (place.x - p.x) / place.unit;
-      return Math.abs(x - TODAY.x) < TODAY.wide / 2 + 0.1 + more && high(p) > -0.35 - more && high(p) < crew.bar + 0.45 + more;
+      return (
+        Math.abs(x - page.def.place.TODAY.x) < page.def.place.TODAY.wide / 2 + 0.05 + more &&
+        rise(p) > -0.2 - more &&
+        rise(p) < crew.bar + 0.4 + more
+      );
     },
     onOrder = p => {
       const r = button.getBoundingClientRect(),
@@ -136,7 +177,7 @@ export function createProduct(stage) {
     if (back && onOrder(p)) return stage.tap(e, () => button.click());
     if (back && !onBar(p, 0.1)) return;
     e.preventDefault();
-    hold = { id: e.pointerId, off: high(p) - crew.bar };
+    hold = { id: e.pointerId, off: rise(p) - crew.bar };
     crew.on('near');
     crew.on('grab');
     document.documentElement.classList.add('grabbing');
@@ -145,7 +186,7 @@ export function createProduct(stage) {
     if (stage.now !== page) return;
     const p = spotOf(e);
     if (hold) {
-      if (hold.id === e.pointerId && p) crew.on('drag', high(p) - hold.off);
+      if (hold.id === e.pointerId && p) crew.on('drag', rise(p) - hold.off);
       return;
     }
     if (e.pointerType === 'touch') return;

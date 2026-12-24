@@ -1,22 +1,22 @@
 // 두 번째 장면의 연기. 세 사람이 가게의 운영 화면을 손으로 굴린다. 화면과 상관없는 계산만 한다.
 //   주인공  줄을 당겨 오늘의 막대를 올린다. 한가하면 줄을 묶어 두고 도시락을 먹다가, 절반을 남겨 가방에 넣는다
 //   접수    구멍으로 떨어지는 주문서를 주워 도장을 찍고 종을 친다
-//   세기    높은 발판에서 숫자 바퀴를 돌린다. 꼭 한 번은 거꾸로 돌린다
+//   세기    높은 발판에서 숫자판을 넘긴다. 꼭 한 번은 거꾸로 돌리고, 판이 무거워 넘기다 한 번 걸린다
 import { clamp, ease } from '../util.js';
 import { hands, tremble } from '../worker/moves.js';
 import { POSES } from './hero.js';
-import { BAG, BARS, BELL, CLEAT, CRANK, LOFT, ROPE, SEAT, SLOT, TABLE, TODAY, WHEELS } from './product.js';
+import { PLACES } from './product.js';
+import { MOST } from './product-letters.js';
 import { begin, go, make, put, settle, toward } from './troupe.js';
 
 const at = hands,
-  FULL = 2.12, // 주문이 쌓일수록 막대가 다가가는 높이. 손으로는 더 올릴 수 있다
+  FULL = 2.05, // 주문이 쌓일수록 막대가 다가가는 높이. 손으로는 더 올릴 수 있다
   STROKE = 0.27, // 줄을 한 번 당기는 길이
   GRIP = 0.6, // 가만히 쥐고 선 손의 높이
   REACH = 0.69, // 발을 딛고 뻗을 수 있는 손의 높이
-  SPOT = { x: ROPE.x + 0.16, z: ROPE.z }, // 줄을 당기는 자리
   SIDE = -Math.PI / 2 + 0.35; // 막대를 보며 옆모습으로 선다
 export const START = 1204; // 우리가 오기 전에 이미 센 주문
-// 숫자 바퀴 네 개의 눈금. 앞자리는 뒷자리가 9에서 0으로 넘어갈 때만 함께 돈다. 일의 자리부터
+// 숫자판 네 개의 눈금. 앞자리는 뒷자리가 9에서 0으로 넘어갈 때만 함께 돈다. 일의 자리부터
 export function dials(count) {
   const list = [];
   let turn = count;
@@ -39,20 +39,23 @@ const P = {
   table: { ...POSES.stand, y: 0.29, lean: 0.18, nod: 0.4, wide: 0.085, turn: Math.PI / 2 - 0.35, ...at(0.0, -0.15, 0.15) },
 }; // prettier-ignore
 
-export function createCrew() {
-  const hero = make(P.eat, SEAT.x, SEAT.z, 0),
-    clerk = make(P.table, TABLE.x - 0.64, TABLE.z + 0.12),
-    counter = make(P.doze, CRANK.x - 0.31, LOFT.z, LOFT.y);
+export function createCrew(kind = 'wide') {
+  let S = PLACES[kind]; // 구도마다 서는 자리가 다르다
+  const hero = make(P.eat, S.SEAT.x, S.SEAT.z, 0),
+    clerk = make(P.table, S.TABLE.x - 0.64, S.TABLE.z + 0.12, S.TABLE.up),
+    counter = make(P.doze, S.CRANK.x - 0.31, S.LOFT.z, S.LOFT.y);
   hero.state = 'lunch';
   clerk.state = 'idle';
   counter.state = 'doze';
 
   const crew = {
+    kind,
     hero,
     clerk,
     counter,
-    bar: TODAY.start, // 오늘 막대의 높이. 앞면의 막대도 이 값을 그대로 쓴다
-    count: START, // 숫자 바퀴가 가리키는 수. 도는 동안에는 소수다
+    bar: S.TODAY.start, // 오늘 막대의 높이. 앞면의 막대도 이 값을 그대로 쓴다
+    count: START, // 숫자판가 가리키는 수. 도는 동안에는 소수다
+    sag: 0, // 졸면서 손잡이에 기댄 만큼 일의 자리 판이 앞으로 처진다
     orders: 0, // 넣은 주문
     stamped: 0,
     counted: 0,
@@ -63,7 +66,7 @@ export function createCrew() {
     grip: GRIP, // 손이 쥔 줄의 높이
     bell: 0, // 종이 흔들리는 정도
     slips: [], // 주문서: { x, y, z, a, state }
-    lunch: { left: 4, bite: 0, held: false, lid: 0, wrap: 0, bag: 0, x: SEAT.x, y: 0.31, z: SEAT.z + 0.16 },
+    lunch: { left: 4, bite: 0, held: false, lid: 0, wrap: 0, bag: 0, x: S.SEAT.x, y: 0.31, z: S.SEAT.z + 0.16 },
     near: false,
     drag: null, // 앞면에서 막대를 잡아끄는 높이
     calm: 0,
@@ -80,6 +83,7 @@ export function createCrew() {
     late = [], // 아직 구멍에 넣지 못한 주문
     goals = [], // 세는 이가 차례로 맞출 수
     rung = 0,
+    snagged = false,
     knocks = 0;
 
   const enter = (who, state) => {
@@ -93,8 +97,8 @@ export function createCrew() {
   const pulling = () => crew.drag === null && want - crew.bar > 0.015;
   const rope = (dt, y) => {
     crew.grip = y;
-    put(hero, 0, ROPE.x, y + 0.075, ROPE.z + 0.012, dt);
-    put(hero, 1, ROPE.x, y - 0.015, ROPE.z - 0.012, dt);
+    put(hero, 0, S.ROPE.x, y + 0.075, S.ROPE.z + 0.012, dt);
+    put(hero, 1, S.ROPE.x, y - 0.015, S.ROPE.z - 0.012, dt);
   };
   // 줄을 놓고 있다. 들켜서 얼어 있는 동안은 빼지만, 줄을 묶는 중이면 언제든 돌아온다
   const away = () => hero.state === 'tie' || (['lunch', 'pack'].includes(hero.state) && found < 0);
@@ -102,9 +106,9 @@ export function createCrew() {
     // 상자에 앉아 도시락을 먹는다. 절반이 남으면 싸서 가방에 넣고 가만히 앉아 있다
     lunch(t, dt) {
       const { body } = hero,
-        seat = go(hero, SEAT.x, SEAT.z, dt, 1.1);
+        seat = go(hero, S.SEAT.x, S.SEAT.z, dt, 1.1);
       if (seat > 0.12) {
-        body.set({ ...POSES.stand, turn: toward(hero, SEAT.x, SEAT.z), nod: 0.1 });
+        body.set({ ...POSES.stand, turn: toward(hero, S.SEAT.x, S.SEAT.z), nod: 0.1 });
         hero.t = 0;
         return;
       }
@@ -136,7 +140,7 @@ export function createCrew() {
     // 두 개가 남았다. 가만히 보다가 뚜껑을 덮고, 보자기로 싸서 가방에 넣는다
     pack(t, dt) {
       const { body } = hero;
-      go(hero, SEAT.x, SEAT.z, dt, 1);
+      go(hero, S.SEAT.x, S.SEAT.z, dt, 1);
       lunch.held = false;
       body.set({ ...P.eat, nod: 0.5, shrug: breath(1.7, 0.006) });
       if (t < 2.4) return; // 하나 더 먹을까, 한참 본다
@@ -162,9 +166,9 @@ export function createCrew() {
     // 줄로 달려간다
     dash(t, dt) {
       lunch.held = false;
-      const far = go(hero, SPOT.x, SPOT.z, dt, 2.4);
+      const far = go(hero, S.SPOT.x, S.SPOT.z, dt, 2.4);
       hero.body.stride = 0.11;
-      hero.body.set({ ...POSES.run, turn: far > 0.25 ? toward(hero, SPOT.x, SPOT.z) : SIDE });
+      hero.body.set({ ...POSES.run, turn: far > 0.25 ? toward(hero, S.SPOT.x, S.SPOT.z) : SIDE });
       if (far < 0.13) {
         crew.tied = false;
         if (crew.bar < want - 0.3) hero.body.vh = 1.2;
@@ -174,7 +178,7 @@ export function createCrew() {
     hold(t, dt) {
       const { body } = hero,
         lift = crew.drag === null ? 0 : crew.lift;
-      go(hero, SPOT.x, SPOT.z, dt, 1.2);
+      go(hero, S.SPOT.x, S.SPOT.z, dt, 1.2);
       if (lift > 0.06) return enter(hero, 'hang');
       if (crew.slack > 0.12) {
         body.vx += 1.5;
@@ -200,13 +204,13 @@ export function createCrew() {
     // 두 손을 번갈아 줄을 끌어내린다. 손이 줄과 함께 내려가고, 놓은 손은 위로 올라간다
     haul(t, dt) {
       const { body } = hero;
-      go(hero, SPOT.x + 0.03, SPOT.z, dt, 1);
+      go(hero, S.SPOT.x + 0.03, S.SPOT.z, dt, 1);
       if (crew.drag !== null) return enter(hero, 'hold');
       const beat = haul / STROKE;
       for (const i of [0, 1]) {
         const k = (((beat + i) % 2) + 2) % 2,
           down = k < 1 ? k : 1 - ease(k - 1);
-        put(hero, i, ROPE.x + (k < 1 ? 0 : 0.035), 0.72 - down * STROKE, ROPE.z + (i ? -0.014 : 0.014), dt);
+        put(hero, i, S.ROPE.x + (k < 1 ? 0 : 0.035), 0.72 - down * STROKE, S.ROPE.z + (i ? -0.014 : 0.014), dt);
       }
       crew.grip = 0.56;
       const heave = Math.sin((beat % 1) * Math.PI);
@@ -230,8 +234,8 @@ export function createCrew() {
         lift = Math.max(0, crew.lift);
       rope(dt, GRIP + lift);
       const up = Math.max(0, GRIP + 0.075 + lift - REACH - 0.02);
-      body.x += (SPOT.x - 0.03 + Math.sin(clock * 2.6) * 0.03 * Math.min(1, up * 3) - body.x) * Math.min(1, dt * 8);
-      body.z += (SPOT.z - body.z) * Math.min(1, dt * 8);
+      body.x += (S.SPOT.x - 0.03 + Math.sin(clock * 2.6) * 0.03 * Math.min(1, up * 3) - body.x) * Math.min(1, dt * 8);
+      body.z += (S.SPOT.z - body.z) * Math.min(1, dt * 8);
       body.vx = body.vz = 0;
       fall = Math.max(fall, up);
       if (up > 0.02) {
@@ -270,7 +274,7 @@ export function createCrew() {
     // 쿵 떨어졌다. 무릎이 접히고, 이쪽을 돌아본다
     dizzy(t, dt) {
       rope(dt, GRIP);
-      go(hero, SPOT.x, SPOT.z, dt, 1);
+      go(hero, S.SPOT.x, S.SPOT.z, dt, 1);
       if (crew.drag !== null && crew.lift > 0.06) return enter(hero, 'hang');
       hero.body.set({
         ...P.hold,
@@ -309,7 +313,7 @@ export function createCrew() {
     // 줄을 말뚝에 감는다
     tie(t, dt) {
       const { body } = hero,
-        far = go(hero, CLEAT.x + 0.2, CLEAT.z + 0.12, dt, 0.9);
+        far = go(hero, S.CLEAT.x + 0.2, S.CLEAT.z + 0.12, dt, 0.9);
       if (crew.near || crew.drag !== null || pulling()) return enter(hero, 'dash');
       if (far > 0.08 && t < 2.5) {
         // 줄을 쥔 채 말뚝까지 걸어간다
@@ -319,10 +323,10 @@ export function createCrew() {
         return body.set({ ...POSES.stand, turn: -0.6, nod: 0.3 });
       }
       const a = t * 9;
-      if (!crew.tied && want > 1.95) want -= 0.2; // 묶는 동안 조금 풀린다
+      if (!crew.tied && want > 1.9) want -= 0.2; // 묶는 동안 조금 풀린다
       crew.tied = true;
-      put(hero, 0, CLEAT.x + 0.04, CLEAT.y + 0.03, CLEAT.z + 0.1, dt);
-      put(hero, 1, CLEAT.x - 0.02 + Math.cos(a) * 0.09, CLEAT.y + 0.04 + Math.sin(a) * 0.07, CLEAT.z + 0.12, dt);
+      put(hero, 0, S.CLEAT.x + 0.04, S.CLEAT.y + 0.03, S.CLEAT.z + 0.1, dt);
+      put(hero, 1, S.CLEAT.x - 0.02 + Math.cos(a) * 0.09, S.CLEAT.y + 0.04 + Math.sin(a) * 0.07, S.CLEAT.z + 0.12, dt);
       body.set({ ...POSES.stand, turn: SIDE, y: 0.2, lean: 0.5, nod: 0.6 });
       if (t > 3.3) enter(hero, 'lunch');
     },
@@ -333,7 +337,7 @@ export function createCrew() {
   const actClerk = {
     idle(t, dt) {
       const { body } = clerk;
-      go(clerk, TABLE.x - 0.64, TABLE.z + 0.12, dt, 1);
+      go(clerk, S.TABLE.x - 0.64, S.TABLE.z + 0.12, dt, 1);
       // 턱을 괴고 존다. 고개가 떨어졌다가 화들짝 든다
       const k = (t % 5.2) / 5.2;
       body.set({
@@ -353,15 +357,15 @@ export function createCrew() {
       if (!s) return enter(clerk, mine() ? 'stamp' : 'idle');
       const clap = Math.sin(t * 16) > 0 ? 0.03 : 0.11;
       clerk.body.set({ ...P.table, y: 0.315, lean: 0.3, nod: -0.15, look: 0.2 });
-      put(clerk, 0, s.x - 0.05, Math.min(0.95, s.y + 0.1), s.z + 0.02 - clap, dt, true);
-      put(clerk, 1, s.x - 0.05, Math.min(0.95, s.y + 0.06), s.z + clap, dt, true);
+      put(clerk, 0, s.x - 0.05, Math.min(S.TABLE.up + 0.95, s.y + 0.1), s.z + 0.02 - clap, dt, true);
+      put(clerk, 1, s.x - 0.05, Math.min(S.TABLE.up + 0.95, s.y + 0.06), s.z + clap, dt, true);
     },
     stamp(t, dt) {
       const s = mine();
       if (!s) return enter(clerk, 'idle');
       const quick = slips.length > 3 ? 0.62 : 1,
         k = t / quick;
-      if (go(clerk, TABLE.x - 0.64, TABLE.z + 0.14, dt, 1.6) > 0.07) {
+      if (go(clerk, S.TABLE.x - 0.64, S.TABLE.z + 0.14, dt, 1.6) > 0.07) {
         clerk.t = 0;
         return clerk.body.set({ ...P.table, lean: 0.2 });
       }
@@ -369,16 +373,16 @@ export function createCrew() {
       if (s.state === 'hat') {
         // 헬멧에 내려앉았다. 두리번거리다가 머리 위에서 집는다
         clerk.body.set({ nod: -0.1, look: Math.sin(t * 6) * 0.9 });
-        if (k > 0.9) put(clerk, 1, clerk.body.x + 0.12, 0.72, clerk.body.z + 0.1, dt);
+        if (k > 0.9) put(clerk, 1, clerk.body.x + 0.12, S.TABLE.up + 0.72, clerk.body.z + 0.1, dt);
         if (k > 1.25)
-          (Object.assign(s, { state: 'table', x: TABLE.x - 0.12, y: TABLE.y + 0.012, z: TABLE.z, tilt: 0 }), enter(clerk, 'stamp'));
+          (Object.assign(s, { state: 'table', x: S.TABLE.x - 0.12, y: S.TABLE.y + 0.012, z: S.TABLE.z, tilt: 0 }), enter(clerk, 'stamp'));
         return;
       }
-      s.x += (TABLE.x - 0.42 - s.x) * Math.min(1, dt * 12);
-      s.z += (TABLE.z + 0.02 - s.z) * Math.min(1, dt * 12);
-      put(clerk, 0, TABLE.x - 0.46, TABLE.y + 0.05, TABLE.z - 0.07, dt, true);
+      s.x += (S.TABLE.x - 0.42 - s.x) * Math.min(1, dt * 12);
+      s.z += (S.TABLE.z + 0.02 - s.z) * Math.min(1, dt * 12);
+      put(clerk, 0, S.TABLE.x - 0.46, S.TABLE.y + 0.05, S.TABLE.z - 0.07, dt, true);
       const high = k < 0.55 ? ease(clamp((k - 0.1) / 0.4, 0, 1)) * 0.1 : k < 0.64 ? (0.64 - k) * 1.1 : 0;
-      put(clerk, 1, TABLE.x - 0.42, TABLE.y + 0.09 + high, TABLE.z + 0.02, dt);
+      put(clerk, 1, S.TABLE.x - 0.42, S.TABLE.y + 0.09 + high, S.TABLE.z + 0.02, dt);
       if (k > 0.64 && !s.done) {
         s.done = true;
         crew.stamped++;
@@ -394,9 +398,9 @@ export function createCrew() {
     // 줄을 홱홱 당겨 종을 친다
     ring(t, dt) {
       clerk.body.set({ ...P.table, turn: -0.9, lean: 0.02, y: 0.31, nod: -0.25, look: t > 0.35 ? 1.2 : 0 });
-      if (go(clerk, BELL.x + 0.2, BELL.z + 0.08, dt, 1.6) > 0.08) return void (clerk.t = 0);
+      if (go(clerk, S.BELL.x + 0.2, S.BELL.z + 0.08, dt, 1.6) > 0.08) return void (clerk.t = 0);
       const pull = Math.max(0, Math.sin(t * 15));
-      put(clerk, 1, BELL.x + 0.02, 0.66 - pull * 0.13, BELL.z + 0.03, dt);
+      put(clerk, 1, S.BELL.x + 0.02, S.TABLE.up + 0.66 - pull * 0.13, S.BELL.z + 0.03, dt);
       if (Math.floor((t * 15) / Math.PI / 2) > rung - 1 && t < 0.8) {
         rung++;
         crew.bell = 1;
@@ -433,30 +437,53 @@ export function createCrew() {
     return Math.abs(far) < 0.012;
   };
   const handle = dt => {
-    const a = crew.count * Math.PI * 2,
-      y = WHEELS.y + Math.cos(a) * CRANK.r,
-      z = WHEELS.z - Math.sin(a) * CRANK.r;
-    put(counter, 0, CRANK.x - 0.08, y, z, dt);
-    put(counter, 1, CRANK.x - 0.13, y, z, dt);
+    const a = (crew.count + crew.sag) * Math.PI * 2,
+      y = S.CRANK.y + Math.cos(a) * S.CRANK.r,
+      z = S.CRANK.z - Math.sin(a) * S.CRANK.r;
+    put(counter, 0, S.CRANK.x - 0.08, y, z, dt);
+    put(counter, 1, S.CRANK.x - 0.13, y, z, dt);
     return a;
   };
   const actCounter = {
     doze(t, dt) {
       handle(dt);
       const snore = Math.sin(t * 1.5);
+      crew.sag += ((0.1 + snore * 0.035) * Math.min(1, t / 3) - crew.sag) * Math.min(1, dt * 3); // 숨 쉴 때마다 앞면의 숫자가 까딱인다
       counter.body.set({ ...P.doze, nod: 0.62 + snore * 0.06, shrug: snore * 0.014, roll: 0.05 });
       if (crew.bell > 0.5) enter(counter, 'start');
     },
     // 종소리에 화들짝 놀란다
     start(t, dt) {
+      crew.sag *= Math.exp(-dt * 16);
       handle(dt);
       if (t < dt * 1.5) counter.body.vh = 0.75;
       counter.body.set({ ...P.crank, nod: -0.3, look: -0.9, shrug: 0.03 });
       if (t > 0.45) enter(counter, 'crank');
     },
     crank(t, dt) {
+      crew.sag *= Math.exp(-dt * 16);
+      // 판이 무겁다. 반쯤 넘어가다 걸리면 손잡이에 매달려 버틴다
+      if (goals.length === 1 && !snagged && goals[0] - crew.count > 0.3 && goals[0] - crew.count < 0.62)
+        ((snagged = true), (crew.snag = 0.8));
+      if (crew.snag > 0) {
+        crew.snag -= dt;
+        crew.spin = 0;
+        crew.sag = tremble(clock, 0.012, 0.4);
+        const a = handle(dt);
+        return counter.body.set({
+          ...P.crank,
+          y: 0.225,
+          lean: 0.3 + Math.sin(a) * 0.04,
+          nod: 0.35,
+          look: -0.2,
+          shrug: 0.04 + tremble(clock, 0.006),
+          roll: tremble(clock, 0.03, 2),
+        });
+      }
       if (goals.length && turnTo(dt, goals.length > 1 ? 1.5 : 1)) {
         goals.shift();
+        snagged = false;
+        crew.sounds.push({ event: 'flap', who: counter });
         counter.t = 0;
         if (!goals.length) {
           crew.count = Math.round(crew.count);
@@ -512,7 +539,7 @@ export function createCrew() {
     if (t < F.over - 1.4) {
       const k = (t * 1.9) % 1;
       clerk.body.set({ ...P.table, lean: 0.34, y: 0.275, nod: 0.45, look: 0 });
-      put(clerk, 1, TABLE.x - 0.42, TABLE.y + 0.06 + Math.sin(k * Math.PI) * 0.11, TABLE.z, dt);
+      put(clerk, 1, S.TABLE.x - 0.42, S.TABLE.y + 0.06 + Math.sin(k * Math.PI) * 0.11, S.TABLE.z, dt);
       if (hero.state === 'hold') crew.near = true;
     } else {
       crew.near = false;
@@ -536,7 +563,7 @@ export function createCrew() {
     else if (name === 'grab') {
       crew.drag = crew.bar;
       if (away()) leaveLunch();
-    } else if (name === 'drag') crew.drag = clamp(value, 0.12, BARS.most + 0.1);
+    } else if (name === 'drag') crew.drag = clamp(value, 0.15, MOST + 0.1);
     else if (name === 'drop') crew.drag = null;
   };
   // 주문서를 구멍으로 떨어뜨린다. 책상에 열 장이 쌓여 있으면 한 장이 치워질 때까지 밖에서 기다린다
@@ -546,7 +573,7 @@ export function createCrew() {
       if (old < 0) return void late.push(n);
       slips.splice(old, 1);
     }
-    slips.push({ state: 'fall', t: 0, x: SLOT.x, y: SLOT.y - 0.06, z: 0.12, a: 0, tilt: 0.4, hat: n % 4 === 3, wave: n * 1.7 });
+    slips.push({ state: 'fall', t: 0, x: S.SLOT.x, y: S.SLOT.y - 0.06, z: 0.12, a: 0, tilt: 0.4, hat: n % 4 === 3, wave: n * 1.7 });
     crew.sounds.push({ event: 'slip', who: clerk });
   };
   const leaveLunch = () => {
@@ -561,6 +588,34 @@ export function createCrew() {
     if (['lunch'].includes(hero.state) && !crew.orders) ((found = 0), crew.sounds.push({ event: 'found', who: hero }));
   };
   crew.focus = () => hero.body.x;
+  // 화면을 돌려 구도가 바뀌면, 하던 일은 그대로 두고 자리만 옮긴다
+  crew.fit = to => {
+    if (to === crew.kind) return;
+    const was = S;
+    S = PLACES[(crew.kind = to)];
+    const move = (list, key, up) => {
+      const [dx, dz] = ['x', 'z'].map(k => S[key][k] - was[key][k]);
+      for (const p of list) ((p.x += dx), (p.z += dz), (p.y += up));
+    };
+    for (const [who, key, up] of [
+      [hero, 'ROPE', 0],
+      [clerk, 'TABLE', S.TABLE.up - was.TABLE.up],
+      [counter, 'CRANK', S.CRANK.y - was.CRANK.y],
+    ]) {
+      move(
+        who.hands.filter(h => h.k > 0),
+        key,
+        up,
+      );
+      who.body.x += S[key].x - was[key].x;
+      who.body.z += S[key].z - was[key].z;
+      who.body.up += up;
+      who.body.plant();
+    }
+    move(slips, 'TABLE', S.TABLE.up - was.TABLE.up);
+    for (const s of slips)
+      if (s.from) s.from = s.from.map((c, i) => c + [S.TABLE.x - was.TABLE.x, S.TABLE.up - was.TABLE.up, S.TABLE.z - was.TABLE.z][i]);
+  };
 
   crew.step = dt => {
     clock += dt;
@@ -617,21 +672,21 @@ export function createCrew() {
     for (const s of slips) {
       s.t += dt;
       if (s.state === 'fall') {
-        s.y -= dt * (0.3 + 0.25 * Math.abs(Math.cos(s.t * 5 + s.wave)));
+        s.y -= dt * (0.45 + 0.35 * Math.abs(Math.cos(s.t * 5 + s.wave)));
         s.a = Math.sin(s.t * 5 + s.wave) * 0.55;
-        s.x = SLOT.x + Math.sin(s.t * 5 + s.wave) * 0.1 - (s.hat ? Math.min(0.45, s.t * 0.5) : 0);
+        s.x = S.SLOT.x + Math.sin(s.t * 5 + s.wave) * 0.1 - (s.hat ? Math.min(0.45, s.t * 0.5) : 0);
         s.z = 0.2 + Math.min(0.32, s.t * 0.3) + (s.hat ? Math.min(0.12, s.t * 0.1) : 0);
-        if (s.hat && s.y < 1.0) Object.assign(s, { state: 'hat', a: 0.1 });
-        else if (s.y < TABLE.y + 0.02) Object.assign(s, { state: 'table', y: TABLE.y + 0.012, a: 0 });
+        if (s.hat && s.y < S.TABLE.up + 1.0) Object.assign(s, { state: 'hat', a: 0.1 });
+        else if (s.y < S.TABLE.y + 0.02) Object.assign(s, { state: 'table', y: S.TABLE.y + 0.012, a: 0 });
       } else if (s.state === 'hat') {
         s.x = clerk.body.x + 0.02;
-        s.y = clerk.body.hip() + 0.675 + clerk.body.hop;
+        s.y = S.TABLE.up + clerk.body.hip() + 0.675 + clerk.body.hop;
         s.z = clerk.body.z + 0.04;
       } else if (s.state === 'toss') {
         const k = Math.min(1, s.t / 0.55);
-        s.x = s.from[0] + (-4.55 + (s.wave % 0.1) - s.from[0]) * k;
-        s.z = s.from[2] + (1.25 - s.from[2]) * Math.sqrt(k); // 몸 앞으로 돌아 날아간다
-        s.y = s.from[1] + (0.2 - s.from[1]) * k + Math.sin(k * Math.PI) * 0.22;
+        s.x = s.from[0] + (S.BASKET.x + (s.wave % 0.1) - s.from[0]) * k;
+        s.z = s.from[2] + (S.BASKET.z - s.from[2]) * Math.sqrt(k); // 몸 앞으로 돌아 날아간다
+        s.y = s.from[1] + (S.TABLE.up + 0.2 - s.from[1]) * k + Math.sin(k * Math.PI) * 0.22;
         s.a = k * 7;
         if (k === 1) s.state = 'gone';
       }

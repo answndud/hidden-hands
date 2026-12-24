@@ -1,4 +1,11 @@
 /* 앞면. 한 화면이 종이 한 장이다. 글자 크기는 여섯 단계, 색은 흰색과 먹색과 파랑 하나만 쓴다 */
+/* 숫자를 그리는 가장 굵은 글꼴. 기기마다 모양이 달라지지 않게 싣는다 */
+@font-face {
+  font-family: 'Pretendard Black';
+  src: url(vendor/Pretendard-Black.woff2) format('woff2');
+  font-weight: 900;
+  font-display: swap;
+}
 :root {
   --u: clamp(48px, min(10svh, 6.4vw), 160px); /* 일꾼의 키. 단추의 크기가 여기서 나온다(opening.js의 BUTTON) */
   --blue: #1f5eff;
@@ -262,7 +269,7 @@ button:focus-visible,
   transform: none;
 }
 
-/* 운영 화면. 판의 폭이 9.6이고, 뒤에 선 물건과 같은 자리를 쓴다(product.js).
+/* 셋째와 넷째 화면. 판의 폭이 9.6이고, 뒤에 선 물건과 같은 자리를 쓴다.
    --x는 가운데에서 오른쪽으로 잰 자리, --y는 뒤쪽 바닥에서 잰 높이다 */
 h2 {
   position: absolute;
@@ -277,40 +284,6 @@ h2 {
 h2 br {
   display: none;
 }
-.product {
-  --b: var(--u);
-}
-.product .lead {
-  bottom: calc(22svh + var(--b) * 3.62 + var(--u) * 0.36);
-  font-size: var(--s2);
-}
-.product .said {
-  top: calc(78svh + var(--u) * 0.2);
-}
-.board {
-  position: absolute;
-  left: 50%;
-  bottom: 22svh;
-  width: calc(var(--b) * 9.6);
-  height: calc(var(--b) * 3.62);
-  margin-left: calc(var(--b) * -4.8);
-  font-size: var(--s1);
-  font-weight: 500;
-  color: var(--soft);
-  font-variant-numeric: tabular-nums;
-}
-.board::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: calc(var(--b) * 0.2);
-  background: #fff;
-  box-shadow:
-    0 0 0 1px rgb(20 30 60 / 0.07),
-    0 calc(var(--b) * 0.04) calc(var(--b) * 0.1) rgb(20 30 60 / 0.05),
-    0 calc(var(--b) * 0.3) calc(var(--b) * 0.8) rgb(20 30 60 / 0.09);
-}
-.board > *,
 .bench > *,
 .bench::before {
   position: absolute;
@@ -324,237 +297,7 @@ h2 br {
   letter-spacing: -0.02em;
   color: var(--ink);
 }
-.wheels {
-  --x: -4.54;
-  --y: 2.5;
-  display: flex;
-  height: calc(var(--b) * 0.8);
-  overflow: hidden;
-  font-size: var(--s6);
-  font-weight: 800;
-  line-height: calc(var(--b) * 0.8);
-  color: var(--ink);
-}
-.wheels span {
-  width: calc(var(--b) * 0.56);
-  margin: 0 calc(var(--b) * 0.03);
-  border-radius: calc(var(--b) * 0.08);
-  overflow: hidden;
-  background: linear-gradient(#eef1f7, #f8f9fc 30% 70%, #eef1f7);
-}
-.wheels i {
-  display: block;
-  font-style: normal;
-  will-change: transform;
-}
-.wheels b {
-  display: block;
-  font-weight: inherit;
-}
-.note {
-  --x: -4.45;
-  --y: 1;
-}
-.note b {
-  color: var(--ink);
-}
-.week {
-  --x: -1.69;
-  --y: 1.2;
-  display: flex;
-  gap: calc(var(--b) * 0.14);
-  padding: 0;
-  list-style: none;
-}
-.week::after {
-  content: '';
-  position: absolute;
-  left: calc(var(--b) * -0.06);
-  bottom: 0;
-  width: calc(var(--b) * 3.8);
-  height: 1px;
-  background: #cdd3e0;
-}
-.week li {
-  position: relative;
-  width: calc(var(--b) * 0.38);
-}
-.week li,
-.day {
-  height: 0;
-  line-height: calc(var(--b) * 0.5);
-  white-space: nowrap;
-}
-.week li::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 100%;
-  height: calc(var(--h) * var(--b));
-  border-radius: calc(var(--b) * 0.05) calc(var(--b) * 0.05) 0 0;
-  background: #dfe4ee;
-}
-.week li:nth-child(1) {
-  --h: 0.95;
-}
-.week li:nth-child(2) {
-  --h: 1.3;
-}
-.week li:nth-child(3) {
-  --h: 0.85;
-}
-.week li:nth-child(4) {
-  --h: 1.45;
-}
-.week li:nth-child(5) {
-  --h: 1.7;
-}
-.week li:nth-child(6) {
-  --h: 1.95;
-}
-#today {
-  --x: 1.5;
-  --y: 1.2;
-  width: calc(var(--b) * 0.5);
-  height: calc(var(--bar, 1.5) * var(--b));
-  border-radius: calc(var(--b) * 0.06) calc(var(--b) * 0.06) 0 0;
-  background: linear-gradient(#4a80ff, var(--blue) 40%);
-  cursor: grab;
-  touch-action: none;
-}
-/* 손가락으로도 잡기 쉽게 둘레를 넓힌다 */
-#today::before {
-  content: '';
-  position: absolute;
-  inset: calc(var(--b) * -0.4) calc(var(--b) * -0.1) 0;
-}
-#today::after {
-  content: '';
-  position: absolute;
-  left: 30%;
-  right: 30%;
-  top: calc(var(--b) * 0.09);
-  height: calc(var(--b) * 0.07);
-  border: solid rgb(255 255 255 / 0.75);
-  border-width: 1.5px 0;
-}
-.grabbing,
-.grabbing * {
-  cursor: grabbing !important;
-  user-select: none;
-}
-.day {
-  --x: 1.5;
-  --y: 1.2;
-  width: calc(var(--b) * 0.5);
-  font-weight: 700;
-  color: var(--blue);
-}
-#order {
-  --x: 2.42;
-  --y: 3.1;
-  width: calc(var(--b) * 1.96);
-  height: calc(var(--b) * 0.52);
-  border: 0;
-  border-radius: calc(var(--b) * 0.14);
-  font: 700 var(--s2) / 1 inherit;
-  font-family: inherit;
-  letter-spacing: -0.02em;
-  color: #fff;
-  background: var(--blue);
-  cursor: pointer;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-  transition: transform 0.1s;
-}
-#order:hover {
-  background: #1a52e6;
-}
-#order:active {
-  transform: scale(0.97);
-}
-/* 주문서가 빨려 들어가는 틈 */
-.slot {
-  --x: 2.75;
-  --y: 1.3;
-  width: calc(var(--b) * 1.3);
-  height: calc(var(--b) * 1.6);
-  overflow: hidden;
-  border-bottom: calc(var(--b) * 0.035) solid var(--ink);
-}
-.ticket {
-  position: absolute;
-  inset: 24% 12% -12%;
-  padding: 12%;
-  border-radius: calc(var(--b) * 0.05);
-  background: #fff;
-  box-shadow:
-    0 0 0 1px rgb(20 30 60 / 0.12),
-    0 calc(var(--b) * 0.05) calc(var(--b) * 0.14) rgb(20 30 60 / 0.12);
-}
-.ticket u {
-  display: block;
-  height: calc(var(--b) * 0.055);
-  margin-bottom: calc(var(--b) * 0.11);
-  border-radius: 9em;
-  background: #dfe4ee;
-}
-.ticket u:first-child {
-  width: 45%;
-  background: var(--blue);
-}
-.ticket u:last-child {
-  width: 62%;
-}
-.ticket.in {
-  animation: swallow 0.95s;
-}
-@keyframes swallow {
-  0% {
-    transform: none;
-    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5);
-  }
-  42% {
-    transform: translateY(92%);
-    opacity: 1;
-  }
-  43% {
-    transform: translateY(-14%);
-    opacity: 0;
-  }
-}
-.steps {
-  --x: 2.42;
-  --y: 0.93;
-  display: flex;
-  justify-content: space-between;
-  width: calc(var(--b) * 1.96);
-  padding: 0;
-  list-style: none;
-}
-.steps li {
-  transition: color 0.3s;
-}
-.steps li::before {
-  content: '';
-  display: inline-block;
-  width: 0.5em;
-  height: 0.5em;
-  margin-right: 0.4em;
-  border-radius: 50%;
-  background: #cdd3e0;
-  vertical-align: 0.08em;
-  transition: background 0.3s;
-}
-.steps li.on {
-  color: var(--ink);
-}
-.steps li.on::before {
-  background: var(--blue);
-}
-
-/* 써 보는 자리. 운영 화면과 같은 자로 재고, 판 없이 종이에 바로 놓는다(trial.js) */
+/* 써 보는 자리. 판 없이 종이에 바로 놓는다(trial.js) */
 .trial {
   --b: var(--u);
   --top: 2.86; /* 이름표의 높이 */
@@ -578,7 +321,7 @@ h2 br {
   bottom: calc(22svh + var(--b) * 2.62 + var(--u) * 0.26);
   font-size: var(--s2);
 }
-/* 운영 화면과 같은 판 위에 놓는다 */
+/* 흰 판 위에 놓는다 */
 .trial .bench::before {
   content: '';
   inset: calc(var(--b) * 0.6) 0 0;
@@ -1229,7 +972,8 @@ h2 br {
   visibility: inherit;
 }
 .word i,
-.hangul .hold {
+.hangul .hold,
+.hangul [data-stroke] {
   position: absolute;
   left: calc(var(--ox) + var(--x) * var(--b));
   bottom: calc(var(--oy) + var(--y) * var(--b));
@@ -1271,6 +1015,7 @@ h2 br {
 }
 .hangul :is(h1, h2),
 .hangul .lead,
+.hangul .note,
 .hangul .said {
   left: calc(var(--ox) + var(--x) * var(--b));
   right: auto;
@@ -1291,6 +1036,9 @@ h2 br {
 .hangul .lead > br:first-child {
   display: none;
 }
+.hangul.product .lead > br:first-child {
+  display: inline;
+}
 .hangul .lead {
   font-size: calc(var(--b) * 0.185);
   line-height: 1.55;
@@ -1310,7 +1058,7 @@ h2 br {
   inset: calc(var(--b) * 0.13) 0 0;
   background: #0d2f96;
 }
-.hangul :is(#start, #off) {
+.hangul :is(#start, #off, #order, #today) {
   inset: 0 0 calc(var(--b) * 0.13);
   height: auto;
   padding: 0 calc(var(--b) * 0.36);
@@ -1331,6 +1079,124 @@ h2 br {
   letter-spacing: -0.015em;
   color: var(--ink);
   white-space: pre;
+}
+/* "1204": 숫자판 넷, 막대 일곱, 파란 단추 하나(product-letters.js) */
+.product {
+  --ox: 50%;
+}
+.product .wheels,
+.product .week {
+  padding: 0;
+  list-style: none;
+}
+.product .week li {
+  display: flex;
+  align-items: flex-end;
+  padding: calc(var(--b) * 0.16);
+  color: #fff;
+  background: var(--ink);
+}
+.product .week li,
+.product #today {
+  font-size: calc(var(--b) * 0.2);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+/* 숫자판. 위아래 두 장으로 나뉘고, 위의 장이 앞으로 넘어와 아래를 덮는다. 뒤의 바퀴가 도는 만큼 넘어간다 */
+.product .card {
+  perspective: calc(var(--b) * 13);
+}
+.card b {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: calc(50% - var(--b) * 0.02);
+  overflow: hidden;
+  color: #fff;
+  background: var(--ink);
+  backface-visibility: hidden;
+}
+/* 넘어가는 장은 빛을 받아 조금 밝다. 그래야 검은 판 위에서도 보인다 */
+.card b:nth-child(n + 3) {
+  background: #2b2f3a;
+}
+.card b:nth-child(odd) {
+  top: 0;
+  transform-origin: 50% calc(100% + var(--b) * 0.02);
+}
+.card b:nth-child(even) {
+  bottom: 0;
+  transform-origin: 50% calc(var(--b) * -0.02);
+}
+.card span {
+  position: absolute;
+  left: -50%;
+  right: -50%;
+  height: calc(var(--h) * var(--b));
+  font:
+    900 calc(var(--size) * var(--b)) / calc(var(--h) * var(--b)) 'Pretendard Black',
+    Pretendard,
+    sans-serif;
+  letter-spacing: 0;
+  text-align: center;
+}
+.card b:nth-child(odd) span {
+  top: 0;
+}
+.card b:nth-child(even) span {
+  bottom: 0;
+}
+.hangul :is(#order, #today) {
+  --in: 0;
+  position: absolute;
+  display: flex;
+  border: 0;
+  color: #fff;
+  font-family: inherit;
+}
+.hangul #order {
+  align-items: flex-start;
+  width: 100%;
+  padding: calc(var(--b) * 0.36);
+  font-size: calc(var(--b) * 0.62);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.045em;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.hangul #today {
+  align-items: flex-end;
+  padding: calc(var(--b) * 0.03) calc(var(--b) * 0.16); /* 두께만큼 올라와 있으므로 요일과 줄이 맞는다 */
+  cursor: grab;
+  touch-action: none;
+  transform: none;
+}
+/* 잡고 끄는 손잡이. 손가락으로도 잡기 쉽게 둘레를 넓힌다 */
+#today::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--b) * -0.35) calc(var(--b) * -0.08) 0;
+}
+#today::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: calc(var(--b) * 0.17);
+  width: calc(var(--b) * 0.36);
+  height: calc(var(--b) * 0.12);
+  margin-left: calc(var(--b) * -0.18);
+  border: solid #fff;
+  border-width: calc(var(--b) * 0.035) 0;
+}
+.hangul .note {
+  position: absolute;
+  font-size: calc(var(--b) * 0.185);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
 }
 /* "끔"은 글자가 화면의 한가운데에 선다. 내려앉으면 획이 오른쪽으로 비어져 나온다 */
 .night {
@@ -1458,19 +1324,6 @@ header {
     position: absolute;
     inset: -5px -12px; /* 손가락으로 누를 자리는 보이는 것보다 넓다 */
   }
-  /* 판은 화면 폭에 맞춰 줄고, 글자는 읽을 수 있는 크기로 남는다 */
-  .product {
-    --b: calc((100vw - 20px) / 9.6);
-  }
-  .board {
-    bottom: 34svh;
-  }
-  .board::before {
-    inset: calc(var(--b) * -0.35) 0 calc(var(--b) * -0.45);
-  }
-  .steps {
-    --y: 0.62;
-  }
   #scenes {
     top: auto;
     right: auto;
@@ -1488,10 +1341,6 @@ header {
   }
   h2 br {
     display: inline;
-  }
-  .product .lead {
-    bottom: calc(34svh + var(--b) * 4 + var(--u) * 0.4);
-    font-size: var(--s3);
   }
   .trial {
     --b: calc((100vw - 20px) / 9.6);
@@ -1584,22 +1433,6 @@ header {
   .bench .note {
     display: none;
   }
-  .product .said {
-    top: calc(66svh + var(--b) * 0.45 + var(--u) * 0.25);
-  }
-  .board .name,
-  #order {
-    font-size: var(--s1);
-  }
-  .wheels {
-    font-size: var(--s4);
-  }
-  .steps li {
-    letter-spacing: -0.06em;
-  }
-  .steps li::before {
-    display: none;
-  }
   .note {
     white-space: nowrap;
     letter-spacing: -0.06em;
@@ -1643,6 +1476,17 @@ header {
   .night {
     --oy: calc(max(64px, (100svh - var(--b) * 13.42 - 54px) * 0.55) + var(--b) * 0.95);
   }
+  .product {
+    --oy: max(64px, (100svh - var(--b) * 13.42 - 54px) * 0.55);
+  }
+  .product .week li,
+  .product #today {
+    padding-inline: calc(var(--b) * 0.13);
+    font-size: calc(var(--b) * 0.255);
+  }
+  .hangul #order {
+    font-size: calc(var(--b) * 0.72);
+  }
   .night h2 br,
   .night .lead span br {
     display: inline;
@@ -1651,6 +1495,7 @@ header {
     font-size: calc(var(--b) * 0.5);
   }
   .hangul .lead,
+  .hangul .note,
   .hangul .said {
     font-size: calc(var(--b) * 0.255);
   }
@@ -1738,6 +1583,23 @@ header {
   }
   .hangul .lead > br:first-child {
     display: inline;
+  }
+  /* 1204는 오른쪽 아래에 글의 자리가 있어 그대로 둔다 */
+  .product {
+    --ox: calc(var(--left) + var(--b) * 7.1);
+  }
+  .product :is(.lead, .note, .said) {
+    font-size: 11.5px;
+    letter-spacing: -0.03em;
+  }
+  .product .lead {
+    left: calc(var(--ox) + var(--x) * var(--b));
+    top: auto;
+    bottom: calc(var(--oy) + var(--y) * var(--b));
+    line-height: 1.35;
+  }
+  .product h2 {
+    margin: 0;
   }
   /* 점과 소리도 오른쪽 기둥에 한 줄로 선다 */
   .big:not(.turned) #scenes,

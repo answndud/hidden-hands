@@ -1,18 +1,28 @@
-// 두 번째 장면에서 움직이는 것들: 오늘 막대와 줄, 숫자 바퀴, 종, 주문서, 도시락, 세 사람.
+// 두 번째 장면에서 움직이는 것들: 오늘 막대와 줄, 숫자판, 주문 단추의 등, 종, 주문서, 도시락, 세 사람.
 import * as THREE from 'three';
 import { clamp, ease } from '../util.js';
 import { fuse } from '../worker/material.js';
 import { createBag, createBundle, tray } from './bag.js';
 import { dials } from './crew.js';
 import { createFigure } from './figure.js';
-import { BAG, BARS, BELL, CLEAT, CRANK, ROPE, SEAT, SLOT, TABLE, TODAY, WHEELS } from './product.js';
+import { createBar } from './opening-props.js';
+import { HINGE } from './product.js';
+import { LAYOUTS } from './product-letters.js';
 import { drawn } from './surfaces.js';
+
+const BOARDS = 10; // 숫자판 하나에 달린 장의 수
+// 굴대에 매달린 장의 각도. 0은 앞의 위, 180도는 앞의 아래다. 뒤에서는 무게 때문에 위아래로 몰리고, 한두 장만 걷혀 올라간다
+export const fan = u => {
+  if (u < 0) return Math.PI * u; // 앞으로 넘어가는 장
+  const t = u / (BOARDS - 1);
+  return Math.PI * (t - (Math.sin(Math.PI * 2 * t) / (Math.PI * 2)) * 0.8);
+};
 
 const SEGMENTS = 30,
   AROUND = 6;
 
-export async function furnishProduct({ T, M, live, own, join, pause, std }) {
-  M.blue = std({ color: '#1f5eff', map: T.chips });
+export async function furnishProduct({ T, M, def, live, own, join, pause, std }) {
+  const { BAG, BASKET, BELL, CLEAT, CRANK, ROPE, SEAT, SLOT, TABLE, TODAY } = def.place;
   const blue = own({ color: '#1f5eff', map: T.chips, roughness: 0.42 }),
     wood = own({ color: '#a98058', map: T.g1, bumpMap: T.g1, bumpScale: 1.2, roughness: 0.65 }),
     dark = own({ color: '#5f4433', map: T.g1, bumpMap: T.g1, bumpScale: 1.4, roughness: 0.65 }),
@@ -50,16 +60,22 @@ export async function furnishProduct({ T, M, live, own, join, pause, std }) {
   };
   const lathe = (points, around = 24) => new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), around); // prettier-ignore
 
-  /* 오늘 막대: 긴 널. 앞면에는 바닥선 위로 올라온 만큼만 보인다 */
+  /* 오늘 막대: 긴 널. 앞면에는 바닥 위로 올라온 만큼만 보이고, 나머지는 마루의 틈으로 내려가 있다 */
   const bar = group(),
-    LONG = 2.7;
-  block(TODAY.wide, LONG, 0.05, blue, 0, -LONG / 2, 0, bar);
-  for (const y of [0.1, 0.75, 1.4, 2.05]) block(TODAY.wide - 0.05, 0.08, 0.035, wood, 0, -y, 0.04, bar);
-  block(0.09, LONG - 0.1, 0.03, wood, 0, -LONG / 2, 0.035, bar);
-  const eye = add(new THREE.TorusGeometry(0.035, 0.011, 8, 18), iron, 0, 0.02, 0.05, bar);
+    LONG = 3,
+    W = TODAY.wide;
+  block(W, LONG, 0.05, blue, 0, -LONG / 2, 0, bar);
+  for (const k of [-1, 1]) block(0.05, LONG, 0.12, blue, k * (W / 2 - 0.025), -LONG / 2, 0.06, bar);
+  block(W, 0.05, 0.12, blue, 0, -0.025, 0.06, bar);
+  for (const k of [-1, 1]) block(0.12, LONG - 0.1, 0.05, wood, k * (W / 2 - 0.15), -LONG / 2 - 0.05, 0.05, bar);
+  for (const y of [0.17, 0.95, 1.73, 2.51]) block(W - 0.14, 0.13, 0.05, wood, 0, -y, 0.085, bar);
+  for (const y of [0.17, 0.95, 1.73, 2.51])
+    for (const k of [-1, 1]) add(new THREE.SphereGeometry(0.024, 10, 6), brass, k * (W / 2 - 0.15), -y, 0.112, bar);
+  const eye = add(new THREE.TorusGeometry(0.045, 0.014, 8, 18), iron, 0, -0.02, 0.13, bar);
   eye.rotation.y = 0.4;
   fuse(bar);
-  bar.position.set(TODAY.x, 0, 0.06);
+  bar.name = 'today';
+  bar.position.set(TODAY.x, 0, 0.05);
 
   /* 도르래 */
   const pulley = (x, z, turn) => {
@@ -148,85 +164,157 @@ export async function furnishProduct({ T, M, live, own, join, pause, std }) {
     return add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(list), 120, 0.015, 6), rope, CLEAT.x, CLEAT.y, CLEAT.z);
   })();
 
-  /* 숫자 바퀴. 뒤에서는 앞면과 반대쪽 숫자가 보인다 */
+  /* 숫자판. 앞에는 두 장만 보이지만 뒤에는 열 장이 굴대에 매달려 있다. 마흔 장을 한 덩어리로 그린다 */
   await pause();
-  const band = drawn(256, 2048, (c, w, h) => {
-    c.fillStyle = '#efe3cc';
+  const { strokes, size } = LAYOUTS[def.kind],
+    card = strokes.d0,
+    axis = card.y + card.h / 2,
+    reach = card.h / 2 - 0.02,
+    THICK = 0.045,
+    CELL = [320, Math.round((320 * card.h) / card.w)],
+    sheetW = 2048,
+    sheetH = CELL[1] * 2 + 64;
+  await document.fonts?.load("900 40px 'Pretendard Black'", '0123456789').catch(() => {});
+  const digits = drawn(sheetW, sheetH, (c, w, h) => {
+    const [cw, ch] = CELL,
+      px = (size / card.w) * cw;
+    c.fillStyle = '#b48d62';
     c.fillRect(0, 0, w, h);
     c.globalAlpha = 0.5;
-    c.drawImage(T.g1.image, 0, 0, w, h);
+    c.drawImage(T.g1.image, 0, h - 64, w, 64);
     c.globalAlpha = 1;
+    c.font = `900 ${px}px 'Pretendard Black', Pretendard, sans-serif`;
     c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.font = `800 188px Pretendard, 'Apple SD Gothic Neo', sans-serif`;
-    for (let i = 0; i < 10; i++) {
-      const y = (i + 0.5) * (h / 10);
-      c.fillStyle = 'rgb(60 38 20 / 0.35)';
-      c.fillRect(0, i * (h / 10) - 2, w, 4);
-      c.fillStyle = '#1c1f29';
-      c.fillText(i, w / 2, y + 8);
+    c.textBaseline = 'alphabetic';
+    const { fontBoundingBoxAscent: up, fontBoundingBoxDescent: down } = c.measureText('0');
+    for (let i = 0; i < BOARDS; i++) {
+      const [x, y] = [(i % 5) * cw, Math.floor(i / 5) * ch];
+      c.save();
+      c.beginPath();
+      c.rect(x, y, cw, ch);
+      c.clip();
+      c.fillStyle = '#15171d';
+      c.fillRect(x, y, cw, ch);
+      c.fillStyle = '#f2efe8';
+      c.fillText(i, x + cw / 2, y + ch / 2 + (up - down) / 2);
+      // 손때와 나뭇결
+      c.globalAlpha = 0.13;
+      c.drawImage(T.g1.image, x, y, cw, ch);
+      c.restore();
     }
-  }); // prettier-ignore
-  const face = own({ map: band, roughness: 0.7 }),
-    drums = [];
-  {
-    const W = WHEELS;
-    for (let i = 0; i < 4; i++) {
-      const drum = group(),
-        g = new THREE.CylinderGeometry(W.r, W.r, W.wide, 60, 1, true);
-      // 숫자가 바로 서도록 둘레를 세로로 편다
-      const { uv } = g.attributes;
-      for (let k = 0; k < uv.count; k++) uv.setXY(k, 1 - uv.getY(k), 1 - uv.getX(k));
-      g.rotateZ(-Math.PI / 2);
-      add(g, face, 0, 0, 0, drum);
-      for (const k of [-1, 1]) {
-        const ring = lathe([[W.r - 0.09, -0.02], [W.r + 0.02, -0.02], [W.r + 0.025, 0], [W.r + 0.02, 0.02], [W.r - 0.09, 0.02], [W.r - 0.09, -0.02]], 60); // prettier-ignore
-        ring.rotateZ(Math.PI / 2);
-        add(ring, dark, (k * W.wide) / 2, 0, 0, drum);
+  }, { repeat: false }); // prettier-ignore
+  const boards = [], // { x, w, reach, slot(그림의 자리) }
+    corner = new THREE.Vector3(),
+    flaps = (() => {
+      const total = 4 * BOARDS,
+        g = new THREE.BufferGeometry(),
+        at = new THREE.BufferAttribute(new Float32Array(total * 72), 3),
+        face = new THREE.BufferAttribute(new Float32Array(total * 72), 3),
+        uv = [],
+        index = [];
+      for (let i = 0; i < total; i++) {
+        const n = i % BOARDS,
+          cell = (digit, u, v) => [((digit % 5) + u) * (CELL[0] / sheetW), 1 - ((Math.floor(digit / 5) + 1 - v) * CELL[1]) / sheetH],
+          wood = (u, v) => [u * 0.9, (v * 40 + 12) / sheetH];
+        // 앞쪽 겉면: 숫자 n의 위 반쪽. u는 방의 x가 커지는 쪽(앞에서 보면 왼쪽), v는 굴대에서 끝으로
+        for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) uv.push(...cell(n, 1 - u, 0.5 + v / 2)); // prettier-ignore
+        // 뒤쪽 겉면: 숫자 n+1의 아래 반쪽. 넘어가면 앞을 본다
+        for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) uv.push(...cell((n + 1) % 10, 1 - u, 0.5 - v / 2)); // prettier-ignore
+        for (let k = 0; k < 4; k++) for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) uv.push(...wood(u, v)); // prettier-ignore
+        for (let k = 0; k < 6; k++) {
+          const b = i * 24 + k * 4;
+          index.push(b, b + 1, b + 2, b, b + 2, b + 3);
+        }
       }
-      for (let k = 0; k < 6; k++) {
-        const spoke = block(0.05, W.r * 2 - 0.12, 0.09, wood, W.wide / 2 - 0.02, 0, 0, drum);
-        spoke.rotation.x = (k * Math.PI) / 6;
-        if (k > 2) (spoke.removeFromParent(), k);
-      }
-      fuse(drum);
-      // 일의 자리가 앞면의 오른쪽, 뒤에서는 왼쪽(-x)이다
-      drum.position.set(W.x + (i - 1.5) * W.gap, W.y, W.z);
-      drums.push(drum);
+      g.setAttribute('position', at);
+      g.setAttribute('normal', face);
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(index);
+      const m = add(
+        g,
+        own({ map: digits, roughness: 0.55, side: THREE.DoubleSide, emissive: '#e8efff', emissiveMap: digits, emissiveIntensity: 0.14 }),
+      );
+      m.name = 'flaps';
+      m.frustumCulled = false;
+      return { at, face };
+    })();
+  // 겉면 여섯의 꼭짓점: [x쪽, 끝쪽, 두께쪽]
+  const SIDES = [
+    [[0, 0, -1], [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]]],
+    [[0, 0, 1], [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]],
+    [[0, 1, 0], [[0, 1, 0], [1, 1, 0], [1, 1, 1], [0, 1, 1]]],
+    [[0, -1, 0], [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]]],
+    [[-1, 0, 0], [[0, 0, 0], [0, 1, 0], [0, 1, 1], [0, 0, 1]]],
+    [[1, 0, 0], [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]]],
+  ]; // prettier-ignore
+  const shown = [null, null, null, null];
+  // place번째 자리(일의 자리부터)의 판을 소수로 적은 숫자 d에 맞춘다
+  function flip(place, d) {
+    if (shown[place] === d) return;
+    shown[place] = d;
+    const x = -strokes[`d${3 - place}`].x,
+      n = Math.floor(d + 1e-4),
+      f = Math.max(0, d - n);
+    for (let k = 0; k < BOARDS; k++) {
+      const id = place * BOARDS + ((n + k) % BOARDS),
+        a = fan(k - f),
+        [sin, cos] = [Math.sin(a), Math.cos(a)];
+      SIDES.forEach(([[nx, nr, nt], corners], side) =>
+        corners.forEach(([u, v, t], c) => {
+          const i = id * 24 + side * 4 + c,
+            r = 0.02 + v * (reach - 0.02),
+            q = (t - 0.5) * THICK;
+          corner.set(x + (u - 0.5) * (card.w - 0.02), axis + r * cos - q * sin, HINGE + r * sin + q * cos);
+          flaps.at.setXYZ(i, corner.x, corner.y, corner.z);
+          flaps.face.setXYZ(i, nx, nr * cos - nt * sin, nr * sin + nt * cos);
+        }),
+      );
     }
+    flaps.at.needsUpdate = flaps.face.needsUpdate = true;
   }
-  const crank = group();
+  /* 굴대와, 손잡이에서 굴대를 돌리는 바퀴 둘 */
+  const crank = group(),
+    hub = group();
   {
-    const long = WHEELS.x + WHEELS.gap * 2 + 0.16 - CRANK.x,
-      axle = new THREE.CylinderGeometry(0.035, 0.035, long, 14);
+    const from = -strokes.d3.x - strokes.d3.w / 2,
+      to = -strokes.d0.x + strokes.d0.w / 2,
+      wheel = (r, to) => {
+        const g = lathe([[0.03, -0.03], [r, -0.03], [r + 0.015, -0.02], [r - 0.02, 0], [r + 0.015, 0.02], [r, 0.03], [0.03, 0.03]], 36); // prettier-ignore
+        g.rotateZ(Math.PI / 2);
+        return add(g, dark, CRANK.x + 0.24, 0, 0, to);
+      },
+      axle = new THREE.CylinderGeometry(0.04, 0.04, to - CRANK.x - 0.2, 14);
     axle.rotateZ(Math.PI / 2);
-    add(axle, iron, long / 2, 0, 0, crank);
-    block(0.035, CRANK.r + 0.07, 0.05, iron, 0, CRANK.r / 2, 0, crank);
+    add(axle, iron, (to + CRANK.x + 0.2) / 2, 0, 0, hub);
+    wheel(0.17, hub);
+    block(0.02, 0.24, 0.05, brass, CRANK.x + 0.275, 0, 0, hub);
+    fuse(hub);
+    hub.position.set(0, axis, HINGE);
+    const short = new THREE.CylinderGeometry(0.03, 0.03, 0.34, 14);
+    short.rotateZ(Math.PI / 2);
+    add(short, iron, CRANK.x + 0.15, 0, 0, crank);
+    wheel(0.17, crank);
+    block(0.02, 0.24, 0.05, brass, CRANK.x + 0.275, 0, 0, crank);
+    block(0.035, CRANK.r + 0.07, 0.05, iron, CRANK.x, CRANK.r / 2, 0, crank);
     const grip = new THREE.CylinderGeometry(0.02, 0.02, 0.17, 12);
     grip.rotateZ(Math.PI / 2);
-    add(grip, wood, -0.09, CRANK.r, 0, crank);
+    add(grip, wood, CRANK.x - 0.09, CRANK.r, 0, crank);
     fuse(crank);
-    crank.position.set(CRANK.x, WHEELS.y, WHEELS.z);
+    crank.position.set(0, CRANK.y, CRANK.z);
+    // 두 바퀴를 잇는 줄
+    const loop = [];
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2,
+        side = Math.cos(a) > 0;
+      loop.push(new THREE.Vector3(CRANK.x + 0.24, axis + Math.sin(a) * 0.17, (side ? CRANK.z : HINGE) + Math.cos(a) * 0.17));
+    }
+    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(loop, true, 'catmullrom', 0.2), 90, 0.016, 6, true), rope);
   }
 
-  /* 주문 넣기 단추의 등. 누르면 튀어나오고, 이어진 쇠막대가 아래의 주문서 구멍을 두드린다 */
-  const plunger = group(),
-    pad = group(plunger);
-  {
-    block(1, 1, 0.16, blue, 0, 0, 0.08, pad);
-    block(0.92, 0.74, 0.04, dark, 0, 0, 0.17, pad);
-    for (const k of [-0.25, 0.25]) block(0.06, 0.74, 0.03, wood, k, 0, 0.2, pad);
-    fuse(pad);
-  }
-  const stem = [-0.24, 0.24].map(x => add(new THREE.CylinderGeometry(0.018, 0.018, 1, 10), iron, x, 0, 0.21, plunger));
-  // 앞면의 부품이 놓인 자리에 맞춘다. find는 앞면의 부품이 이 방의 어디인가
-  function fit(find) {
-    const r = find('#order');
-    plunger.position.set(r.x, r.y, 0);
-    pad.scale.set(r.w, r.h, 1);
-    const long = r.y - SLOT.y - r.h / 2 + 0.1;
-    for (const m of stem) ((m.scale.y = long), (m.position.y = -r.h / 2 - long / 2 + 0.05));
-  }
+  /* 주문 넣기 단추의 등. 누르면 튀어나온다. 그 아래의 홈통으로 주문서가 떨어진다 */
+  const { order } = strokes,
+    pad = createBar({ T, live, join }, order, order.w > 5 ? [-2.9, -1, 1, 2.9] : [-1.55, 0, 1.55]);
+  pad.position.set(-order.x, order.y + order.h / 2, 0.3);
 
   /* 종 */
   const bell = group();
@@ -270,7 +358,14 @@ export async function furnishProduct({ T, M, live, own, join, pause, std }) {
   const slips = Array.from({ length: 10 }, () => add(leaf, plain));
   const pile = group();
   for (let i = 0; i < 5; i++) {
-    const old = add(leaf.clone(), marked, -4.55 + Math.sin(i * 2) * 0.07, 0.12 + i * 0.03, 1.25 + Math.cos(i * 3) * 0.06, pile);
+    const old = add(
+      leaf.clone(),
+      marked,
+      BASKET.x + Math.sin(i * 2) * 0.07,
+      TABLE.up + 0.12 + i * 0.03,
+      BASKET.z + Math.cos(i * 3) * 0.06,
+      pile,
+    );
     old.rotation.set(0.5 * Math.sin(i * 1.9), i * 1.3, 0.6 * Math.cos(i * 2.3));
   }
   fuse(pile);
@@ -321,7 +416,7 @@ export async function furnishProduct({ T, M, live, own, join, pause, std }) {
     swing = 0;
   function pose(crew, dt, clock) {
     const { hero, clerk, counter, lunch } = crew,
-      top = BARS.base + crew.bar;
+      top = crew.bar;
     [hero, clerk, counter].forEach((who, i) => dolls[i].pose(who.body, 0));
     bar.position.y = top;
     for (const [i, w] of wheels.entries()) w.rotation.x = (i ? 1 : -1) * crew.bar * 9;
@@ -329,8 +424,8 @@ export async function furnishProduct({ T, M, live, own, join, pause, std }) {
     // 막대에서 두 도르래를 넘는 줄
     const [zA, zB] = [0.2, ROPE.z - 0.115],
       R = 0.103;
-    set(over[0], TODAY.x, top + 0.04, 0.095);
-    set(over[1], TODAY.x, ROPE.top - 0.3, 0.095);
+    set(over[0], TODAY.x, top + 0.02, 0.19);
+    set(over[1], TODAY.x, Math.max(top + 0.05, ROPE.top - 0.3), 0.14);
     for (let i = 0; i < 4; i++) {
       const a = Math.PI - (i / 3) * (Math.PI / 2);
       set(over[2 + i], TODAY.x + i * 0.012, ROPE.top + Math.sin(a) * R, zA + Math.cos(a) * R);
@@ -372,16 +467,16 @@ export async function furnishProduct({ T, M, live, own, join, pause, std }) {
     low(line);
     knot.visible = crew.tied;
 
-    plunger.position.z = crew.push * 0.2;
-    // 숫자 바퀴
-    dials(crew.count).forEach((d, i) => (drums[i].rotation.x = -d * (Math.PI / 5) - Math.PI * 0.1));
-    crank.rotation.x = -crew.count * Math.PI * 2;
+    pad.position.z = 0.3 + crew.push * 0.24;
+    // 숫자판과 손잡이
+    dials(crew.count + crew.sag).forEach((d, i) => flip(i, d));
+    crank.rotation.x = hub.rotation.x = -(crew.count + crew.sag) * Math.PI * 2;
 
     // 종과 줄
     swing = Math.sin(clock * 15) * crew.bell * 0.5;
     bell.rotation.set(0, 0.5, swing);
     const tug = clerk.state === 'ring' && clerk.hands[1].k > 0.5 ? clerk.hands[1] : null,
-      end = tug ? tug.y - 0.12 : 0.56;
+      end = tug ? tug.y - 0.12 : TABLE.up + 0.56;
     for (let i = 0; i < 8; i++) {
       const k = i / 7;
       set(pull[i], BELL.x + (tug ? (tug.x - BELL.x) * Math.min(1, k * 1.25) : 0) - Math.sin(swing) * 0.17 * (1 - k), BELL.y - 0.1 + (end - BELL.y + 0.1) * k, BELL.z + (tug ? (tug.z - BELL.z) * k : 0)); // prettier-ignore
@@ -438,5 +533,5 @@ export async function furnishProduct({ T, M, live, own, join, pause, std }) {
       bundle.scale.set(seated ? 1 : 0.6 + s * 0.4, seated ? 1 : 0.4 + s * 0.6, seated ? 1 : 0.6 + s * 0.4);
     }
   }
-  return { dolls, pose, fit };
+  return { dolls, pose };
 }

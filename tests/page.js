@@ -241,6 +241,83 @@ try {
       ok(`${name}: 획과 글이 겹치거나 잘리지 않는다`, !hit.length, hit.join());
     });
 
+  // 둘째 화면의 숫자판과 막대. 졸 때, 거꾸로 돌 때, 넘기다 걸렸을 때, 막대를 끌 때 앞뒤가 같은 자세인가
+  for (const [name, viewport] of [
+    ['1204 1440', { width: 1440, height: 900 }],
+    ['1204 390', { width: 390, height: 844 }],
+    ['1204 844', { width: 844, height: 390 }],
+  ])
+    await visit(name, { viewport }, async page => {
+      const got = await page.evaluate(async () => {
+        const { lay } = await import('/src/sheet.js'),
+          now = app.page(),
+          { set, def } = now,
+          crew = () => now.actor,
+          out = [],
+          bad = new Set(),
+          until = f => { for (let i = 0; i < 1800 && !f(); i++) app.step(1 / 60); return f(); }, // prettier-ignore
+          { d0 } = def.strokes,
+          axis = d0.y + d0.h / 2;
+        // 뒤의 장 하나가 선 각도. 위가 0, 앞으로 넘어갈수록 커진다
+        const back = id => {
+          const p = set.room.getObjectByName('flaps').geometry.attributes.position,
+            mid = [2, 3, 6, 7].map(c => id * 24 + c);
+          let [y, z] = [0, 0];
+          for (const i of mid) ((y += p.getY(i) / 4), (z += p.getZ(i) / 4));
+          return ((Math.atan2(0.1 - z, y - axis) * 180) / Math.PI + 360) % 360;
+        };
+        const look = (when, reached) => {
+          app.draw(true);
+          let far = 0,
+            wrong = '';
+          [...document.querySelectorAll('.product .card')].reverse().forEach((e, place) => {
+            const [, down, front] = e.children,
+              n = +down.textContent,
+              turn = front.style.visibility === 'hidden' ? 0 : -parseFloat(front.style.transform.slice(8));
+            // 보이는 숫자의 장은 앞에서 넘어가는 만큼, 그 앞 숫자의 장은 맨 아래에 있다
+            far = Math.max(far, Math.abs(back(place * 10 + n) - turn), front.style.visibility === 'hidden' ? Math.abs(back(place * 10 + ((n + 9) % 10)) - 180) : 0); // prettier-ignore
+            if (turn && +front.textContent !== n) wrong += n;
+          });
+          const main = document.querySelector('#front'),
+            was = main.style.transform;
+          document.documentElement.classList.add('jump');
+          main.style.transform = 'none';
+          set.show();
+          set.look(lay(1, { yaw: 0, pitch: 0, scale: 1, width: innerWidth }), 0, { x: 0, y: 0 });
+          const top = document.querySelector('#today').getBoundingClientRect().top,
+            y = set.project(def.place.TODAY.x, set.room.getObjectByName('today').position.y, 0)[1];
+          const list = [...document.querySelectorAll('.product :is(h2, .lead, .note, .said, [data-stroke])')].map(e => {
+            const g = document.createRange();
+            g.selectNodeContents(e);
+            const { left, right, top, bottom } = (e.dataset.stroke ? e : g).getBoundingClientRect();
+            return { q: e.dataset.stroke ?? e.className ?? 'h2', left, right, top, bottom };
+          });
+          list.forEach((a, i) => {
+            if (a.right > a.left && (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight)) bad.add(`${when} ${a.q} 잘림`);
+            for (const b of list.slice(i + 1)) if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) bad.add(`${when} ${a.q}/${b.q}`); // prettier-ignore
+          });
+          main.style.transform = was;
+          document.documentElement.classList.remove('jump');
+          out.push([when, reached, far, wrong, Math.abs(top - y)]);
+        };
+        look('처음', true);
+        look('졸 때', until(() => crew().sag > 0.09));
+        document.querySelector('#order').click();
+        look('거꾸로 돌 때', until(() => crew().count < 1203.6));
+        look('넘기다 걸렸을 때', until(() => crew().snag > 0.2 && crew().snag < 0.5));
+        look('다 세었을 때', until(() => crew().counted === 1 && crew().drawn === 1 && document.querySelector('.product .said.on')));
+        for (const n of ['near', 'grab']) crew().on(n);
+        crew().on('drag', 0.4);
+        look('막대를 끌어내렸을 때', until(() => crew().bar < 0.45));
+        crew().on('drag', 9);
+        look('막대를 끝까지 올렸을 때', until(() => crew().bar > 2.4));
+        return { out, bad: [...bad] };
+      });
+      for (const [when, reached, far, wrong, gap] of got.out)
+        ok(`${name}: ${when}, 앞뒤의 숫자판과 막대가 같은 자세다`, reached && far < 0.6 && !wrong && gap <= 3, `${far.toFixed(2)}도 ${gap.toFixed(1)}px ${wrong}`); // prettier-ignore
+      ok(`${name}: 획과 글이 겹치거나 잘리지 않는다`, !got.bad.length, got.bad.join());
+    }, { query: '?still#2' }); // prettier-ignore
+
   // 마지막 화면의 큰 글자. 처졌을 때, 내려놓았을 때, 내려앉는 도중과 끝까지 앞뒤가 같은 자세인가
   for (const [name, viewport] of [
     ['끔 1440', { width: 1440, height: 900 }],
@@ -361,9 +438,7 @@ try {
             },
             all = q => [...now.section.querySelectorAll(q)];
           if (i === 1) {
-            const { WHEELS: W, TODAY, BARS } = def;
-            all('.wheels span').forEach((e, k) => pair(`숫자 ${k + 1}`, e, W.x + (1.5 - k) * W.gap, W.y, W.z + W.r));
-            pair('오늘 막대', '#today', TODAY.x, BARS.base + actor.bar / 2, 0.03);
+            for (const [id, { x, y, h }] of Object.entries(def.strokes)) pair(id, `[data-stroke="${id}"]`, -x, y + (id === 'today' ? actor.bar : h) / 2, 0); // prettier-ignore
           }
           if (i === 2) {
             pair('손잡이', '#level i', actor.cart, def.TRACK.y ?? 1.12, 0.05);
@@ -401,7 +476,7 @@ try {
       seen = ([x, y]) => x > 0 && x < 1440 && y > 0 && y < 900;
     await go(1);
     await run(page, 9);
-    for (const q of ['#order', '.wheels', '#today']) ok(`뒤에서 만지기: ${q}가 화면 안에 있다`, seen(await where(q)));
+    for (const q of ['#order', '[data-stroke="d3"]', '#today']) ok(`뒤에서 만지기: ${q}가 화면 안에 있다`, seen(await where(q)));
     await page.mouse.click(...(await where('#order')));
     ok('뒤에서 만지기: 주문 넣기를 누르면 주문이 들어간다', (await page.evaluate(() => app.page().actor.orders)) === 1);
     await run(page, 18); // 처음에는 도시락부터 챙겨 넣느라 늦다
@@ -758,19 +833,14 @@ try {
       await page.waitForFunction(() => app.pages.indexOf(app.page()) === 1, null, { timeout: 3000 }).catch(() => {});
       ok(`${name}: 휠을 내리면 다음 화면으로 넘어간다`, await page.evaluate(() => app.pages.indexOf(app.page()) === 1 && !location.hash)); // prettier-ignore
       ok(`${name}: 지나간 화면은 키보드로 닿지 않는다`, await page.evaluate(() => document.querySelector('.opening').inert && !document.querySelector('.product').inert)); // prettier-ignore
-      const inside = await page.evaluate(() => ['h2', '.product .lead', '.board', '#today', '#order', '.steps', '.wheels', '.note'].filter(q => { const r = document.querySelector(q).getBoundingClientRect(); return r.left < 0 || r.right > innerWidth + 1 || r.top < 0 || r.bottom > innerHeight + 1; })); // prettier-ignore
+      const inside = await page.evaluate(() => [...document.querySelectorAll('.product :is(h2, .lead, .note, [data-stroke])')].filter(e => { const r = e.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth + 1 || r.top < 0 || r.bottom > innerHeight + 1; }).map(e => e.dataset.stroke ?? e.className)); // prettier-ignore
       ok(`${name}: 글과 판이 화면 안에 있다`, !inside.length, inside.join());
-      const crowd = await page.evaluate(() => {
-        const list = [...document.querySelectorAll('.board .name, .board .note, .board .day, #order, .week li, .steps li')].map(e => { const g = document.createRange(); g.selectNodeContents(e); return [e.textContent, g.getBoundingClientRect()]; }).filter(([, r]) => r.width); // prettier-ignore
-        return list.flatMap(([a, p], i) => list.slice(i + 1).filter(([, q]) => p.left < q.right && q.left < p.right && p.top < q.bottom - 2 && q.top < p.bottom - 2).map(([b]) => `${a}/${b}`)); // prettier-ignore
-      });
-      ok(`${name}: 판의 글이 서로 겹치지 않는다`, !crowd.length, crowd.join());
-      const digits = () => page.evaluate(() => { const box = document.querySelector('.wheels').getBoundingClientRect(), mid = box.top + box.height / 2; return [...document.querySelectorAll('.wheels i')].map(i => [...i.children].find(b => { const r = b.getBoundingClientRect(); return r.top <= mid && r.bottom > mid; })?.textContent).join(''); }); // prettier-ignore
+      const digits = () => page.evaluate(() => [...document.querySelectorAll('.product .card')].map(e => e.children[1].textContent).join('')); // prettier-ignore
       await run(page, 0.1);
-      ok(`${name}: 앞면의 숫자는 뒤의 바퀴가 가리키는 수다`, (await digits()) === '1204', await digits());
+      ok(`${name}: 앞면의 숫자는 뒤에서 세는 수다`, (await digits()) === '1204', await digits());
       await page.getByRole('button', { name: '주문 넣기' }).click();
-      await run(page, 7);
-      ok(`${name}: 주문을 넣으면 숫자가 오르고 세 단계가 켜진다`, (await digits()) === '1205' && (await page.locator('.steps .on').count()) === 3, await digits()); // prettier-ignore
+      await run(page, 9);
+      ok(`${name}: 주문을 넣으면 숫자가 오르고 다 되었다는 말이 뜬다`, (await digits()) === '1205' && (await page.locator('.product .said.on').count()) === 1, await digits()); // prettier-ignore
 
       // 앞면에서 막대를 끌어내린다
       const box = await page.locator('#today').boundingBox(),
@@ -791,8 +861,7 @@ try {
       ok(`${name}: 뒤집으면 주인공이 크게 보인다`, now.k === 1 && tall >= least && now.head[0] > 0 && now.foot[0] < viewport.width && now.foot[1] < viewport.height, `${tall.toFixed(0)}px`); // prettier-ignore
       ok(`${name}: 한 장에 그리는 명령이 250번 이하다`, now.calls <= 250, now.calls);
       // 뒤에서도 막대를 끌 수 있다
-      const bar = await page.evaluate(() => app.page().set.project(-1.75, 1.2 + app.page().actor.bar - 0.1, 0.08)),
-        end = await page.evaluate(() => app.page().set.project(-1.75, 1.6, 0.08));
+      const [bar, end] = await page.evaluate(() => { const { set, def, actor } = app.page(), { x } = def.place.TODAY; return [actor.bar - 0.1, 0.4].map(y => set.project(x, y, 0.1)); }); // prettier-ignore
       await page.mouse.move(...bar);
       await page.mouse.down();
       await page.mouse.move(...end, { steps: 4 });
