@@ -85,11 +85,30 @@ function cut(data, { gap, lead, long = 9 }) {
     .filter(t => t.piece.length > RATE * 0.02);
   return { takes, range: top - floor };
 }
+// 귀에 들리는 크기: 낮은 소리를 덜 세는 거르개(K 가중)를 거친 뒤 가장 센 100ms
+function heard(data) {
+  const raw = ffmpeg(['-f', 'f32le', '-ar', RATE, '-ac', '1', '-i', '-', '-af', 'highpass=f=38,treble=g=4:f=1500:t=q:w=0.7', '-f', 'f32le', '-'], Buffer.from(Float32Array.from(data).buffer)), // prettier-ignore
+    list = levels(new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length))).map(v => 10 ** (v / 10));
+  let most = 1e-9;
+  for (let i = 0; i < Math.max(1, list.length - 10); i++) most = Math.max(most, list.slice(i, i + 20).reduce((a, b) => a + b, 0) / 20);
+  return +(10 * Math.log10(most)).toFixed(1);
+}
+// 다른 녹음의 빠르기와 모양을 바꿔 빌린다
+function lend(piece, { rate, long, rise = 0 }) {
+  const raw = ffmpeg(['-f', 'f32le', '-ar', RATE, '-ac', '1', '-i', '-', '-af', `asetrate=${RATE * rate},aresample=${RATE}`, '-f', 'f32le', '-'], Buffer.from(Float32Array.from(piece).buffer)), // prettier-ignore
+    data = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)).slice(0, Math.round(long * 1.4 * RATE));
+  return data.map((v, i) => {
+    const t = i / RATE,
+      up = rise ? 1 - Math.exp(-t / (rise / 2)) : 1;
+    return v * up * (t > long * 0.6 ? Math.exp(-(t - long * 0.6) / (long * 0.13)) : 1);
+  });
+}
 // 귀에는 뾰족한 끝이 아니라 50ms 동안의 세기가 크기로 들린다. 그 세기를 맞추고, 넘치는 끝은 부드럽게 누른다
-function even({ piece, peak }) {
-  const parts = levels(piece),
+function even(piece) {
+  const peak = peakOf(piece),
+    parts = levels(piece),
     most = Math.max(...parts.map((_, i) => Math.sqrt(parts.slice(i, i + 10).reduce((sum, v) => sum + 10 ** (v / 10), 0) / 10))),
-    gain = Math.min(0.24 / most, 2.4 / peak);
+    gain = Math.min(0.24 / most, 4 / peak);
   return piece.map(v => {
     const x = Math.abs(v * gain);
     return Math.sign(v) * (x < 0.5 ? x : 0.5 + 0.4 * Math.tanh((x - 0.5) / 0.4));
@@ -114,15 +133,36 @@ function loop(data) {
   return { data: Float32Array.from({ length: long + edge * 2 }, (_, i) => body[(i - edge + long) % long]), at: [[0.5, long / RATE]] };
 }
 
+// 고른 것을 크기를 맞춰 한 줄로 잇는다. 자리마다 [시작, 길이, 귀에 들리는 크기]
+function chain(pieces, { soft }) {
+  const air = new Float32Array(RATE * AIR),
+    parts = [air],
+    at = [];
+  let now = air.length;
+  for (const raw of pieces) {
+    const piece = fade(even(raw), Math.round((soft ?? 0.0025) * RATE), Math.round(Math.min(RATE * (soft ? 0.5 : 0.12), raw.length * (soft ? 0.55 : 0.4)))); // prettier-ignore
+    at.push([+(now / RATE).toFixed(4), +(piece.length / RATE).toFixed(4), heard(piece)]);
+    parts.push(piece, air);
+    now += piece.length + air.length;
+  }
+  const whole = new Float32Array(now);
+  let i = 0;
+  for (const p of parts) (whole.set(p, i), (i += p.length));
+  return { whole, at };
+}
+
 const files = readdirSync(from).filter(f => /\.(m4a|wav|mp3|aif+|caf|mov|mp4|qta)$/i.test(f)),
   list = {},
-  known = new Set();
+  known = new Set(),
+  used = {}; // 종류마다 고른 조각. 다른 종류가 빌려 간다
 mkdirSync(to, { recursive: true });
 let size = 0;
-for (const [kind, k] of Object.entries(KINDS)) {
+// 빌리는 종류는 빌려줄 녹음을 다 다듬은 뒤에 한다
+for (const [kind, k] of Object.entries(KINDS).sort(([, a], [, b]) => !!a.borrow - !!b.borrow)) {
   const mine = files.filter(f => new RegExp(`^(${k.name}|${kind})[\\s_\\-(]*\\d*\\)?\\.`, 'i').test(f.normalize('NFC')));
   mine.forEach(f => known.add(f));
-  if (!mine.length) {
+  const lender = !mine.length && k.borrow && used[k.borrow.from];
+  if (!mine.length && !lender) {
     console.log(`${k.name}: 아직 없음`);
     continue;
   }
@@ -141,6 +181,9 @@ for (const [kind, k] of Object.entries(KINDS)) {
     whole = whole.map(v => v * gain);
     if (pick(sorted, 0.999) - pick(sorted, 0.5) > 22) notes.push('중간에 튀는 소리가 있음. 되풀이될 때 거슬릴 수 있음');
     if (at[0][1] < 25) notes.push('짧아서 되풀이가 티 날 수 있음');
+  } else if (lender) {
+    ({ whole, at } = chain(lender.map(piece => lend(piece, k.borrow)), k)); // prettier-ignore
+    notes.push(`녹음이 없어 ${KINDS[k.borrow.from].name}에서 빌림`);
   } else {
     const cuts = raws.map(r => cut(r, k)),
       found = cuts.flatMap(c => c.takes),
@@ -153,23 +196,8 @@ for (const [kind, k] of Object.entries(KINDS)) {
     }
     if (best.length < k.most) notes.push(`${k.most}개면 더 좋음`);
     if (Math.min(...cuts.map(c => c.range)) < 22) notes.push('주변 소리가 큼. 더 조용한 곳에서 다시 하면 좋음');
-    const air = new Float32Array(RATE * AIR),
-      parts = [air];
-    let now = air.length;
-    at = [];
-    for (const t of found.filter(t => best.includes(t))) {
-      const piece = fade(
-        even(t),
-        Math.round((k.soft ?? 0.0025) * RATE),
-        Math.round(Math.min(RATE * (k.soft ? 0.5 : 0.12), t.piece.length * (k.soft ? 0.55 : 0.4))),
-      );
-      at.push([+(now / RATE).toFixed(4), +(piece.length / RATE).toFixed(4)]);
-      parts.push(piece, air);
-      now += piece.length + air.length;
-    }
-    whole = new Float32Array(now);
-    let i = 0;
-    for (const p of parts) (whole.set(p, i), (i += p.length));
+    used[kind] = found.filter(t => best.includes(t)).map(t => t.piece);
+    ({ whole, at } = chain(used[kind], k)); // prettier-ignore
     notes.unshift(`${found.length}개 찾아 ${best.length}개 씀`);
   }
   const file = join(to, `${kind}.m4a`);

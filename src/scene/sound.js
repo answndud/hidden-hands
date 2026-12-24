@@ -4,6 +4,7 @@ import { clamp } from '../util.js';
 import { KINDS } from './sounds.js';
 
 const MOST = 14, // 한꺼번에 나는 소리의 수
+  THROUGH = 1.05, // 종이가 높은 소리를 깎는 만큼 키운다
   WALL = ['push', 'fall', 'metal', 'switch']; // 앞면에서도 종이 너머로 먹먹하게 들리는 큰 소리
 
 export function createSound(button) {
@@ -18,6 +19,7 @@ export function createSound(button) {
     bed = null, // 바탕 소리의 크기
     list = {},
     playing = 0,
+    crowd = { n: 0, at: 0 }, // 방금 난 발소리의 수. 여럿이 걸으면 한 걸음씩은 작아진다
     behind = false,
     muted = false;
   const sound = { counts, get muted() { return muted; }, get playing() { return playing; }, get state() { return audio?.state; } }; // prettier-ignore
@@ -64,32 +66,29 @@ export function createSound(button) {
   sound.play = (kind, { x = 0, gain = 1, wait = 0 } = {}) => {
     if (!behind && !WALL.includes(kind)) return;
     counts[kind] = (counts[kind] ?? 0) + 1;
-    const { borrow } = KINDS[kind],
-      lent = buffers[kind] ? null : borrow,
-      own = lent ? lent.from : kind,
-      takes = list[own],
-      buffer = buffers[own];
+    const takes = list[kind],
+      buffer = buffers[kind];
     if (!buffer || !out || muted || audio.state !== 'running' || playing >= MOST) return;
     // 방금 쓴 것은 피해서 고른다
     let i = Math.floor(Math.random() * takes.length);
-    if (i === last[own]) i = (i + 1) % takes.length;
-    last[own] = i;
-    const [from, long] = takes[i],
-      node = new AudioBufferSourceNode(audio, { buffer, playbackRate: (lent?.rate ?? 1) * (0.95 + Math.random() * 0.1) }),
-      loud = KINDS[kind].gain * gain * (lent?.gain ?? 1) * (0.85 + Math.random() * 0.3),
-      at = audio.currentTime + wait,
-      level = new GainNode(audio, { gain: lent?.rise ? 0 : loud }),
+    if (i === last[kind]) i = (i + 1) % takes.length;
+    last[kind] = i;
+    if (kind === 'step') {
+      crowd.n = crowd.n * Math.exp((crowd.at - audio.currentTime) / 0.5) + 1;
+      crowd.at = audio.currentTime;
+      gain /= Math.sqrt(1 + (crowd.n - 1) * 0.4);
+    }
+    const [from, long, heard = -20] = takes[i], // heard는 이 녹음이 귀에 들리는 크기. 도구가 재 두었다
+      node = new AudioBufferSourceNode(audio, { buffer, playbackRate: 0.95 + Math.random() * 0.1 }),
+      full = 10 ** ((KINDS[kind].level - heard) / 20) * (behind ? 1 : THROUGH),
+      level = new GainNode(audio, { gain: full * gain * (0.9 + Math.random() * 0.2) }),
       side = new StereoPannerNode(audio, { pan: clamp((x * (behind ? 1 : -1)) / 7, -0.75, 0.75) });
     node.connect(level).connect(side);
     side.connect(veil);
     side.connect(hall);
     playing++;
     node.onended = () => (playing--, side.disconnect());
-    if (lent) {
-      if (lent.rise) level.gain.setTargetAtTime(loud, at, lent.rise / 2);
-      level.gain.setTargetAtTime(0, at + lent.long * 0.6, lent.long * 0.13);
-    }
-    node.start(at, from, long);
+    node.start(audio.currentTime + wait, from, long);
   };
 
   // 한 장마다: 쌓인 소리를 내고, 발이 닿는 순간을 듣는다
