@@ -7,11 +7,6 @@ import { createFigure } from './figure.js';
 import { BAG, BAR, BOARD, FLAG, PLANS, WHEEL } from './price.js';
 import { drawn, star } from './surfaces.js';
 
-export const PRICES = [
-  ['0원', '0원'],
-  ['19,000원', '15,200원'],
-  ['49,000원', '39,200원'],
-]; // 월간, 연간
 const FONT = "Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif",
   STICK = 1.12, // 팻말 자루의 길이. 들면 그림이 헬멧 위로 올라온다
   TURN = (Math.PI * 2) / WHEEL.rows;
@@ -124,32 +119,36 @@ export async function furnishPrice({ T, live, own, join, pause }) {
     lying = g => (g.rotateZ(Math.PI / 2), g);
 
   /* ---------- 요금판. 쇠막대와 한 몸이다 ---------- */
-  const boards = [];
+  const boards = [],
+    tags = [];
   for (const [i, x] of PLANS.entries()) {
     await pause();
     const g = group(),
       tall = BOARD.row * 2,
-      face = own({
-        roughness: 0.7,
-        map: drawn(512, 366, (c, w, h) => {
-          c.fillStyle = '#efe4cd';
-          c.fillRect(0, 0, w, h);
-          c.globalAlpha = 0.45;
-          c.drawImage(T.g1.image, 0, 0, w, h);
-          c.globalAlpha = 1;
-          c.fillStyle = 'rgb(60 38 20 / 0.4)';
-          c.fillRect(0, h / 2 - 2, w, 4);
-          c.translate(w, 0);
-          c.scale(-1, 1); // 앞면에서 바로 읽히는 값이므로 뒤에서는 좌우가 바뀐다
-          c.textAlign = 'center';
-          c.textBaseline = 'middle';
-          c.font = `800 104px ${FONT}`;
-          PRICES[i].forEach((p, k) => {
-            c.fillStyle = k ? '#1f5eff' : '#1c1f29';
-            c.fillText(p, w / 2, (h / 4) * (1 + k * 2) + 6);
-          });
-        }, { repeat: false }),
-      }); // prettier-ignore
+      write = lines => (c, w, h) => {
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.fillStyle = '#efe4cd';
+        c.fillRect(0, 0, w, h);
+        c.globalAlpha = 0.45;
+        c.drawImage(T.g1.image, 0, 0, w, h);
+        c.globalAlpha = 1;
+        c.fillStyle = 'rgb(60 38 20 / 0.4)';
+        c.fillRect(0, h / 2 - 2, w, 4);
+        c.translate(w, 0);
+        c.scale(-1, 1); // 앞면에서 바로 읽히는 값이므로 뒤에서는 좌우가 바뀐다
+        // 앞면에 적힌 값을 글꼴과 자리까지 그대로 옮긴다
+        const s = w / BOARD.wide;
+        c.textBaseline = 'alphabetic';
+        for (const l of lines) {
+          c.font = `800 ${l.size * s}px ${FONT}`;
+          c.letterSpacing = `${l.gap * s}px`;
+          c.fillStyle = l.row ? '#1f5eff' : '#1c1f29';
+          c.fillText(l.text, w / 2 + l.x * s, (l.row * BOARD.row + l.y) * s);
+        }
+      },
+      map = drawn(640, 400, write([]), { repeat: false }),
+      face = own({ roughness: 0.7, map });
+    tags.push({ map, write });
     add(new THREE.BoxGeometry(BOARD.wide - 0.03, tall, 0.05), face, 0, BOARD.y - BOARD.row / 2 - BAR.y, BOARD.z, g);
     // 판에서 막대까지 내려오는 팔
     for (const k of [-1, 1]) {
@@ -182,14 +181,14 @@ export async function furnishPrice({ T, live, own, join, pause }) {
       c.globalAlpha = 1;
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.font = `800 184px ${FONT}`;
+      c.font = `800 276px ${FONT}`;
       for (let i = 0; i < W.rows; i++) {
         c.fillStyle = 'rgb(60 38 20 / 0.32)';
         for (let k = 0; k < 4; k++) c.fillRect(0, (i + k / 4) * row - 2, w, 4);
         // 붙들고 있는 수가 보는 쪽을 향한다. 앞면에 비치는 수와 늘 같다
         c.save();
         c.translate(w / 2, (i + 0.5) * row);
-        c.scale(-1, 0.9);
+        c.scale(-0.9, 0.9);
         c.fillStyle = '#1c1f29';
         c.fillText(i, 0, 10);
         c.restore();
@@ -239,8 +238,48 @@ export async function furnishPrice({ T, live, own, join, pause }) {
     pin.rotateX(Math.PI / 2);
     add(pin, iron, 0, 0, 0.05, flag);
     fuse(flag);
-    flag.position.set(FLAG.x, FLAG.y, 0.12);
-    block(0.06, 0.95, 0.05, dark, FLAG.x, FLAG.y - 0.18, 0.06);
+    flag.position.set(FLAG.x, FLAG.y, 0.2);
+  }
+  // 월간과 연간을 고르는 스위치의 등: 홈과 그 안을 미끄러지는 판
+  const rail = group(),
+    slide = group();
+  {
+    block(1, 1, 0.05, dark, 0, 0, 0.025, rail);
+    for (const k of [-1, 1]) block(1.02, 0.12, 0.13, dark, 0, k * 0.52, 0.065, rail);
+    for (const k of [-1, 1]) block(0.02, 1.16, 0.13, dark, k * 0.51, 0, 0.065, rail);
+    fuse(rail);
+    const pale = own({ color: '#efe4cd', map: T.g1, roughness: 0.7 });
+    block(1, 0.86, 0.07, pale, 0, 0, 0.09, slide);
+  }
+  // 사람을 늘리고 줄이는 단추의 등. 누르면 튀어나온다
+  const knobs = ['#more', '#less'].map((id, i) => {
+    const g = group(),
+      disc = new THREE.CylinderGeometry(0.5, 0.5, 0.3, 32);
+    disc.rotateX(Math.PI / 2);
+    add(disc, i ? own({ color: '#dfe3ea', map: T.chips, roughness: 0.5 }) : blue, 0, 0, 0.15, g);
+    block(0.52, 0.12, 0.06, i ? dark : wood, 0, 0, 0.32, g);
+    if (!i) block(0.12, 0.52, 0.06, wood, 0, 0, 0.325, g);
+    fuse(g);
+    return { id, g };
+  });
+  // 앞면의 부품이 놓인 자리에 맞춘다. find는 앞면의 부품이, ink는 앞면의 글자가 이 방의 어디인가
+  let track = { x: FLAG.x, y: FLAG.y, w: 3.3, h: 0.4 };
+  function fit(find, ink) {
+    track = find('#term');
+    rail.position.set(track.x, track.y, 0);
+    rail.scale.set(track.w, track.h, 1);
+    slide.position.y = track.y;
+    flag.position.set(track.x, track.y, 0.2);
+    for (const { id, g } of knobs) {
+      const r = find(id);
+      g.position.set(r.x, r.y, 0);
+      g.scale.set(r.w, r.h, r.h);
+    }
+    tags.forEach(({ map, write }, i) => {
+      const lines = ink(`.plan:nth-of-type(${i + 1}) .cost`).map((l, row) => ({ ...l, row, x: PLANS[i] - l.x, y: BOARD.row / 2 + l.base }));
+      write(lines)(map.image.getContext('2d'), map.image.width, map.image.height);
+      map.needsUpdate = true;
+    });
   }
 
   /* ---------- 그림 팻말 ---------- */
@@ -303,6 +342,10 @@ export async function furnishPrice({ T, live, own, join, pause }) {
     line.position.set(weight.position.x, low + 0.3 + line.scale.y / 2, weight.position.z);
     turned += ((union.annual ? 1 : 0) - turned) * Math.min(1, dt * 11);
     flag.rotation.z = turned * Math.PI;
+    // 앞면의 스위치와 같은 폭으로 미끄러진다. 월간이 40%, 연간이 60%
+    slide.scale.set(track.w * (0.39 + turned * 0.2), track.h, 1);
+    slide.position.x = track.x + track.w * (0.3 - turned * 0.5);
+    knobs.forEach(({ g }, i) => (g.position.z = union.push[i] * 0.16));
     union.signs.forEach((s, i) => {
       const { g, stick, board } = signs[i];
       g.position.set(s.x, s.y, s.z);
@@ -325,5 +368,5 @@ export async function furnishPrice({ T, live, own, join, pause }) {
       }
     });
   }
-  return { dolls, pose };
+  return { dolls, pose, fit };
 }

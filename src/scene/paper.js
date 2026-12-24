@@ -2,14 +2,17 @@
 import { random } from '../util.js';
 import { PAPER } from './shell.js';
 
-export function readInk(root) {
+const pen = document.createElement('canvas').getContext('2d');
+export function readInk(root, skip = '[data-dry]') {
   const lines = [],
     walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT),
     range = document.createRange();
   for (let node; (node = walker.nextNode());) {
     const parent = node.parentElement;
-    if (!node.data.trim() || parent.closest('[data-dry]')) continue;
+    if (!node.data.trim() || parent.closest(skip)) continue;
     const style = getComputedStyle(parent);
+    pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const rise = pen.measureText('가').fontBoundingBoxAscent; // 글자 상자의 위에서 글자가 앉는 선까지
     let line = null;
     for (let i = 0; i < node.data.length; i++) {
       range.setStart(node, i);
@@ -17,7 +20,7 @@ export function readInk(root) {
       const r = range.getBoundingClientRect();
       if (!r.width) continue;
       if (!line || Math.abs(r.top - line.top) > 3) {
-        line = { text: '', top: r.top, x: r.left, y: r.top + r.height / 2, size: parseFloat(style.fontSize), font: `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`, spacing: style.letterSpacing }; // prettier-ignore
+        line = { text: '', top: r.top, x: r.left, y: r.top + rise, h: r.height, size: parseFloat(style.fontSize), font: `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`, spacing: style.letterSpacing }; // prettier-ignore
         lines.push(line);
       }
       line.text += node.data[i];
@@ -73,7 +76,7 @@ export function drawPaper(canvas, lines, { at, unit }) {
   c.translate(X(0), Y(0));
   c.scale(-scale / unit, scale / unit);
   c.translate(-at.x, -at.y);
-  c.textBaseline = 'middle';
+  c.textBaseline = 'alphabetic';
   for (const l of lines) {
     c.font = l.font;
     c.letterSpacing = l.spacing === 'normal' ? '0px' : l.spacing;

@@ -117,7 +117,9 @@ export async function createStage(canvas) {
         baking.push(m);
         return m;
       },
-      paper = drawn(INK, Math.round((INK * (PAPER.up + PAPER.down)) / (PAPER.x * 2)), () => {}, { repeat: false }),
+      sheetOf = () => drawn(INK, Math.round((INK * (PAPER.up + PAPER.down)) / (PAPER.x * 2)), () => {}, { repeat: false }),
+      paper = sheetOf(),
+      dusk = MOON && sheetOf(), // 불을 끈 앞면이 비치는 종이
       { g1, g2, chips, weave, yarn, cloth } = T;
     await pause();
     const M = {
@@ -223,6 +225,7 @@ export async function createStage(canvas) {
               .multiplyScalar(14)
               .add(sun.target.position));
         for (const m of baking) m.lightMap = on ? baked : dark;
+        M.paper.map = M.paper.emissiveMap = on ? paper : dusk;
         if (set?.moonEnv) for (const m of [...movable, ...metal]) m.envMap = on ? set.env : set.moonEnv;
       }
       sun.color.setRGB(...from.sun.map(c => c * k));
@@ -305,6 +308,16 @@ export async function createStage(canvas) {
       }),
     ); // prettier-ignore
     room.add(finger);
+    // 앞면에 잠깐 떴다 사라지는 말도 종이에 비친다
+    const word = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0, map: drawn(1024, 96, () => {}, { repeat: false }) }),
+    );
+    word.name = 'word';
+    word.visible = false;
+    room.add(word);
+    let written = '',
+      slot = null; // 말이 뜨는 자리
     // 방의 물건은 종이의 가장자리에서 잘리고, 그 자리를 테두리가 덮는다
     room.traverse(m => m.material && (m.material.clippingPlanes = cut));
 
@@ -317,12 +330,23 @@ export async function createStage(canvas) {
       room,
       props,
       // anchor: 방의 원점이 놓일 앞면의 자리와 길이 1의 px
-      fit({ anchor, lines }) {
+      fit({ anchor, lines, late, say, find, ink }) {
         ({ unit } = anchor);
         origin = { x: anchor.x, y: anchor.y };
         room.position.set(origin.x / unit, -origin.y / unit, 0);
         drawPaper(paper.image, lines, { at: origin, unit });
         paper.needsUpdate = true;
+        if (dusk) {
+          drawPaper(dusk.image, late, { at: origin, unit });
+          dusk.needsUpdate = true;
+        }
+        slot = say;
+        written = '';
+        const inRoom = r => ({ x: (origin.x - r.left - r.width / 2) / unit, y: (origin.y - r.top - r.height / 2) / unit, w: r.width / unit, h: r.height / unit }); // prettier-ignore
+        props.fit?.(
+          q => inRoom(find(q)),
+          q => ink(q).map(l => ({ text: l.text, x: (origin.x - l.x) / unit, size: l.size / unit, gap: (parseFloat(l.spacing) || 0) / unit, base: (l.y - l.top - l.h / 2) / unit })), // prettier-ignore
+        );
         if (now === set) set.show();
       },
       // 이 방을 화면에 올린다
@@ -380,6 +404,26 @@ export async function createStage(canvas) {
         return [((p.x + 1) / 2) * view.w, ((1 - p.y) / 2) * view.h];
       },
       toRoom: ({ x, y }) => ({ x: (origin.x - x) / unit, y: (origin.y - y) / unit }),
+      say(text, on, dt) {
+        const m = word.material;
+        m.opacity += ((on ? 0.5 : 0) - m.opacity) * Math.min(1, dt * 6);
+        word.visible = m.opacity > 0.01;
+        if (!on || text === written || !slot) return;
+        written = text;
+        const { width: w, height: h } = m.map.image,
+          c = m.map.image.getContext('2d'),
+          k = h / (slot.size * 2); // 앞면의 1px이 그림의 몇 점인가
+        c.setTransform(-1, 0, 0, 1, w, 0);
+        c.clearRect(0, 0, w, h);
+        c.fillStyle = 'rgb(44 48 62)';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.font = slot.font.replace(/[\d.]+px/, `${slot.size * k}px`);
+        c.fillText(text, w / 2, h / 2);
+        m.map.needsUpdate = true;
+        word.scale.set(w / k / unit, h / k / unit, 1);
+        word.position.set((origin.x - slot.x) / unit, (origin.y - slot.y) / unit, 0.008);
+      },
       point(at, dt, show) {
         const m = finger.material;
         m.opacity += ((show && at ? 0.5 : 0) - m.opacity) * Math.min(1, dt * 12);
@@ -422,7 +466,7 @@ export async function createStage(canvas) {
         await renderer.compileAsync(flat, eye, flat);
         await pause();
         const maps = new Set(Object.values(M).flatMap(m => [m.map, m.bumpMap, m.emissiveMap]).filter(Boolean)); // prettier-ignore
-        for (const t of [...maps, baked, dark].filter(Boolean)) {
+        for (const t of new Set([...maps, baked, dark, paper, dusk, word.material.map].filter(Boolean))) {
           renderer.initTexture(t);
           await pause();
         }

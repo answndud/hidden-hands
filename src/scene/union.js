@@ -56,6 +56,7 @@ export function createUnion() {
     show: false, // 들켜서 시키지 않은 할인판까지 들어 보인다
     folded: 0, // 주인공이 팻말을 접은 정도. 2면 가방에 들어 있다
     near: false,
+    push: [0, 0], // 사람 늘리기와 줄이기 단추가 뒤로 튀어나온 정도
     calm: 0,
     sounds: [],
     // 팻말. k는 손에 든 정도
@@ -491,6 +492,7 @@ export function createUnion() {
       union.annual = value;
       if (union.mode === 'work') union.tired += 0.07;
     } else if (event === 'more' || event === 'less') {
+      union.push[event === 'more' ? 0 : 1] = 1;
       if (union.mode !== 'work') return;
       const from = union.kick || Math.round(union.count),
         to = clamp(from + (event === 'more' ? 1 : -1), 0, 5);
@@ -509,6 +511,7 @@ export function createUnion() {
   union.step = dt => {
     clock += dt;
     union.calm += dt;
+    union.push = union.push.map(p => p * Math.exp(-dt * 7));
     for (const who of all) {
       begin(who, dt);
       who.lift = null;

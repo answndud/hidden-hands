@@ -19,7 +19,8 @@ export function createProduct(stage) {
     timer = 0,
     asked = 0,
     told = -1,
-    shown = '';
+    shown = '',
+    looked = 0; // 숫자 바퀴를 비추는 남은 시간
   const { BARS, TODAY } = def;
   const page = {
     def,
@@ -39,12 +40,20 @@ export function createProduct(stage) {
     frame: wide => {
       const { hero } = crew,
         up = hero.body.hop;
-      return wide
-        ? { x: clamp(-0.95 + (hero.body.x + 0.95) * 0.25, -1.4, -0.5), y: 1.86 + up * 0.1, tall: 0.178 }
-        : { x: clamp(hero.body.x, -1.7, -0.6), y: 1.55 + up * 0.55, tall: 0.145 };
+      if (wide) return { x: clamp(-0.12 + (hero.body.x + 0.95) * 0.15, -0.4, 0.2), y: 2.02 + up * 0.1, tall: 0.158 };
+      // 좁은 화면에서는 주문이 지나가는 자리를 따라간다: 도장, 막대, 숫자 바퀴
+      if (hold || crew.drag !== null) return { x: -1.3, y: 1.55 + up * 0.55, tall: 0.145 };
+      if (crew.orders > crew.stamped) return { x: -3.1, y: 1.75, tall: 0.13 };
+      if (looked > 0 || (crew.orders <= crew.drawn && crew.orders > crew.counted)) return { x: 2.95, y: 2.55, tall: 0.125 };
+      return { x: clamp(hero.body.x, -1.7, -0.6), y: 1.55 + up * 0.55, tall: 0.145 };
     },
     flipped: () => crew.flipped(),
-    step: dt => crew.step(dt),
+    step(dt) {
+      const { counted } = crew;
+      looked -= dt;
+      crew.step(dt);
+      if (crew.counted > counted) looked = 1.8;
+    },
     // 몸짓과 사건이 내는 소리: 종류, 크기, 늦추는 시간. !가 붙은 것이 사건이다
     voices: {
       pack: ['cloth'],

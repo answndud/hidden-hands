@@ -126,6 +126,100 @@ try {
       );
     });
 
+  // 앞면을 정면으로 뒤집었을 때 같은 자리에 비치는가. 앞면 부품의 한가운데와 뒤의 물건의 한가운데를 px로 견준다
+  for (const [name, viewport, most] of [
+    ['앞뒤 1440', { width: 1440, height: 900 }, 6],
+    ['앞뒤 1280', { width: 1280, height: 720 }, 6],
+    ['앞뒤 390', { width: 390, height: 844 }, 8],
+  ])
+    await visit(name, { viewport }, async page => {
+      const gaps = await page.evaluate(async () => {
+        const out = [],
+          { lay } = await import('/src/sheet.js'),
+          main = document.querySelector('#front'),
+          root = document.documentElement;
+        for (const i of [1, 2, 3]) {
+          app.go(i);
+          for (let k = 0; k < 90; k++) app.step(1 / 60);
+          const now = app.page(),
+            { set, def, actor } = now,
+            u = now.place.unit;
+          root.classList.add('jump');
+          void main.offsetWidth;
+          set.show();
+          set.look(lay(1, { yaw: 0, pitch: 0, scale: 1, width: innerWidth }), 0, { x: 0, y: 0 });
+          const mid = q => {
+              const r = (typeof q === 'string' ? now.section.querySelector(q) : q).getBoundingClientRect();
+              return [r.left + r.width / 2, r.top + r.height / 2];
+            },
+            pair = (what, q, x, y, z) => {
+              const [a, b] = set.project(x, y, z),
+                [c, d] = mid(q);
+              out.push([what, Math.hypot(innerWidth - a - c, b - d)]);
+            },
+            all = q => [...now.section.querySelectorAll(q)];
+          if (i === 1) {
+            const { WHEELS: W, TODAY, BARS } = def;
+            all('.wheels span').forEach((e, k) => pair(`숫자 ${k + 1}`, e, W.x + (1.5 - k) * W.gap, W.y, W.z + W.r));
+            pair('오늘 막대', '#today', TODAY.x, BARS.base + actor.bar / 2, 0.03);
+          }
+          if (i === 2) {
+            pair('손잡이', '#level i', actor.cart, def.TRACK.y ?? 1.12, 0.05);
+          }
+          if (i === 3) {
+            const { WHEEL: W, PLANS, BOARD } = def;
+            pair('사람 수', '.people', W.x, W.y, W.z + W.r);
+            all('.plan').forEach((e, k) => {
+              const c = mid(e.querySelector('.cost b')),
+                p = set.project(PLANS[k], BOARD.y, BOARD.z);
+              out.push([`요금 ${k + 1}의 높이`, Math.abs(c[1] - p[1])]);
+              out.push([
+                `요금 ${k + 1}이 판 안에`,
+                Math.max(0, Math.abs(c[0] - (innerWidth - p[0])) + e.querySelector('.cost').offsetWidth / 2 - (BOARD.wide / 2) * u),
+              ]);
+            });
+          }
+          root.classList.remove('jump');
+        }
+        return out;
+      });
+      for (const [what, gap] of gaps) ok(`${name}: ${what}, 앞뒤가 겹친다`, gap <= most, `${gap.toFixed(1)}px`);
+    });
+
+  // 만진 것과 그 결과가 다가간 카메라에 보이고, 뒤에서도 비치는 단추를 누를 수 있다
+  await visit('뒤에서 만지기', { viewport: { width: 1440, height: 900 } }, async page => {
+    const go = i => page.evaluate(i => { app.flip.k = app.flip.goal = 0; app.go(i); app.flip.goal = 1; }, i), // prettier-ignore
+      where = (q, z = 0.2) =>
+        page.evaluate(([q, z]) => {
+          const now = app.page(),
+            r = now.section.querySelector(q).getBoundingClientRect(),
+            p = now.set.toRoom({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+          return now.set.project(p.x, p.y, z);
+        }, [q, z]), // prettier-ignore
+      seen = ([x, y]) => x > 0 && x < 1440 && y > 0 && y < 900;
+    await go(1);
+    await run(page, 9);
+    for (const q of ['#order', '.wheels', '#today']) ok(`뒤에서 만지기: ${q}가 화면 안에 있다`, seen(await where(q)));
+    await page.mouse.click(...(await where('#order')));
+    ok('뒤에서 만지기: 주문 넣기를 누르면 주문이 들어간다', (await page.evaluate(() => app.page().actor.orders)) === 1);
+    await run(page, 18); // 처음에는 도시락부터 챙겨 넣느라 늦다
+    const word = await page.evaluate(() => {
+      let m;
+      app.page().set.room.traverse(o => (m = o.name === 'word' ? o : m));
+      return [m.visible, m.position.y, app.page().section.querySelector('.said').textContent];
+    });
+    ok('뒤에서 만지기: 앞면의 말이 종이에 비친다', word[0] && word[1] > 0.1, word.join());
+    await go(3);
+    await run(page, 9);
+    for (const q of ['#term', '.people', '#more', '#less']) ok(`뒤에서 만지기: ${q}가 화면 안에 있다`, seen(await where(q)));
+    await page.mouse.click(...(await where('#more')));
+    await page.mouse.click(...(await where('#less')));
+    const push = await page.evaluate(() => app.page().actor.push);
+    ok('뒤에서 만지기: 사람 늘리기와 줄이기가 저마다 눌린다', push[0] > 0.5 && push[1] > 0.5, push.join());
+    await page.mouse.click(...(await where('#term')));
+    ok('뒤에서 만지기: 스위치를 누르면 연간이 된다', await page.evaluate(() => app.page().actor.annual));
+  });
+
   // 머리가 크고 팔이 짧아 자세를 고칠 때마다 헬멧이 단추를 뚫기 쉽다. 연기 한 바퀴를 돌며 겉면의 점으로 잰다
   await visit('몸', { viewport: { width: 1000, height: 700 } }, async page => {
     const { wall, floor, seen } = await page.evaluate(() => {

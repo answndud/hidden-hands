@@ -5,7 +5,7 @@ import { fuse } from '../worker/material.js';
 import { createBag, createBundle, tray } from './bag.js';
 import { dials } from './crew.js';
 import { createFigure } from './figure.js';
-import { BAG, BARS, BELL, CLEAT, CRANK, ROPE, SEAT, TABLE, TODAY, WHEELS } from './product.js';
+import { BAG, BARS, BELL, CLEAT, CRANK, ROPE, SEAT, SLOT, TABLE, TODAY, WHEELS } from './product.js';
 import { drawn } from './surfaces.js';
 
 const SEGMENTS = 30,
@@ -158,7 +158,7 @@ export async function furnishProduct({ T, M, live, own, join, pause, std }) {
     c.globalAlpha = 1;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.font = `800 158px Pretendard, 'Apple SD Gothic Neo', sans-serif`;
+    c.font = `800 188px Pretendard, 'Apple SD Gothic Neo', sans-serif`;
     for (let i = 0; i < 10; i++) {
       const y = (i + 0.5) * (h / 10);
       c.fillStyle = 'rgb(60 38 20 / 0.35)';
@@ -207,6 +207,25 @@ export async function furnishProduct({ T, M, live, own, join, pause, std }) {
     add(grip, wood, -0.09, CRANK.r, 0, crank);
     fuse(crank);
     crank.position.set(CRANK.x, WHEELS.y, WHEELS.z);
+  }
+
+  /* 주문 넣기 단추의 등. 누르면 튀어나오고, 이어진 쇠막대가 아래의 주문서 구멍을 두드린다 */
+  const plunger = group(),
+    pad = group(plunger);
+  {
+    block(1, 1, 0.16, blue, 0, 0, 0.08, pad);
+    block(0.92, 0.74, 0.04, dark, 0, 0, 0.17, pad);
+    for (const k of [-0.25, 0.25]) block(0.06, 0.74, 0.03, wood, k, 0, 0.2, pad);
+    fuse(pad);
+  }
+  const stem = [-0.24, 0.24].map(x => add(new THREE.CylinderGeometry(0.018, 0.018, 1, 10), iron, x, 0, 0.21, plunger));
+  // 앞면의 부품이 놓인 자리에 맞춘다. find는 앞면의 부품이 이 방의 어디인가
+  function fit(find) {
+    const r = find('#order');
+    plunger.position.set(r.x, r.y, 0);
+    pad.scale.set(r.w, r.h, 1);
+    const long = r.y - SLOT.y - r.h / 2 + 0.1;
+    for (const m of stem) ((m.scale.y = long), (m.position.y = -r.h / 2 - long / 2 + 0.05));
   }
 
   /* 종 */
@@ -353,6 +372,7 @@ export async function furnishProduct({ T, M, live, own, join, pause, std }) {
     low(line);
     knot.visible = crew.tied;
 
+    plunger.position.z = crew.push * 0.2;
     // 숫자 바퀴
     dials(crew.count).forEach((d, i) => (drums[i].rotation.x = -d * (Math.PI / 5) - Math.PI * 0.1));
     crank.rotation.x = -crew.count * Math.PI * 2;
@@ -418,5 +438,5 @@ export async function furnishProduct({ T, M, live, own, join, pause, std }) {
       bundle.scale.set(seated ? 1 : 0.6 + s * 0.4, seated ? 1 : 0.4 + s * 0.6, seated ? 1 : 0.6 + s * 0.4);
     }
   }
-  return { dolls, pose };
+  return { dolls, pose, fit };
 }

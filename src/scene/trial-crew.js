@@ -223,7 +223,7 @@ export function createGang() {
     },
     work(t, dt) {
       const { body } = hero;
-      if (fallen()) return enter(hero, 'notice');
+      if (fallen() && !waiting()) return enter(hero, 'notice'); // 글자가 밀려 있으면 그것부터 받는다
       if (!job) {
         body.set({ ...POSES.stand, turn: 0.2, nod: -0.05 });
         if (t > 1.6) enter(hero, 'rest');
@@ -341,12 +341,14 @@ export function createGang() {
       // 하던 일을 멈추고 발판 아래를 내려다본다
       hero.body.set({ ...POSES.stand, turn: -0.75, lean: 0.3, nod: 0.6, shrug: 0.03 });
       hero.body.vz += (DECK.z - 0.3 - hero.body.z) * 0.12;
+      if (waiting()) return enter(hero, 'work');
       if (t > 0.85) enter(hero, 'down');
     },
     down(t, dt) {
       if (climb(hero, -1, dt)) enter(hero, 'reach');
     },
     reach(t, dt) {
+      if (waiting() && t > 0.25) return void (enter(hero, 'back'), (hero.t = 0.7)); // 급한 글자가 왔다. 도로 올라간다
       const x = PILE.x + 0.58,
         far = go(hero, x, PILE.z, dt, 2.2);
       hero.body.set({ ...POSES.run, turn: far > 0.25 ? toward(hero, x, PILE.z) : FACE });
@@ -355,6 +357,7 @@ export function createGang() {
     // 손을 내민다. 떨어진 이가 고개를 들고, 잠시 뒤 그 손을 잡는다
     offer(t, dt) {
       const { body } = hero;
+      if (waiting() && t < 0.9) return void (enter(hero, 'back'), (hero.t = 0.7));
       go(hero, PILE.x + 0.55, PILE.z, dt, 1);
       body.set({ ...POSES.stand, turn: FACE, y: 0.24, lean: 0.4, nod: 0.3, ...at(0.0, -0.2, 0.06) });
       const grab = { x: PILE.x + 0.27, y: 0.43, z: PILE.z + 0.09 };
@@ -534,8 +537,49 @@ export function createGang() {
         enter(porter, 'lie');
       }
     },
+    // 떨어진 채로도 자루 위에서 글자를 던져 올린다
+    toss(t, dt) {
+      const { body, tile } = porter;
+      body.slip = 0;
+      go(porter, PILE.x, PILE.z, dt, 1);
+      const i = order(),
+        k = clamp((t - 0.2) / 0.22, 0, 1),
+        face = toward(porter, cellAt(tile?.to ?? Math.max(0, i)), ROW);
+      body.set({ ...POSES.stand, turn: face, y: 0.26, lean: 0.2 - k * 0.35, nod: -0.35 });
+      if (!tile) {
+        if (i < 0) return t > 0.7 ? enter(porter, 'lie') : undefined;
+        if (!aloft(hero) || ['down', 'back'].includes(hero.state) || (careful && !(hero.state === 'work' && Math.abs(hero.body.x - cellAt(i)) < 0.3))) return void (porter.t = 0.1); // prettier-ignore
+        porter.t = 0;
+        porter.tile = { ch: cells[i].want, x: body.x, y: 0.4, z: body.z, rx: 0, rz: 0, tilt: 0, t: 0, state: 'hold', to: i, id: ++thrown };
+        tiles.push(porter.tile);
+        return;
+      }
+      const y = body.up + 0.25 + k * 0.42,
+        reach = 0.17;
+      for (const s of [0, 1]) put(porter, s, body.x + Math.sin(face) * reach + (s ? 0.1 : -0.1) * Math.cos(face), y, body.z + Math.cos(face) * reach + (s ? -0.1 : 0.1) * Math.sin(face), dt); // prettier-ignore
+      Object.assign(tile, { x: body.x + Math.sin(face) * reach, y: y + 0.08, z: body.z + Math.cos(face) * reach });
+      if (k < 1) return;
+      const to = { x: cellAt(tile.to), y: UP + 0.7, z: ROW };
+      Object.assign(tile, {
+        state: 'fly',
+        t: 0,
+        vx: (to.x - tile.x) / FLIGHT,
+        vy: (to.y - tile.y) / FLIGHT + (G * FLIGHT) / 2,
+        vz: (to.z - tile.z) / FLIGHT,
+        spin: 0.6 / FLIGHT,
+        tumble: 0,
+      });
+      porter.tile = null;
+      porter.t = 0;
+      gang.sounds.push({ event: 'throw', who: porter });
+      if (body.hop === 0) body.vh = 0.6;
+    },
     lie(t, dt) {
       const { body } = porter;
+      if (t > 0.45 && order() >= 0) {
+        body.vh = 0.8;
+        return enter(porter, 'toss');
+      }
       body.slip = 1;
       go(porter, PILE.x, PILE.z, dt, 1);
       // 멍하니 앉아 있다가, 누가 오면 올려다본다
@@ -757,7 +801,7 @@ export function createGang() {
     gang.sounds.push({ event: 'bump', who: pusher });
     cells.forEach((c, i) => c.tile && (c.tile.tilt = odd(i * 3 + thrown + clock) * 0.55));
     for (const w of [hero, holder]) if (w.body.hop === 0 && w.state !== 'down' && w.state !== 'back') w.body.vh = 0.6;
-    if (hard && clock - bumped > 14 && ['doze', 'pick', 'throw'].includes(porter.state) && aloft(porter)) {
+    if (hard && clock - bumped > 14 && !waiting() && ['doze', 'pick', 'throw'].includes(porter.state) && aloft(porter)) {
       bumped = clock;
       enter(porter, 'fall');
     }
@@ -798,6 +842,7 @@ export function createGang() {
     gang.calm += dt;
     gang.shake *= Math.exp(-dt * 4.5);
     for (const c of cells) c.since += dt;
+    if (['lift', 'pat'].includes(hero.state) && waiting()) hero.t += dt * 3; // 일으키던 중에 글자가 오면 서두른다
     for (const who of all) {
       begin(who, dt);
       who.lift = null;
@@ -805,7 +850,7 @@ export function createGang() {
     hero.legs = 0;
     let frozen = false;
     if (found >= 0) {
-      found += dt;
+      found = Math.max(found + dt, waiting() ? FOUND.up : 0); // 글자가 오면 시치미를 떼고 있을 틈이 없다
       frozen = caught(found, dt);
       if (!frozen) found = -1;
     }

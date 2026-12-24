@@ -135,7 +135,7 @@ h1 {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(33svh + var(--u) * 2.35);
+  bottom: calc(33svh + var(--u) * 2.02);
   font-size: var(--s5);
   font-weight: 800;
   line-height: 1.06;
@@ -148,7 +148,7 @@ h1 br {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(33svh + var(--u) * 1.42);
+  bottom: calc(33svh + var(--u) * 1.14);
   font-size: var(--s3);
   font-weight: 500;
   line-height: 1.5;
@@ -782,7 +782,7 @@ h2 br {
 }
 .plan p {
   position: absolute;
-  left: calc(var(--b) * 0.24);
+  left: calc(var(--b) * 0.27);
 }
 .plan .name {
   top: calc(var(--b) * 0.24);
@@ -793,7 +793,6 @@ h2 br {
 /* 판의 두 줄 가운데 창에 온 것만 보인다 */
 .cost {
   bottom: calc((1.62 - 0.25 - 0.86) * var(--b));
-  right: calc(var(--b) * 0.1);
   height: calc(var(--b) * 0.5);
   overflow: hidden;
 }
@@ -818,9 +817,9 @@ h2 br {
 }
 .people {
   --x: 2.62;
-  --y: 0.945;
+  --y: 0.86;
   width: calc(var(--b) * 0.86);
-  height: calc(var(--b) * 0.95);
+  height: calc(var(--b) * 0.78);
   border-radius: calc(var(--b) * 0.1);
   overflow: hidden;
   text-align: center;
@@ -832,15 +831,15 @@ h2 br {
 }
 .people b {
   display: block;
-  height: calc(var(--b) * 0.95);
+  height: calc(var(--b) * 0.78);
   font-size: var(--s6);
   font-weight: 800;
-  line-height: calc(var(--b) * 0.95);
+  line-height: calc(var(--b) * 0.78);
   color: var(--ink);
 }
 .unit {
   --x: 3.58;
-  --y: 1.12;
+  --y: 0.98;
   font-size: var(--s3);
   font-weight: 700;
   color: var(--ink);
@@ -848,7 +847,7 @@ h2 br {
 #more,
 #less {
   --x: 4.12;
-  --y: 1.47;
+  --y: 1.28;
   width: calc(var(--b) * 0.42);
   height: calc(var(--b) * 0.42);
   padding: 0;
@@ -867,7 +866,7 @@ h2 br {
     var(--blue);
 }
 #less {
-  --y: 0.95;
+  --y: 0.8;
   color: var(--ink);
   background-color: #e8ebf2;
 }
@@ -1095,7 +1094,7 @@ h2 br {
 
 /* 끄는 화면. 첫 화면과 같은 자리에 같은 단추가 있다. 끄면 종이도 함께 꺼진다 */
 .night h2 {
-  bottom: calc(33svh + var(--u) * 2.35);
+  bottom: calc(33svh + var(--u) * 2.02);
   font-size: var(--s5);
   line-height: 1.06;
   letter-spacing: -0.055em;

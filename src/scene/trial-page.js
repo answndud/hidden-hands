@@ -22,7 +22,8 @@ export function createTrial(stage) {
     hold = null,
     timer = 0,
     told = -1,
-    done = false;
+    done = false,
+    looked = 0; // 체크 표시를 비추는 남은 시간
   const page = {
     def,
     furnish: furnishTrial,
@@ -43,10 +44,17 @@ export function createTrial(stage) {
         high = up / def.DECK.y;
       return wide
         ? { x: clamp(-0.1 + x * 0.32, -1.15, 0.8), y: 1.3 + high * 0.24, tall: 0.192 }
-        : { x: clamp(x - 0.3, -2.7, 3), y: 1.25 + high * 0.6, tall: 0.14 };
+        : hold
+          ? { x: clamp(gang.cart, -1, 3.2), y: 1.3, tall: 0.14 }
+          : looked > 0
+            ? { x: CHECK.x - 0.5, y: 1.3, tall: 0.14 } // 방금 누른 체크 표시
+            : { x: clamp(x - 0.3, -2.7, 3), y: 1.25 + high * 0.6, tall: 0.14 };
     },
     flipped: () => gang.flipped(),
-    step: dt => gang.step(dt),
+    step(dt) {
+      looked -= dt;
+      gang.step(dt);
+    },
     // 몸짓과 사건이 내는 소리: 종류, 크기, 늦추는 시간. !가 붙은 것이 사건이다
     voices: {
       rest: ['cloth'],
@@ -134,7 +142,10 @@ export function createTrial(stage) {
   });
 
   /* 체크 */
-  human.addEventListener('change', () => gang.on('check', human.checked));
+  human.addEventListener('change', () => {
+    gang.on('check', human.checked);
+    looked = 2.6;
+  });
 
   /* 손잡이. 앞면에서도 뒷면에서도, 키보드로도 된다 */
   const spotOf = e => (stage.now !== page ? null : stage.behind() ? page.set?.at(e) : { x: e.clientX, y: e.clientY }),

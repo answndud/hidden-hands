@@ -114,5 +114,23 @@ for (const p of patches) for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; 
 ok('빛 그림의 네모가 겹치지 않는다', !clash && patches.every(p => p.y + p.h <= height));
 ok('방의 재료가 스물다섯 가지 이하다', Object.keys(piles).length <= 25, Object.keys(piles).length);
 
+{
+  // 언제 주문을 넣어도 막대와 숫자까지 간다
+  let late = 0;
+  for (let wait = 0; wait <= 20; wait += 0.5) {
+    const crew = createCrew(),
+      run = s => {
+        for (let i = 0; i < s * 60; i++) crew.step(1 / 60);
+      };
+    run(1);
+    crew.flipped();
+    run(wait);
+    crew.on('order');
+    let t = 0;
+    while (t < 30 && !(crew.drawn && crew.counted)) (run(0.1), (t += 0.1));
+    late = Math.max(late, t);
+  }
+  ok('뒤집고 언제 주문을 넣어도 끝까지 처리된다', late < 14, `${late.toFixed(1)}초`);
+}
 console.log(failed ? `${failed}개 실패` : '모두 통과');
 process.exit(failed ? 1 : 0);

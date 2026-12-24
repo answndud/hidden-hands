@@ -59,6 +59,7 @@ export function createCrew() {
     drawn: 0,
     tied: true, // 줄을 말뚝에 묶어 두었다
     slack: 0, // 막대를 억지로 올려 늘어진 줄
+    push: 0, // 주문 넣기 단추가 뒤로 튀어나온 정도
     grip: GRIP, // 손이 쥔 줄의 높이
     bell: 0, // 종이 흔들리는 정도
     slips: [], // 주문서: { x, y, z, a, state }
@@ -94,6 +95,8 @@ export function createCrew() {
     put(hero, 0, ROPE.x, y + 0.075, ROPE.z + 0.012, dt);
     put(hero, 1, ROPE.x, y - 0.015, ROPE.z - 0.012, dt);
   };
+  // 줄을 놓고 있다. 들켜서 얼어 있는 동안은 빼지만, 줄을 묶는 중이면 언제든 돌아온다
+  const away = () => hero.state === 'tie' || (['lunch', 'pack'].includes(hero.state) && found < 0);
   const actHero = {
     // 상자에 앉아 도시락을 먹는다. 절반이 남으면 싸서 가방에 넣고 가만히 앉아 있다
     lunch(t, dt) {
@@ -520,6 +523,7 @@ export function createCrew() {
   crew.on = (name, value) => {
     crew.calm = 0;
     if (name === 'order') {
+      crew.push = 1;
       crew.orders++;
       const hat = crew.orders % 4 === 3;
       if (slips.length > 9)
@@ -529,14 +533,14 @@ export function createCrew() {
         );
       slips.push({ state: 'fall', t: 0, x: SLOT.x, y: SLOT.y - 0.06, z: 0.12, a: 0, tilt: 0.4, hat, wave: crew.orders * 1.7 });
       crew.sounds.push({ event: 'slip', who: clerk });
-      if (['lunch', 'pack', 'tie'].includes(hero.state) && found < 0) crew.alarm = 0.5;
+      if (away()) crew.alarm = 0.5;
     } else if (name === 'near') {
       crew.near = true;
-      if (['lunch', 'pack', 'tie'].includes(hero.state) && found < 0) leaveLunch();
+      if (away()) leaveLunch();
     } else if (name === 'leave') crew.near = false;
     else if (name === 'grab') {
       crew.drag = crew.bar;
-      if (['lunch', 'pack', 'tie'].includes(hero.state) && found < 0) leaveLunch();
+      if (away()) leaveLunch();
     } else if (name === 'drag') crew.drag = clamp(value, 0.12, BARS.most + 0.1);
     else if (name === 'drop') crew.drag = null;
   };
@@ -557,6 +561,7 @@ export function createCrew() {
     clock += dt;
     crew.calm += dt;
     crew.bell *= Math.exp(-dt * 3.2);
+    crew.push *= Math.exp(-dt * 7);
     crew.thump = (crew.thump ?? 0) * Math.exp(-dt * 14);
     for (const who of [hero, clerk, counter]) begin(who, dt);
     let frozen = false;

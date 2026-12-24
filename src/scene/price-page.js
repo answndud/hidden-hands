@@ -18,7 +18,8 @@ export function createPrice(stage) {
   let union = createUnion(),
     place = null,
     told = '',
-    mode = '';
+    mode = '',
+    looked = 0; // 요금판을 비추는 남은 시간
   const page = {
     def,
     furnish: furnishPrice,
@@ -37,14 +38,18 @@ export function createPrice(stage) {
     frame: wide => {
       const { x } = union.hero.body,
         out = union.mode === 'work' && union.hero.state !== 'spent' ? 0 : 1;
+      if (!wide && looked > 0) return { x: 1.45, y: 2.1, tall: 0.098 }; // 스위치와 요금판 석 장
       return wide
-        ? out
+        ? out && looked <= 0
           ? { x: -0.95, y: 1.18, tall: 0.205 } // 파업하고 팻말을 접는 것을 가까이서 본다
           : { x: 0.2, y: 1.36, tall: 0.168 }
         : { x: clamp(x + 0.35 + out * 0.3, -3, 1), y: 1.45, tall: 0.14 };
     },
     flipped: () => union.flipped(),
-    step: dt => union.step(dt),
+    step(dt) {
+      looked -= dt;
+      union.step(dt);
+    },
     // 몸짓과 사건이 내는 소리: 종류, 크기, 늦추는 시간. !가 붙은 것이 사건이다
     voices: {
       grab: ['metal', 0.35],
@@ -88,6 +93,7 @@ export function createPrice(stage) {
     const on = term.getAttribute('aria-checked') !== 'true';
     term.setAttribute('aria-checked', on);
     union.on('term', on);
+    looked = 3.2;
   });
   more.addEventListener('click', () => union.on('more'));
   less.addEventListener('click', () => union.on('less'));
@@ -98,21 +104,29 @@ export function createPrice(stage) {
       return p && { x: (place.x - p.x) / place.unit, y: (place.y - p.y) / place.unit };
     },
     onTerm = r =>
-      (Math.abs(r.x - FLAG.x) < 0.75 && Math.abs(r.y - FLAG.y) < 0.4) ||
+      (Math.abs(r.x - FLAG.x) < 1.7 && Math.abs(r.y - FLAG.y) < 0.4) ||
       (Math.abs(r.y - BOARD.y) < 0.8 && PLANS.some(x => Math.abs(r.x - x) < BOARD.wide / 2)),
+    // 앞면의 단추가 비치는 자리
+    onKnob = (r, el) => {
+      const b = el.getBoundingClientRect(),
+        x = (place.x - b.left - b.width / 2) / place.unit,
+        y = (place.y - b.top - b.height / 2) / place.unit;
+      return Math.hypot(r.x - x, r.y - y) < b.width / place.unit / 2 + 0.05;
+    },
     onWheel = r => Math.abs(r.x - WHEEL.x) < WHEEL.wide / 2 + 0.15 && Math.abs(r.y - WHEEL.y) < WHEEL.r + 0.1;
   const near = on => on !== union.near && union.on(on ? 'near' : 'leave');
   addEventListener('pointerdown', e => {
     const r = !e.button && roomOf(e);
     if (!r) return;
-    if (onWheel(r)) more.click();
+    if (onKnob(r, less)) less.click();
+    else if (onWheel(r) || onKnob(r, more)) more.click();
     else if (onTerm(r)) term.click();
   });
   addEventListener('pointermove', e => {
     if (stage.now !== page || e.pointerType === 'touch') return;
     if (!stage.behind()) return near(more.contains(e.target) || term.contains(e.target));
     const r = roomOf(e),
-      hot = !!r && (onWheel(r) || onTerm(r));
+      hot = !!r && (onWheel(r) || onTerm(r) || onKnob(r, more) || onKnob(r, less));
     stage.canvas.style.cursor = hot ? 'pointer' : '';
     near(hot);
   });

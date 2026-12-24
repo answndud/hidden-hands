@@ -101,6 +101,21 @@ function start() {
   ok('수레는 길을 벗어나지 않는다', g.cart <= TRACK.zero && g.cart >= TRACK.full && cartAt(0) === TRACK.zero);
 }
 {
+  // 언제 치든, 동료를 일으키던 중이라도 오래 기다리게 하지 않는다
+  let late = 0;
+  for (let wait = 0; wait <= 24; wait += 0.5) {
+    const g = start();
+    g.seconds(1);
+    g.flipped();
+    g.seconds(wait);
+    g.on('text', '안녕하세요');
+    let t = 0;
+    while (t < 20 && !g.cells.some(c => c.tile?.state === 'set')) (g.seconds(0.1), (t += 0.1));
+    late = Math.max(late, t);
+  }
+  ok('뒤집고 언제 쳐도 첫 글자가 6.5초 안에 끼워진다', late < 6.5, `${late.toFixed(1)}초`);
+}
+{
   const g = start();
   g.on('text', '하나');
   g.seconds(6);
@@ -114,6 +129,7 @@ function start() {
   g.seconds(1);
   g.on('drop');
   ok('수레가 부딪히면 나르던 이가 떨어진다', g.states.has('porter fall'));
+  ok('떨어진 채로도 밀린 글자를 던져 올린다', (g.seconds(6), g.states.has('porter toss')));
   g.seconds(16);
   ok('주인공이 하던 일을 멈추고 내려가 일으킨다', g.helped === 1 && g.states.has('hero offer') && g.states.has('hero pat'));
   ok('둘 다 발판으로 돌아온다', g.hero.body.up === DECK.y && g.porter.body.up === DECK.y);

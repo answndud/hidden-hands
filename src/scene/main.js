@@ -150,11 +150,26 @@ function measure() {
   root.classList.add('jump');
   main.style.transform = 'none';
   stage?.size(innerWidth, innerHeight);
-  const header = readInk(document.querySelector('header'));
+  // 불을 끄면 제목은 사라지고 "영업 종료"가 된다. 뒤에 비치는 글도 그렇다
+  const header = readInk(document.querySelector('header')),
+    open = text => header.map(l => (l.text.startsWith('영업') ? { ...l, text } : l));
   pages.forEach((page, i) => {
     track.style.setProperty('--at', i);
     page.place = page.anchor();
-    page.set?.fit({ anchor: page.place, lines: [...header, ...readInk(page.section)] });
+    if (!page.set) return;
+    const said = page.section.querySelector('.said'),
+      style = getComputedStyle(said),
+      size = parseFloat(style.fontSize),
+      box = page.section.getBoundingClientRect(),
+      find = q => page.section.querySelector(q).getBoundingClientRect();
+    page.set.fit({
+      anchor: page.place,
+      lines: [...open('영업 중'), ...readInk(page.section)],
+      late: [...open('영업 종료'), ...readInk(page.section, '[data-dry], h2, .lead')],
+      say: { x: box.left + box.width / 2, y: box.top + said.offsetTop + size * 0.6, size, font: `${style.fontWeight} ${size}px ${style.fontFamily}` }, // prettier-ignore
+      find,
+      ink: q => readInk(page.section.querySelector(q), 'none'),
+    });
   });
   track.style.setProperty('--at', was);
   main.style.transform = before;
@@ -242,6 +257,8 @@ function step(dt) {
   set.look(pose, k, shot, swap?.lift);
   set.pose(page.actor, dt);
   set.point(finger, dt, over || page.near());
+  const said = page.section.querySelector('.said');
+  set.say(said.textContent, said.classList.contains('on'), dt);
 }
 // 말없이 알려 주는 것 둘. 한 번도 뒤집지 않았으면 모서리가 들썩이고, 한 화면을 오래 봤으면 다음 화면의 점이 숨을 쉰다
 function hint(dt, settled) {
