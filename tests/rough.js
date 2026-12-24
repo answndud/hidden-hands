@@ -7,6 +7,7 @@ import * as gang from '../src/scene/trial-crew.js';
 import * as trial from '../src/scene/trial.js';
 import * as union from '../src/scene/union.js';
 import * as tall from '../src/scene/typestack.js';
+import * as loft from '../src/scene/pricestack.js';
 import { random } from '../src/util.js';
 
 const RUNS = 12,
@@ -57,6 +58,7 @@ const SCENES = {
   },
 };
 SCENES['셋째 화면(세로)'] = { ...SCENES['셋째 화면'], make: () => gang.createGang('tall'), room: tall.ROOM };
+SCENES['넷째 화면(세로)'] = { ...SCENES['넷째 화면'], make: () => union.createUnion('tall'), room: loft.ROOM };
 
 for (const [name, { make, room, all, poke, left }] of Object.entries(SCENES)) {
   const bad = new Set(),

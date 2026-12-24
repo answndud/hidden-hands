@@ -1,23 +1,26 @@
-// 네 번째 장면의 연기. 하루 종일 일한 네 사람이 요금판을 붙들고 있다가, 끝내 손을 놓는다. 화면과 상관없는 계산만 한다.
-//   세 사람  쇠막대에 이어진 요금판을 들어 올린다. 들고 있는 동안에만 할인된 값이 보인다
-//   주인공   사람 수를 적은 바퀴를 0에 붙들어 둔다. 놓으면 추에 끌려 진짜 인원인 4로 돌아간다
-//   파업     그림 팻말을 들고 앞으로 나온다. 주인공이 가장 먼저 팻말을 접어 가방에 넣고, 혼자 바퀴를 되돌린다
+// 네 번째 장면의 연기. 하루 종일 일한 네 사람이 0과 요금판을 붙들고 있다가, 끝내 손을 놓는다. 화면과 상관없는 계산만 한다.
+//   세 사람  층마다 한 명씩, 지렛대로 요금판을 들어 올린다. 들고 있는 동안에만 할인된 값이 보인다
+//   주인공   밑이 둥근 커다란 0이 구르지 않게 붙들어 둔다. 놓으면 추에 끌려 네 사람만큼(4) 기운다
+//   파업     그림 팻말을 들고 앞으로 나온다. 주인공이 가장 먼저 팻말을 접어 가방에 넣고, 혼자 0을 밀어 세운다
 import { clamp, ease } from '../util.js';
 import { hands, tremble } from '../worker/moves.js';
 import { POSES } from './hero.js';
-import { BAG, BAR, barAt, LEAN, MARCH, PLANS, START, WHEEL } from './price.js';
+import { MOST, PLACES, START } from './price-letters.js';
 import { begin, go, make, put, settle, toward } from './troupe.js';
 
 const at = hands,
-  STAY = 0.34, // 막대 뒤에 서는 z
-  SIT = 0.52, // 막대에 걸터앉는 z
-  HOLD = { x: WHEEL.x + 0.02, z: 2.02 }, // 바퀴에 등을 기대는 자리
-  HAUL = 1.74, // 바퀴를 보고 당기는 자리의 z
-  TURN = (Math.PI * 2) / WHEEL.rows, // 숫자 하나의 각도
-  STROKE = (Math.PI * 2) / WHEEL.pegs, // 한 번 당기는 각도
+  BAR = { y: 0.15, z: 1 }, // 지렛대에서 손으로 잡는 자리. 바닥에서 잰다
+  STAY = 0.84, // 지렛대 뒤에 서는 z
+  SIT = 1.02, // 지렛대에 걸터앉는 z
+  WALL = 0.44, // 팻말을 기대어 둔 z
+  DEEP = 0.36, // 0의 두께 한가운데. 주인공이 붙드는 z
+  FRONT = 0.67, // 밀 때 서는 z. 0보다 앞으로 나와야 헬멧이 옆구리에 걸리지 않는다
+  STROKE = 0.25, // 한 번에 미는 만큼. 네 번 밀어야 한 사람이 준다
   HEAVY = [0.5, 0.75, 1.15], // 판의 무게. 비쌀수록 무겁다
   LATE = [0.1, 0.3, 0.55],
   LONG = 7.5; // 파업하는 시간
+// 지렛대의 가운데를 들므로 판이 오르는 높이의 반만큼 든다
+export const barAt = (h, row = 1) => BAR.y + (row / 2) * h;
 export const FOUND = { stare: 1.1, up: 3.3, tire: 9.5 };
 
 const P = {
@@ -25,28 +28,30 @@ const P = {
   low: { ...POSES.stand, y: 0.165, lean: 0.62, nod: -0.15, wide: 0.12, ahead: 0.02 },
   mid: { ...POSES.stand, y: 0.2, lean: 0.06, nod: -0.15, wide: 0.13, ahead: 0.03 },
   high: { ...POSES.stand, y: 0.31, lean: -0.02, nod: -0.25, wide: 0.13, ahead: 0 },
-  rest: { ...POSES.lean, lean: -0.1, nod: 0.3, look: 0, turn: 0, ahead: 0.11 },
-  haul: { ...POSES.stand, y: 0.28, lean: 0.12, nod: -0.2, wide: 0.11, ahead: 0.02, turn: Math.PI },
+  rest: { ...POSES.lean, y: 0.27, lean: 0.6, nod: -0.1, look: 0, turn: -Math.PI / 2, wide: 0.1, ahead: 0.13, cross: 0, ...at(0.06, -0.13, -0.14) }, // 0을 등지고, 접은 윗몸으로 둥근 옆구리를 떠받친다
+  haul: { ...POSES.stand, y: 0.3, lean: 0.03, nod: 0.1, wide: 0.09, ahead: -0.19, shrug: 0.04, turn: Math.PI / 2 },
   march: { ...POSES.stand, y: 0.3, lean: -0.03, nod: -0.08, wide: 0.09, shrug: 0.02 },
   watch: { ...POSES.stand, y: 0.3, lean: 0.06, nod: 0.15 },
 }; // prettier-ignore
-// 손이 잡은 손잡이가 한 번 당기는 길의 어디쯤인가. 바퀴에 박힌 손잡이와 함께 움직인다
-const phase = count => ((((-count * TURN) / STROKE) % 1) + 1) % 1;
+// 한 번 미는 길의 어디쯤인가
+const phase = count => (((-count / STROKE) % 1) + 1) % 1;
 const mix = (a, b, k) => Object.fromEntries(Object.keys(a).map(n => [n, a[n] + (b[n] - a[n]) * k]));
 
-export function createUnion() {
-  const lifters = PLANS.map((x, i) => {
-      const who = make({ ...P.seat }, x, SIT);
+export function createUnion(kind = 'wide') {
+  let S = PLACES[kind];
+  const lifters = S.PLANS.map(({ x, up }, i) => {
+      const who = make({ ...P.seat }, x, SIT, up);
       return Object.assign(who, { state: 'sit', i, h: 0, v: 0, tired: 0, slip: 0 });
     }),
-    hero = Object.assign(make({ ...P.rest }, HOLD.x, HOLD.z), { state: 'hold', i: 3 }),
+    hero = Object.assign(make({ ...P.rest }, S.flank(0, 0.6) - 0.3, DEEP, S.base), { state: 'hold', i: 3 }),
     all = [...lifters, hero];
   const union = {
+    kind,
     hero,
     lifters,
     all,
     annual: false,
-    count: 0, // 바퀴가 가리키는 수. 앞면의 수도 이 값을 그대로 쓴다
+    count: 0, // 0이 몇 사람만큼 기울었는가. 앞면의 0과 사람 수도 이 값을 그대로 쓴다
     speed: 0,
 
     mode: 'work', // work → strike → back → work
@@ -60,14 +65,15 @@ export function createUnion() {
     calm: 0,
     sounds: [],
     // 팻말. k는 손에 든 정도
-    signs: all.map((_, i) => ({ x: LEAN[i], y: 0, z: 0.3, tilt: -0.2, k: 0, wave: 0 })),
+    signs: all.map((_, i) => ({ x: S.LEAN[i], y: 0, z: WALL, tilt: -0.2, k: 0, wave: 0 })),
   };
   const { signs } = union,
     wanted = () => union.annual || union.show;
   let clock = 0,
     met = false,
     found = -1,
-    doubt = 0; // 바퀴를 놓친 뒤의 시간
+    doubt = 0, // 다 함께 외친 시간
+    knocked = false; // 놓친 0이 옆 단추의 기둥에 부딪혔다
 
   const enter = (who, state) => {
     who.state = state;
@@ -81,6 +87,11 @@ export function createUnion() {
       body.vx *= Math.exp(-dt * 9);
       body.vz *= Math.exp(-dt * 9);
     },
+    planX = who => S.PLANS[who.i].x,
+    // 손의 높이는 제가 선 층의 바닥에서 잰다
+    grip = (who, i, x, y, z, dt, open) => put(who, i, x, y + who.body.up, z, dt, open),
+    // 0을 붙들 때 서는 자리. y는 몸이 닿는 높이
+    beside = (gap, y = 0.6) => S.flank(union.count, y) - gap,
     walk = (who, x, z, dt, most = 1.3) => {
       const far = go(who, x, z, dt, most);
       who.body.stride = 0.15;
@@ -90,15 +101,18 @@ export function createUnion() {
 
   /* ---------- 요금판 ---------- */
   const bar = (who, dt) => {
-    for (const s of [0, 1]) put(who, s, PLANS[who.i] + (s ? -0.2 : 0.2), barAt(who.h), BAR.z, dt);
+    for (const s of [0, 1]) {
+      const x = s ? -0.2 : 0.2; // 지렛대는 굴대 쪽이 낮다
+      grip(who, s, planX(who) + x, barAt(who.h, S.BOARD.row) - (x * S.BOARD.row * who.h) / S.LEVER.long, BAR.z, dt);
+    }
   };
   const actLifter = {
     // 막대에 걸터앉아 고개를 떨구고 있다
     sit(who, t, dt) {
       const { body, i } = who,
-        far = go(who, PLANS[i], SIT, dt, 1.2),
+        far = go(who, planX(who), SIT, dt, 1.2),
         r = (t + i * 3.1) % 11;
-      if (far > 0.1) body.set({ ...POSES.stand, turn: toward(who, PLANS[i], SIT) });
+      if (far > 0.1) body.set({ ...POSES.stand, turn: toward(who, planX(who), SIT) });
       else {
         body.set({ ...P.seat, turn: 0, shrug: breath(1.5, 0.014, i), nod: 0.62 + breath(1.5, 0.06, i) });
         // 어깨를 두드린다
@@ -109,7 +123,7 @@ export function createUnion() {
     },
     // 막대를 넘어 서서 허리를 굽혀 잡는다
     grab(who, t, dt) {
-      const far = go(who, PLANS[who.i], STAY, dt, 1.4);
+      const far = go(who, planX(who), STAY, dt, 1.4);
       who.body.set({ ...P.low, turn: 0 });
       if (far < 0.06) bar(who, dt);
       if (t > 0.35 && far < 0.05) enter(who, 'lift');
@@ -174,11 +188,11 @@ export function createUnion() {
         halt(who, dt);
         // 옆 사람이 손을 놓는 것을 본다
         if (who.h > 0) (stance(who), bar(who, dt));
-        else who.body.set({ ...P.watch, turn: 0, look: who.i === 2 ? 0.6 : -1.1 });
+        else who.body.set({ ...P.watch, turn: 0, look: 0.2, nod: who.i === 2 ? 0.1 : 0.55 });
         return;
       }
       const sign = signs[who.i],
-        far = walk(who, LEAN[who.i], 0.72, dt, 1.5);
+        far = walk(who, S.LEAN[who.i], WALL + 0.42, dt, 1.5);
       if (far > 0.12) return;
       who.body.set({ ...POSES.stand, turn: Math.PI, lean: 0.3, nod: 0.3 });
       take(who, sign, dt);
@@ -191,19 +205,19 @@ export function createUnion() {
         const seen = union.t > 0.6 + (2 - who.i) * 0.35;
         who.body.set({
           ...P.watch,
-          turn: seen ? toward(who, union.hero.body.x, union.hero.body.z) * 0.6 : 0,
-          look: seen ? -0.35 : 0,
-          nod: 0.12,
+          turn: seen ? toward(who, hero.body.x, hero.body.z) * 0.6 : 0,
+          look: seen ? 0.35 : 0,
+          nod: seen ? peer(who) : 0.12,
         });
         return carry(who, signs[who.i], 0, dt);
       }
       march(who, t, dt);
     },
-    // 주인공이 혼자 바퀴를 돌리는 것을 보다가, 팻말을 내리고 한 명씩 돌아간다
+    // 주인공이 혼자 0을 미는 것을 보다가, 팻말을 내리고 한 명씩 돌아간다
     doubt(who, t, dt) {
       const { body, i } = who,
         sign = signs[i];
-      body.set({ ...P.watch, turn: toward(who, WHEEL.x, 1.8) * 0.75, nod: 0.05, look: 0.1 });
+      body.set({ ...P.watch, turn: toward(who, S.ZERO.x, 0.6) * 0.75, nod: peer(who), look: 0.1 });
       halt(who, dt);
       if (t < who.wait) return carry(who, sign, 0, dt);
       if (t < who.wait + 1.1) {
@@ -212,18 +226,20 @@ export function createUnion() {
         return carry(who, sign, 0, dt);
       }
       if (sign.k > 0) {
-        const far = sign.k === 1 ? walk(who, LEAN[i], 0.72, dt, 1.1) : 0;
+        const far = sign.k === 1 ? walk(who, S.LEAN[i], WALL + 0.42, dt, 1.1) : 0;
         if (far > 0.12) return carry(who, sign, 0, dt);
         body.set({ ...POSES.stand, turn: Math.PI, lean: 0.3, nod: 0.45 });
         if (Math.cos(body.now.turn) > -0.98 || far > 0.05) return carry(who, sign, 0, dt);
         return take(who, sign, dt, -1);
       }
-      if (walk(who, PLANS[i], 1.0, dt, 1.1) < 0.12) enter(who, 'sit');
+      if (walk(who, planX(who), SIT, dt, 1.1) < 0.12) enter(who, 'sit');
     },
   };
+  // 주인공이 있는 층을 내려다보거나 올려다보는 고개
+  const peer = who => clamp((who.body.up - S.base) * 0.12, -0.45, 0.45);
   // 막대의 높이에 맞춘 자세
   function stance(who) {
-    go(who, PLANS[who.i], STAY, 1 / 120, 1);
+    go(who, planX(who), STAY, 1 / 120, 1);
     const { h } = who;
     who.body.set({ ...(h < 0.5 ? mix(P.low, P.mid, h * 2) : mix(P.mid, P.high, h * 2 - 1)), turn: 0 });
   }
@@ -231,13 +247,13 @@ export function createUnion() {
   /* ---------- 팻말 ---------- */
   function take(who, sign, dt, way = 1) {
     sign.k = clamp(sign.k + way * dt * 2.4, 0, 1);
-    sign.x += (LEAN[who.i] - sign.x) * Math.min(1, dt * 10);
+    sign.x += (S.LEAN[who.i] - sign.x) * Math.min(1, dt * 10);
     sign.held = false;
     const { body } = who;
-    go(who, LEAN[who.i], 0.68, dt, 1);
-    put(who, 0, sign.x - 0.02, 0.36, 0.46, dt);
-    put(who, 1, sign.x + 0.02, 0.45, 0.46, dt);
-    sign.z = 0.3 + ease(sign.k) * (body.z - 0.24 - 0.3);
+    go(who, S.LEAN[who.i], WALL + 0.38, dt, 1);
+    grip(who, 0, sign.x - 0.02, 0.36, WALL + 0.16, dt);
+    grip(who, 1, sign.x + 0.02, 0.45, WALL + 0.16, dt);
+    sign.z = WALL + ease(sign.k) * (body.z - 0.24 - WALL);
     sign.y = ease(sign.k) * 0.1;
     sign.tilt = -0.2 * (1 - sign.k);
   }
@@ -253,73 +269,81 @@ export function createUnion() {
     sign.z += (z - sign.z) * f;
     sign.y += (0.12 + pump * 0.1 + body.hop - sign.y) * f;
     sign.tilt = breath(3.4, 0.06, who.i * 1.7) * (pump ? 1 : 0.2);
-    put(who, 0, sign.x, sign.y + 0.3, sign.z, dt);
-    put(who, 1, sign.x, sign.y + 0.41, sign.z, dt);
+    grip(who, 0, sign.x, sign.y + 0.3, sign.z, dt);
+    grip(who, 1, sign.x, sign.y + 0.41, sign.z, dt);
   }
   function march(who, t, dt) {
     const { body, i } = who,
       sign = signs[i],
-      far = walk(who, MARCH.x[i], MARCH.z, dt, 1.25);
+      far = i < 3 ? walk(who, planX(who), S.MARCH.deck, dt, 1.25) : walk(who, S.MARCH.x, S.MARCH.z, dt, 1.25);
     if (far > 0.14) return carry(who, sign, 0, dt);
     // 넷이 박자를 맞춰 팻말을 들었다 놓는다. 발도 번갈아 구른다
     const beat = clock * 4.6 + i * 0.12,
       up = Math.max(0, Math.sin(beat));
-    body.set({ ...P.march, turn: (i - 1.5) * 0.06, look: 0, y: 0.3 + up * 0.015 });
+    body.set({ ...P.march, turn: i < 3 ? 0.06 : -0.06, look: 0, y: 0.3 + up * 0.015 });
     who.lift = [Math.max(0, Math.sin(beat * 0.5)) * 0.06, Math.max(0, -Math.sin(beat * 0.5)) * 0.06];
     // 앞면에서 누가 만지면 고개를 젓는다
     if (union.calm < 1.1 && union.t > 3) body.set({ look: Math.sin(union.calm * 15) * 0.55 });
     carry(who, sign, up, dt);
   }
 
-  /* ---------- 바퀴 ---------- */
-  // 바퀴에 박힌 손잡이를 잡아 아래로 당긴다
-  const pegs = dt => {
-    const k = phase(union.count),
-      a = WHEEL.grip + k * STROKE;
-    for (const s of [0, 1]) {
-      const far = WHEEL.r + WHEEL.out;
-      put(hero, s, WHEEL.x + (s ? 0.21 : -0.21), WHEEL.y - far * Math.sin(a), WHEEL.z + far * Math.cos(a), dt);
-    }
+  /* ---------- 0 ---------- */
+  // 두 손바닥으로 0의 옆구리를 민다
+  const palms = dt => {
+    grip(hero, 0, S.flank(union.count, 0.5) - 0.02, 0.5, DEEP + 0.05, dt, true);
+    grip(hero, 1, S.flank(union.count, 0.6) + 0.02, 0.6, DEEP + 0.13, dt, true);
   };
   const actHero = {
-    // 등으로 기대어 0에 붙들어 둔다. 가끔 조금 밀리면 발로 버틴다
+    // 등으로 기대어 0명에 붙들어 둔다. 가끔 조금 밀리면 발로 버틴다
     hold(t, dt) {
       const { body } = hero,
-        far = go(hero, HOLD.x, HOLD.z, dt, 1.2),
+        x = beside(0.13),
+        far = go(hero, x, DEEP, dt, 1.2),
         r = t % 12;
-      body.set({ ...P.rest, turn: far > 0.2 ? toward(hero, HOLD.x, HOLD.z) : 0, shrug: breath(1.6, 0.012), nod: 0.3 + breath(1.6, 0.05) });
+      body.set({ ...P.rest, nod: -0.1 + breath(1.6, 0.05), shrug: breath(1.6, 0.012) });
+      if (far > 0.2) body.set({ turn: toward(hero, x, DEEP) });
       if (r > 3 && r < 5) {
         const wipe = Math.sin((r - 3) * 7) * 0.045; // 땀을 닦는다
-        body.set({ nod: 0.15, look: 0.1 - wipe, rx: -0.01 + wipe, ry: 0.2, rz: 0.12 });
+        body.set({ nod: 0.15, look: 0.5 - wipe, rx: -0.01 + wipe, ry: 0.2, rz: 0.12 });
       }
-      if (r > 6.5 && r < 9.5) body.set({ look: 1.2, nod: 0.05 }); // 지는 해를 본다
-      if (r > 9.8 && r < 11.2) body.set({ y: 0.26, lean: -0.02, nod: 0.45, wide: 0.12, ahead: 0.16, shrug: 0.03 + tremble(clock, 0.006) }); // 바퀴가 밀린다
-      if (union.near) body.set({ look: -0.9, nod: -0.05, shrug: 0.03, y: 0.265, ahead: 0.15 });
+      if (r > 6.5 && r < 9.5) body.set({ look: 1.1, nod: 0.05 }); // 이쪽을 본다
+      // 0이 조금 밀려온다. 이를 악물고 되민다. 앞면의 0도 이만큼 기운다
+      const slip = r > 9.6 && r < 11.4 ? Math.sin(((r - 9.6) / 1.8) * Math.PI) : 0;
+      if (slip) body.set({ y: 0.235, lean: 0.74, nod: 0.1, ahead: 0.19, shrug: 0.03 + tremble(clock, 0.006) });
+      if (!union.kick && union.count < 0.4) union.count += (slip * 0.36 - union.count) * Math.min(1, dt * 8);
+      if (union.near) body.set({ look: 0.9, nod: -0.05, shrug: 0.03, y: 0.265, ahead: 0.17 });
       if (union.count > 0.4) enter(hero, 'toss');
     },
-    // 바퀴가 돌며 등을 떠밀어 올렸다
+    // 0이 굴러와 등을 떠밀었다
     toss(t, dt) {
       const { body } = hero;
-      if (t - dt <= 0) ((body.vh = 2.1), (body.vz = 1.1), union.sounds.push({ event: 'toss', who: hero }));
+      if (t - dt <= 0) ((body.vh = 1.9), (body.vx = -1.5), (body.vz = 0.25), union.sounds.push({ event: 'toss', who: hero }));
       body.vz *= Math.exp(-dt * 3);
       body.vx *= Math.exp(-dt * 3);
       body.slip = 1;
-      body.set({ ...(t < 0.35 ? POSES.flail : POSES.rise), turn: 0, lean: 0.5 });
+      body.set({ ...(t < 0.35 ? POSES.flail : POSES.rise), turn: -Math.PI / 2, lean: 0.5 });
       if (t > 0.62) ((body.slip = 0), enter(hero, 'haul'));
     },
-    // 돌아서서 두 손으로 당긴다
+    // 돌아서서 두 손으로 밀어 세운다
     haul(t, dt) {
       const { body } = hero,
-        far = go(hero, WHEEL.x, HAUL, dt, 2.4),
-        k = phase(union.count);
-      if (far > 0.12) return void ((hero.t = 0), body.set({ ...POSES.run, turn: toward(hero, WHEEL.x, HAUL) }));
-      body.set({ ...P.haul, y: 0.3 - k * 0.07, lean: 0.14 - k * 0.12, nod: -0.25 + k * 0.2 });
-      pegs(dt);
+        k = phase(union.count),
+        x = beside(0.15 - Math.sin(k * Math.PI) * 0.03),
+        far = Math.abs(body.x - x) + Math.abs(body.z - FRONT);
+      go(hero, x, FRONT, dt, 2.4);
+      if (far > 0.2)
+        return void ((hero.t = Math.min(hero.t, 0.2)), body.set({ ...POSES.run, turn: far > 0.4 ? toward(hero, x, FRONT) : Math.PI / 2 }));
+      body.set({
+        ...P.haul,
+        y: 0.29 - k * 0.03,
+        lean: 0.24 + Math.sin(k * Math.PI) * 0.22,
+        nod: 0.05 + k * 0.4,
+        shrug: 0.04 + tremble(clock, 0.005),
+      });
+      palms(dt);
       const slow = union.mode === 'back' ? 0.62 : 1;
       if (t > 0.25) {
-        const v = (0.1 + Math.sin(k * Math.PI) * 0.95) * slow;
-        union.count = Math.max(0, union.count - (v * 2.1 * dt) / TURN);
-
+        union.count = Math.max(0, union.count - (0.15 + Math.sin(k * Math.PI) * 1.2) * slow * dt);
         union.speed = 0;
         union.tired += dt * 0.012;
       }
@@ -329,33 +353,33 @@ export function createUnion() {
         if (union.mode === 'back') mode('work');
       }
     },
-    // 다 되돌렸다. 바퀴에 이마를 대고 숨을 고른다
+    // 다 세웠다. 0에 이마를 대고 숨을 고른다
     spent(t, dt) {
-      go(hero, WHEEL.x, HAUL + 0.02, dt, 1);
-      hero.body.set({ ...P.haul, y: 0.27, lean: 0.22, nod: 0.55, shrug: breath(3, 0.025) });
-      if (t < 1.8) pegs(dt);
+      go(hero, beside(0.11), FRONT, dt, 1);
+      hero.body.set({ ...P.haul, y: 0.28, lean: 0.3, nod: 0.6, ahead: -0.13, shrug: breath(3, 0.025) });
+      if (t < 1.8) palms(dt);
       if (t > 2.4) enter(hero, 'hold');
     },
     /* 파업 */
-    // 셋이 나서는 것을 본다. 한 번 바퀴를 돌아보고, 손을 뗀다
+    // 셋이 나서는 것을 본다. 한 번 0을 돌아보고, 손을 뗀다
     look(t, dt) {
       const { body } = hero;
-      go(hero, HOLD.x, HOLD.z, dt, 1);
-      body.set({ ...P.rest, look: t < 1.7 ? 1.15 : -0.35, nod: t < 1.7 ? 0 : 0.35 });
+      go(hero, beside(0.13), DEEP, dt, 1);
+      body.set({ ...P.rest, look: t < 1.7 ? 0.5 : 1.3, nod: t < 1.7 ? (S.base ? 0.5 : -0.35) : 0.1 });
       if (t > 2.6) {
-        body.set({ ...POSES.stand, turn: 0 });
-        body.vz = 0.8;
+        body.set({ ...POSES.stand, turn: -0.9 });
+        body.vz = 1.2;
         enter(hero, 'let');
       }
     },
     let(t, dt) {
-      const far = go(hero, HOLD.x + 0.25, HOLD.z + 0.35, dt, 1);
-      hero.body.set({ ...POSES.stand, turn: far > 0.2 ? 0.4 : Math.PI + 0.35, nod: -0.25 }); // 돌아서서 바퀴가 4로 가는 것을 본다
+      const far = go(hero, S.flank(START, 0.6) - 0.5, 1.75, dt, 1.4);
+      hero.body.set({ ...POSES.stand, turn: far > 0.5 ? -0.5 : 2.4, nod: -0.4 }); // 돌아서서 0이 기우는 것을 올려다본다
       if (t > 2) enter(hero, union.folded ? 'idle' : 'fetch');
     },
     fetch(t, dt) {
       const sign = signs[3];
-      if (sign.k <= 0 && walk(hero, LEAN[3], 0.72, dt, 1.5) > 0.12) return;
+      if (sign.k <= 0 && walk(hero, S.LEAN[3], WALL + 0.42, dt, 1.5) > 0.12) return;
       hero.body.set({ ...POSES.stand, turn: Math.PI, lean: 0.3, nod: 0.3 });
       take(hero, sign, dt);
       if (sign.k >= 1) enter(hero, 'march');
@@ -363,17 +387,17 @@ export function createUnion() {
     march: (t, dt) => march(hero, t, dt),
     // 팻말은 이미 가방에 있다. 다음부터는 곁에 서 있기만 한다
     idle(t, dt) {
-      if (walk(hero, MARCH.x[3], MARCH.z, dt, 1.2) < 0.14)
+      if (walk(hero, S.MARCH.x, S.MARCH.z, dt, 1.2) < 0.14)
         hero.body.set({ ...POSES.stand, turn: 0.2, nod: 0.2, shrug: breath(1.6, 0.012) });
     },
-    // 팔을 내리고 바퀴의 4를 한참 돌아본다
+    // 팔을 내리고 기운 0을 한참 돌아본다
     turn(t, dt) {
       const { body } = hero,
         sign = signs[3];
       halt(hero, dt);
-      const face = toward(hero, WHEEL.x, 1.5);
+      const face = toward(hero, S.ZERO.x, 0.4);
       if (t < 0.9) body.set({ ...POSES.stand, turn: 0, nod: 0.4 });
-      else body.set({ ...POSES.stand, turn: face * 0.8, look: face * 0.2, nod: -0.12 });
+      else body.set({ ...POSES.stand, turn: face * 0.8, look: face * 0.2, nod: -0.35 });
       if (union.folded < 2) carry(hero, sign, 0, dt);
       if (t > 2.7) enter(hero, union.folded < 2 ? 'fold' : 'haul');
     },
@@ -381,8 +405,8 @@ export function createUnion() {
     fold(t, dt) {
       const { body } = hero,
         sign = signs[3];
-      walk(hero, BAG.x + 0.32, BAG.z + 0.18, dt, 1);
-      if (Math.hypot(body.x - BAG.x - 0.32, body.z - BAG.z - 0.18) > 0.15) {
+      walk(hero, S.BAG.x + 0.32, S.BAG.z + 0.18, dt, 1);
+      if (Math.hypot(body.x - S.BAG.x - 0.32, body.z - S.BAG.z - 0.18) > 0.15) {
         hero.t = 0;
         return carry(hero, sign, 0, dt);
       }
@@ -396,7 +420,7 @@ export function createUnion() {
       sign.z += (cz - sign.z) * f;
       sign.y += (0.4 - sign.y) * f;
       sign.tilt *= 1 - f;
-      for (const s of [0, 1]) put(hero, s, cx + (s ? -0.09 : 0.09) * (1 - k * 0.5), 0.4, cz + (s ? -0.04 : 0.04), dt);
+      for (const s of [0, 1]) grip(hero, s, cx + (s ? -0.09 : 0.09) * (1 - k * 0.5), 0.4, cz + (s ? -0.04 : 0.04), dt);
       if (t > 2.1) enter(hero, 'stow');
     },
     // 도시락이 든 가방에 넣고 덮개를 토닥인다
@@ -404,31 +428,32 @@ export function createUnion() {
       const { body } = hero,
         sign = signs[3],
         k = ease(clamp(t / 0.6, 0, 1));
-      go(hero, BAG.x + 0.24, BAG.z + 0.14, dt, 1);
+      go(hero, S.BAG.x + 0.24, S.BAG.z + 0.14, dt, 1);
       body.set({ ...POSES.stand, turn: -0.95, y: 0.2, lean: 0.62, nod: 0.45 });
-      sign.x += (BAG.x - sign.x) * k * 0.2;
-      sign.z += (BAG.z - sign.z) * k * 0.2;
+      sign.x += (S.BAG.x - sign.x) * k * 0.2;
+      sign.z += (S.BAG.z - sign.z) * k * 0.2;
       sign.y += (0.17 - sign.y) * k * 0.2;
       const pat = t > 0.75 ? Math.abs(Math.sin((t - 0.75) * 7)) * 0.05 : 0;
-      put(hero, 1, BAG.x + 0.09, 0.27 + pat, BAG.z + 0.05, dt, t > 0.7);
+      grip(hero, 1, S.BAG.x + 0.09, 0.27 + pat, S.BAG.z + 0.05, dt, t > 0.7);
       if (t > 0.65) union.folded = 2;
       if (t > 1.8) enter(hero, 'haul');
     },
   };
 
-  function rollWheel(dt) {
+  function roll(dt) {
     const { state } = hero;
-    if (state === 'haul' && hero.hands[0].k > 0.5) return;
+    if (state === 'haul' && hero.t > 0.25) return;
     if (union.kick) {
-      // 앞에서 한 칸 돌렸다
+      // 앞에서 한 칸 굴렸다
       union.count += (union.kick - union.count) * Math.min(1, dt * 16);
       if (Math.abs(union.kick - union.count) < 0.02) ((union.count = union.kick), (union.kick = 0));
       return;
     }
     if (['let', 'fetch', 'march', 'idle', 'turn', 'fold', 'stow'].includes(state)) {
-      // 추에 끌려 진짜 수로 돌아가고, 몇 번 흔들리다 선다
-      union.speed += ((START - union.count) * 5 - union.speed * 1.5) * dt;
-      union.count = clamp(union.count + union.speed * dt, 0, 5.2);
+      // 추에 끌려 진짜 수만큼 기울고, 몇 번 흔들리다 선다
+      union.speed += ((START - union.count) * 4 - union.speed * 1.7) * dt;
+      union.count = clamp(union.count + union.speed * dt, 0, MOST + 0.2);
+      if (!knocked && union.count > START) ((knocked = true), union.sounds.push({ event: 'lean', who: hero }));
       return;
     }
     if (state !== 'hold') return;
@@ -448,12 +473,13 @@ export function createUnion() {
   }
   function lead(dt) {
     union.t += dt;
+    if (union.mode === 'work') knocked = false;
     if (union.mode === 'work') {
       union.tired += dt * 0.0025; // 가만히 두어도 지친다
       if (union.tired >= 1 && hero.state === 'hold') strike();
     } else if (union.mode === 'strike') {
       // 놓은 판은 떨어진다
-      const lined = all.every(w => ['march', 'idle'].includes(w.state) && w.body.z > MARCH.z - 0.25);
+      const lined = all.every(w => ['march', 'idle'].includes(w.state) && w.body.z > (w === hero ? S.MARCH.z : S.MARCH.deck) - 0.25);
       if (lined) doubt += dt;
       if (doubt > LONG) {
         doubt = 0;
@@ -477,7 +503,7 @@ export function createUnion() {
   function caught(t) {
     if (t > FOUND.up) return false;
     const seen = i => t > FOUND.stare + i * 0.32;
-    hero.body.set({ ...P.rest, look: 0, nod: seen(0) ? -0.12 : 0.35, shrug: seen(0) ? 0.03 : 0 });
+    hero.body.set({ ...P.rest, look: seen(0) ? 1.3 : 0, nod: seen(0) ? -0.12 : 0.35, shrug: seen(0) ? 0.03 : 0 });
     lifters.forEach((who, i) => who.body.set({ ...P.seat, turn: 0, nod: seen(3 - i) ? -0.12 : 0.62, shrug: seen(3 - i) ? 0.025 : 0 }));
     return true;
   }
@@ -495,7 +521,7 @@ export function createUnion() {
       union.push[event === 'more' ? 0 : 1] = 1;
       if (union.mode !== 'work') return;
       const from = union.kick || Math.round(union.count),
-        to = clamp(from + (event === 'more' ? 1 : -1), 0, 5);
+        to = clamp(from + (event === 'more' ? 1 : -1), 0, MOST);
       if (event === 'more') union.tired += 0.08;
       if (to === 0) union.count = Math.min(union.count, 0.3);
       else union.kick = to;
@@ -533,7 +559,7 @@ export function createUnion() {
       lead(dt);
       for (const who of lifters) actLifter[who.state](who, who.t, dt);
       actHero[hero.state](hero.t, dt);
-      rollWheel(dt);
+      roll(dt);
     }
     for (const who of all) {
       const { body } = who;
@@ -541,6 +567,23 @@ export function createUnion() {
       body.step(dt);
       if (who.lift) body.feet.forEach((f, i) => (f.y = who.lift[i]));
     }
+  };
+  // 화면을 돌려 구도가 바뀌면, 하던 일은 그대로 두고 자리만 옮긴다
+  union.fit = to => {
+    if (to === union.kind) return;
+    const was = S;
+    S = PLACES[(union.kind = to)];
+    const flank = p => p.flank(union.count, 0.6),
+      move = (who, x, up) => {
+        const [dx, dy] = [x - who.body.x, up - who.body.up];
+        for (const h of who.hands) if (h.k) ((h.x += dx), (h.y += dy));
+        Object.assign(who.body, { x, up });
+        who.body.plant();
+      };
+    signs.forEach((sign, i) => (sign.x += S.LEAN[i] - was.LEAN[i]));
+    lifters.forEach((who, i) => move(who, who.body.x + S.PLANS[i].x - was.PLANS[i].x, S.PLANS[i].up));
+    const by = ['hold', 'toss', 'haul', 'spent', 'look', 'let'].includes(hero.state) ? flank(S) - flank(was) : S.MARCH.x - was.MARCH.x;
+    move(hero, hero.body.x + by, S.base);
   };
   union.focus = () => hero.body.x;
   return union;
