@@ -6,7 +6,7 @@ import { clamp, ease } from '../util.js';
 import { hands, tremble } from '../worker/moves.js';
 import { POSES } from './hero.js';
 import { MOST, PLACES, START } from './price-letters.js';
-import { begin, go, make, put, settle, toward } from './troupe.js';
+import { begin, freeze, go, make, put, settle, toward } from './troupe.js';
 
 const at = hands,
   BAR = { y: 0.15, z: 1 }, // 지렛대에서 손으로 잡는 자리. 바닥에서 잰다
@@ -65,7 +65,7 @@ export function createUnion(kind = 'wide') {
     calm: 0,
     sounds: [],
     // 팻말. k는 손에 든 정도
-    signs: all.map((_, i) => ({ x: S.LEAN[i], y: 0, z: WALL, tilt: -0.2, k: 0, wave: 0 })),
+    signs: all.map((_, i) => ({ x: S.LEAN[i], y: 0, z: WALL, tilt: -0.2, k: 0 })),
   };
   const { signs } = union,
     wanted = () => union.annual || union.show;
@@ -137,7 +137,7 @@ export function createUnion(kind = 'wide') {
       const to = t < 0.45 * heavy + 0.15 ? 0.5 : t < 0.95 * heavy + 0.3 ? 0.46 : 1;
       who.v += ((to - who.h) * 13 - who.v) * Math.min(1, dt * (7 / heavy));
       who.h = clamp(who.h + who.v * dt, 0, 1.03);
-      stance(who);
+      stance(who, dt);
       body.set({ shrug: 0.03 + tremble(clock + i, 0.006 * heavy), roll: tremble(clock + i, 0.018 * heavy, 0.4) });
       bar(who, dt);
       union.tired += dt * 0.012 * heavy;
@@ -154,7 +154,7 @@ export function createUnion(kind = 'wide') {
       const to = who.slip ? 0.45 : 1 - ease(who.tired) * 0.24;
       who.v += ((to - who.h) * 11 - who.v) * Math.min(1, dt * 9);
       who.h = clamp(who.h + who.v * dt + tremble(clock + i, who.tired * 0.0012), 0, 1.03);
-      stance(who);
+      stance(who, dt);
       body.set({
         shrug: 0.02 + tremble(clock + i, 0.004 + who.tired * 0.012),
         roll: tremble(clock + i, 0.008 + who.tired * 0.03, 0.4),
@@ -171,13 +171,13 @@ export function createUnion(kind = 'wide') {
         union.sounds.push({ event: 'clang', who });
         enter(who, 'pant');
       } else if (wanted() && who.h > 0.3) enter(who, 'lift');
-      stance(who);
+      stance(who, dt);
       bar(who, dt);
     },
     // 무릎을 짚고 헐떡인다
-    pant(who, t) {
+    pant(who, t, dt) {
       who.body.set({ ...POSES.knees, turn: 0, shrug: Math.sin(t * 8) * 0.02, lean: 0.62 + Math.sin(t * 8) * 0.05 });
-      who.tired = Math.max(0, who.tired - 0.004);
+      who.tired = Math.max(0, who.tired - dt * 0.48);
       if (wanted()) return t > 0.3 && enter(who, 'grab');
       if (t > 1.4 + who.i * 0.3) enter(who, 'sit');
     },
@@ -187,7 +187,7 @@ export function createUnion(kind = 'wide') {
       if (t < who.wait) {
         halt(who, dt);
         // 옆 사람이 손을 놓는 것을 본다
-        if (who.h > 0) (stance(who), bar(who, dt));
+        if (who.h > 0) (stance(who, dt), bar(who, dt));
         else who.body.set({ ...P.watch, turn: 0, look: 0.2, nod: who.i === 2 ? 0.1 : 0.55 });
         return;
       }
@@ -238,8 +238,8 @@ export function createUnion(kind = 'wide') {
   // 주인공이 있는 층을 내려다보거나 올려다보는 고개
   const peer = who => clamp((who.body.up - S.base) * 0.12, -0.45, 0.45);
   // 막대의 높이에 맞춘 자세
-  function stance(who) {
-    go(who, planX(who), STAY, 1 / 120, 1);
+  function stance(who, dt) {
+    go(who, planX(who), STAY, dt, 1);
     const { h } = who;
     who.body.set({ ...(h < 0.5 ? mix(P.low, P.mid, h * 2) : mix(P.mid, P.high, h * 2 - 1)), turn: 0 });
   }
@@ -342,12 +342,13 @@ export function createUnion(kind = 'wide') {
       });
       palms(dt);
       const slow = union.mode === 'back' ? 0.62 : 1;
-      if (t > 0.25) {
+      // 미는 중에 앞에서 또 누르면 그 한 칸부터 구른다
+      if (t > 0.25 && !union.kick) {
         union.count = Math.max(0, union.count - (0.15 + Math.sin(k * Math.PI) * 1.2) * slow * dt);
         union.speed = 0;
         union.tired += dt * 0.012;
       }
-      if (union.count <= 0.001) {
+      if (union.count <= 0.001 && !union.kick) {
         union.count = 0;
         enter(hero, union.mode === 'back' ? 'spent' : 'hold');
         if (union.mode === 'back') mode('work');
@@ -427,12 +428,13 @@ export function createUnion(kind = 'wide') {
     stow(t, dt) {
       const { body } = hero,
         sign = signs[3],
-        k = ease(clamp(t / 0.6, 0, 1));
+        k = ease(clamp(t / 0.6, 0, 1)),
+        f = Math.min(1, k * dt * 24);
       go(hero, S.BAG.x + 0.24, S.BAG.z + 0.14, dt, 1);
       body.set({ ...POSES.stand, turn: -0.95, y: 0.2, lean: 0.62, nod: 0.45 });
-      sign.x += (S.BAG.x - sign.x) * k * 0.2;
-      sign.z += (S.BAG.z - sign.z) * k * 0.2;
-      sign.y += (0.17 - sign.y) * k * 0.2;
+      sign.x += (S.BAG.x - sign.x) * f;
+      sign.z += (S.BAG.z - sign.z) * f;
+      sign.y += (0.17 - sign.y) * f;
       const pat = t > 0.75 ? Math.abs(Math.sin((t - 0.75) * 7)) * 0.05 : 0;
       grip(hero, 1, S.BAG.x + 0.09, 0.27 + pat, S.BAG.z + 0.05, dt, t > 0.7);
       if (t > 0.65) union.folded = 2;
@@ -442,7 +444,7 @@ export function createUnion(kind = 'wide') {
 
   function roll(dt) {
     const { state } = hero;
-    if (state === 'haul' && hero.t > 0.25) return;
+    if (state === 'haul' && hero.t > 0.25 && !union.kick) return;
     if (union.kick) {
       // 앞에서 한 칸 굴렸다
       union.count += (union.kick - union.count) * Math.min(1, dt * 16);
@@ -476,7 +478,7 @@ export function createUnion(kind = 'wide') {
     if (union.mode === 'work') knocked = false;
     if (union.mode === 'work') {
       union.tired += dt * 0.0025; // 가만히 두어도 지친다
-      if (union.tired >= 1 && hero.state === 'hold') strike();
+      if (union.tired >= 1 && ['hold', 'haul'].includes(hero.state)) strike();
     } else if (union.mode === 'strike') {
       // 놓은 판은 떨어진다
       const lined = all.every(w => ['march', 'idle'].includes(w.state) && w.body.z > (w === hero ? S.MARCH.z : S.MARCH.deck) - 0.25);
@@ -516,6 +518,7 @@ export function createUnion(kind = 'wide') {
     if (event === 'term') {
       if (union.annual === value) return;
       union.annual = value;
+      if (found > FOUND.up) union.show = false; // 이제부터는 시키는 대로 한다
       if (union.mode === 'work') union.tired += 0.07;
     } else if (event === 'more' || event === 'less') {
       union.push[event === 'more' ? 0 : 1] = 1;
@@ -523,15 +526,15 @@ export function createUnion(kind = 'wide') {
       const from = union.kick || Math.round(union.count),
         to = clamp(from + (event === 'more' ? 1 : -1), 0, MOST);
       if (event === 'more') union.tired += 0.08;
+      union.kick = to;
       if (to === 0) union.count = Math.min(union.count, 0.3);
-      else union.kick = to;
     }
   };
   union.flipped = () => {
     if (met) return;
     met = true;
     if (union.mode === 'work' && !union.annual && hero.state === 'hold' && !union.strikes)
-      ((found = 0), union.sounds.push({ event: 'found', who: hero }));
+      ((found = 0), all.forEach(freeze), union.sounds.push({ event: 'found', who: hero }));
   };
 
   union.step = dt => {
@@ -585,6 +588,5 @@ export function createUnion(kind = 'wide') {
     const by = ['hold', 'toss', 'haul', 'spent', 'look', 'let'].includes(hero.state) ? flank(S) - flank(was) : S.MARCH.x - was.MARCH.x;
     move(hero, hero.body.x + by, S.base);
   };
-  union.focus = () => hero.body.x;
   return union;
 }

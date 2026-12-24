@@ -20,6 +20,7 @@ export function createSound(button) {
     counts = {}, // 종류마다 몇 번 냈는가. 검사가 본다
     played = {}; // 그 가운데 정말로 튼 것
   let audio = null,
+    wake = () => {}, // 장치를 깨운다
     out = null, // 전체의 크기
     veil = null, // 종이가 높은 소리를 가린 정도
     thin = null, // 낮은 소리를 덜어 낸 정도
@@ -58,10 +59,17 @@ export function createSound(button) {
     bed.connect(veil);
     for (const name of ['pointerdown', 'keydown', 'input']) addEventListener(name, () => (touched = performance.now()), { passive: true });
     // 브라우저는 손짓이 있어야 소리를 낸다
-    const wake = () => !document.hidden && audio.resume();
+    wake = () => !document.hidden && !muted && audio.resume();
     for (const name of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(name, wake, { passive: true });
     document.addEventListener('visibilitychange', () => (document.hidden ? audio.suspend() : navigator.userActivation?.hasBeenActive !== false && wake())); // prettier-ignore
-    for (const kind of kinds) buffers[kind] = await audio.decodeAudioData(await (await fetch(`sound/${kind}.m4a`)).arrayBuffer());
+    // 하나를 받지 못해도 나머지는 난다
+    const get = async kind => {
+      const file = await fetch(`sound/${kind}.m4a`);
+      if (!file.ok) throw new Error(`${kind}: ${file.status}`);
+      buffers[kind] = await audio.decodeAudioData(await file.arrayBuffer());
+    };
+    await Promise.all(kinds.map(kind => get(kind).catch(error => console.warn('소리 하나를 받지 못했습니다', error))));
+    if (!Object.keys(buffers).length) return;
     if (buffers.room) {
       const [from, long] = list.room[0],
         node = new AudioBufferSourceNode(audio, { buffer: buffers.room, loop: true, loopStart: from, loopEnd: from + long });
@@ -74,6 +82,9 @@ export function createSound(button) {
     muted = !muted;
     button.setAttribute('aria-pressed', !muted);
     out?.gain.setTargetAtTime(muted ? 0 : 0.9, audio.currentTime, 0.05);
+    // 꺼 둔 동안에는 장치도 쉰다
+    if (muted) setTimeout(() => muted && audio?.suspend(), 300);
+    else wake();
   });
 
   // x는 방의 자리. 뒤에서 본 오른쪽이 +이고, 앞면에서는 좌우가 바뀐다

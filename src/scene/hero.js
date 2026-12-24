@@ -53,7 +53,6 @@ export const BUILD = { leg: 0.234, sole: 0.085, low: 0.095, high: 0.33, step: 0.
 export const POSES = {
   lean: { ...base, y: 0.295, lean: -0.13, look: 0.1, nod: 0.12, turn: -0.12, wide: 0.068, ahead: 0.09, cross: 0.6, ...at(0.0, -0.225, 0.05) },
   sit: { ...base, y: 0.095, lean: -0.1, nod: 0.05, wide: 0.085, ahead: 0.19, ...at(-0.01, -0.13, 0.18) },
-  brace: { ...base, y: 0.23, lean: 0.05, shrug: 0.03, look: 1.1, nod: -0.05, grip: 1, gx: 0.3, gy: 0.38, wide: 0.13, ahead: 0.13, ...at(0.2, -0.08, -0.08) },
   arch: { ...base, y: 0.29, lean: -0.4, shrug: 0.03, nod: -0.5, wide: 0.09, ahead: 0.02, ...at(0.14, 0.15, 0.12) },
   flail: { ...base, y: 0.28, lean: 0.7, shrug: 0.02, nod: 0.3, wide: 0.1, ahead: 0.04, ...at(0.16, 0.09, 0.08) },
   fours: { ...base, y: 0.18, lean: 1.15, nod: 0.6, wide: 0.1, ahead: -0.17, ...at(0.05, -0.115, 0.13) },
@@ -77,9 +76,8 @@ export const LIFT = {
   coil: { ...base, y: 0.26, lean: 0.12, nod: 0.05, look: 0.5, turn: Math.PI, wide: 0.12, ahead: -0.07, shrug: 0.03, ...at(0.04, 0.2, 0.1) },
   heave: { ...base, y: 0.29, lean: 0.42, nod: -0.2, look: 0.7, turn: Math.PI, wide: 0.13, ahead: -0.17, shrug: 0.05, ...at(0.04, 0.2, 0.1) },
 }; // prettier-ignore
-export const HOLD = 0.39;
-const // 받치고 선 자리(z)
-  SEAT = 0.27, // 밑에 앉은 자리
+export const HOLD = 0.39; // 받치고 선 자리(z)
+const SEAT = 0.27, // 밑에 앉은 자리
   GAP = { push: 0.33 };
 // 처음 들켰을 때의 차례(초). 0은 종이가 옆으로 선 순간이고, 0.6초쯤 뒤에 다 돌아온다
 export const FOUND = { notice: 1.5, stare: 3.1, up: 4.3, peek: 6.1, over: 7.4 };
@@ -87,7 +85,6 @@ export const FOUND = { notice: 1.5, stare: 3.1, up: 4.3, peek: 6.1, over: 7.4 };
 export function createHero(kind = 'wide') {
   const body = createBody(LIFT.sit, BUILD);
   body.z = SEAT;
-  body.tip = 0;
   body.plant();
   const hero = {
     body,
@@ -206,7 +203,9 @@ export function createHero(kind = 'wide') {
     // 앉으면 키가 꼭 획의 밑변에 맞는다. 헬멧으로 받치고 손을 쉰다
     sit(t, dt) {
       const p = LIFT.sit;
-      if (t < 0.5) lift(); // 헬멧이 닿을 때까지는 손을 떼지 않는다
+      if (t < 0.5)
+        lift(); // 헬멧이 닿을 때까지는 손을 떼지 않는다
+      else wedge = 0; // 이제 헬멧이 받치니 괴어 둔 막대를 치운다
       body.set({ ...p, shrug: breath(1.6, 0.008), look: 0.95 + breath(0.5, 0.05), nod: p.nod + breath(1.6, 0.012) });
       stay(dt, SEAT, 0.8);
     },
@@ -597,11 +596,11 @@ export function createHero(kind = 'wide') {
       calm = 0;
       if (hero.heap) return void hero.sway.kick(0.5, side); // 세우는 일은 끊기지 않는다
       aim = HALF;
+      hero.sway.kick(1, side);
+      if (hero.state === 'come') return; // 아직 받칠 사람이 없다
       done = 0;
       heaves = 0;
       wedge = 0; // 괴어 둔 막대는 튕겨 나간다
-      hero.sway.kick(1, side);
-      if (hero.state === 'come') return; // 아직 받칠 사람이 없다
       const gap = body.z - faceAt(hero.depth),
         close = gap < 0.72 && Math.abs(body.x) < 1.85;
       if (!close && ['down', 'fly'].includes(hero.state)) return; // 이미 나가떨어져 있다
@@ -613,7 +612,6 @@ export function createHero(kind = 'wide') {
         body.vx = (body.x || side * 0.12) * 1.5;
         body.vh = 1.15;
         body.speed.nod -= 9 * forward;
-        body.tip = 0;
       } else {
         // 멀리서 보고 펄쩍 뛰더니 달려온다
         body.vh = 1.1;
@@ -625,6 +623,7 @@ export function createHero(kind = 'wide') {
   hero.flipped = () => {
     if (met || hero.held || !['sit', 'hold'].includes(hero.state)) return (met = true);
     met = true;
+    body.vx = body.vz = 0; // 걷다가 들켜도 그 자리에서 얼어붙는다
     enter('found');
   };
   // 출근한다. 받칠 사람이 없어 단추는 밀려 나와 있다
@@ -639,10 +638,6 @@ export function createHero(kind = 'wide') {
     enter('come');
     play.come(0, 0);
     Object.assign(body.now, body.to);
-  };
-  // 앞면만 볼 때는 앉아서 쉰다
-  hero.alone = () => {
-    if (!met && hero.state === 'hold') enter('sit');
   };
   hero.step = dt => {
     hero.t += dt;
@@ -667,7 +662,6 @@ export function createHero(kind = 'wide') {
       }
     // 놓은 줄은 천장 위로 걷힌다
     if (hero.slung < 1 && (!hero.heap || hero.state === 'under')) hero.slung = Math.min(1, hero.slung + dt * 0.9);
-    body.tip *= Math.exp(-dt * 2);
     // 가까운 쪽으로 돈다
     const spin = body.to.turn - body.now.turn;
     if (Math.abs(spin) > Math.PI) body.now.turn += Math.sign(spin) * Math.PI * 2;

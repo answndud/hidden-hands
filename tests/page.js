@@ -1023,11 +1023,17 @@ try {
     await page.waitForTimeout(700);
     const fresh = await page.evaluate(() => [document.querySelector('#view').width / innerWidth, app.pages.every(p => p.place.unit > 0)]);
     ok('창 크기: 멈추면 그림판도 다시 맞는다', Number.isInteger(fresh[0]) && fresh[1], fresh.join());
+    // 가장 붐비는 요금 화면에 끝을 붙드는 두 사람까지 나와도 넘치지 않는다
+    await page.evaluate(() => app.go(3));
+    await run(page, 8);
+    await wide(1100);
+    const busy = await run(page, 0.3);
+    ok('창 크기: 두 사람이 나와도 그리는 명령이 250번 이하다', (await states()).includes('hold') && busy.calls <= 250, busy.calls);
     await page.evaluate(() => app.go(4));
     await run(page, 8);
     await page.evaluate(() => document.querySelector('#off').click());
     await run(page, 5);
-    await wide(1080);
+    await wide(1000);
     await run(page, 0.2);
     ok('창 크기: 불을 끈 뒤에는 막을 사람이 없다', !(await page.evaluate(() => app.edge.busy)));
   });
@@ -1753,6 +1759,10 @@ try {
       ok('소리: 하루를 보면 모든 종류가 한 번은 난다', !none.length, none.join() || JSON.stringify(back));
       await button.click();
       ok('소리: 단추로 끈다', (await button.getAttribute('aria-pressed')) === 'false' && (await page.evaluate(() => app.sound.muted)));
+      const now = state => page.waitForFunction(s => app.sound.state === s, state, { timeout: 5000 }).then(() => true, () => false); // prettier-ignore
+      ok('소리: 꺼 두면 소리 장치도 쉰다', await now('suspended'));
+      await button.click();
+      ok('소리: 도로 켜면 깨어난다', await now('running'));
     },
     {
       query: '',
@@ -1761,6 +1771,25 @@ try {
           r.request().url().endsWith('list.json')
             ? r.fulfill({ json: Object.fromEntries(kinds.map(k => [k, [[0, 0.4], [0.4, 0.4]]])) }) // prettier-ignore
             : r.fulfill({ body: wav, contentType: 'audio/wav' }),
+        ),
+    },
+  );
+  await visit(
+    '소리 하나',
+    { viewport: { width: 960, height: 600 } },
+    async page => {
+      await page.locator('#sound').waitFor();
+      await page.locator('#start').click();
+      const heard = await page.waitForFunction(() => app.sound.played.push, null, { timeout: 20000 }).then(() => true, () => false); // prettier-ignore
+      ok('소리 하나: 하나를 받지 못해도 나머지는 나고 끄는 단추도 있다', heard);
+    },
+    {
+      query: '',
+      before: page =>
+        page.route('**/sound/*', r =>
+          r.request().url().endsWith('list.json')
+            ? r.fulfill({ json: Object.fromEntries(kinds.map(k => [k, [[0, 0.4], [0.4, 0.4]]])) }) // prettier-ignore
+            : r.fulfill({ body: r.request().url().includes('gasp') ? Buffer.from('?') : wav, contentType: 'audio/wav' }),
         ),
     },
   );

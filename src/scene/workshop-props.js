@@ -1,90 +1,9 @@
-// 여러 방이 함께 쓰는 물건: 단추의 뒤와, 눌린 횟수를 적는 판.
+// 여러 방이 함께 쓰는 물건: 눌린 횟수를 적는 판.
 import * as THREE from 'three';
 import { random } from '../util.js';
-import { fuse } from '../worker/material.js';
 import { drawn } from './surfaces.js';
 import { PAST } from './opening.js';
 
-const BUTTON = { w: 3.5, h: 0.84, y: 0.1 };
-
-// 단추의 뒤. 밤에도 같은 단추다
-export function createBack({ T, live, join }) {
-  const box = new THREE.Group(),
-    blue = new THREE.MeshStandardMaterial({ color: '#1f5eff', map: T.chips, roughness: 0.42 }),
-    batten = new THREE.MeshStandardMaterial({ color: '#5f4433', map: T.g1, bumpMap: T.g1, bumpScale: 1.4, roughness: 0.65 }),
-    bolt = new THREE.MeshStandardMaterial({ color: '#c99a45', metalness: 1, roughness: 0.3 }),
-    spring = new THREE.MeshStandardMaterial({ color: '#b9bcc2', metalness: 0.9, roughness: 0.35 }),
-    part = (geometry, material, x, y, z) => {
-      const m = new THREE.Mesh(geometry, material);
-      m.position.set(x, y, z);
-      m.castShadow = m.receiveShadow = true;
-      box.add(m);
-      return m;
-    };
-  join([blue, batten, bolt, spring]);
-  {
-    // 앞면과 같은 둥근 모서리의 파란 덩어리. 앞은 새것처럼 매끈하고 뒤는 널을 덧댔다
-    const { w, h } = BUTTON,
-      r = 0.2,
-      shape = new THREE.Shape(),
-      deep = 1.2,
-      [x, y] = [w / 2 - 0.02, h / 2 - 0.02];
-    shape.moveTo(-x + r, -y);
-    shape.lineTo(x - r, -y);
-    shape.quadraticCurveTo(x, -y, x, -y + r);
-    shape.lineTo(x, y - r);
-    shape.quadraticCurveTo(x, y, x - r, y);
-    shape.lineTo(-x + r, y);
-    shape.quadraticCurveTo(-x, y, -x, y - r);
-    shape.lineTo(-x, -y + r);
-    shape.quadraticCurveTo(-x, -y, -x + r, -y);
-    const body = new THREE.ExtrudeGeometry(shape, {
-      depth: deep,
-      bevelEnabled: true,
-      bevelThickness: 0.025,
-      bevelSize: 0.02,
-      bevelSegments: 3,
-      curveSegments: 10,
-    });
-    part(body, blue, 0, h / 2, -deep - 0.06);
-    const plank = (sx, sy, px, py, turn = 0) => {
-      const g = new THREE.BoxGeometry(sx, sy, 0.05),
-        { uv, position: p } = g.attributes;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getY(i) + px, (p.getX(i) + py) * 0.4);
-      const m = part(g, batten, px, py, -0.03);
-      m.rotation.z = turn;
-      return m;
-    };
-    plank(w - 0.3, h - 0.2, 0, h / 2).position.z = -0.045; // 파랑은 테두리에만 남긴다
-    plank(w - 0.3, 0.15, 0, h - 0.17);
-    plank(w - 0.3, 0.15, 0, 0.17);
-    for (const s of [-1, 1]) plank(0.62, 0.13, s * 1.38, h / 2, (s * Math.PI) / 2).position.z = -0.026;
-    plank(1.2, 0.3, 0, h / 2).position.z = -0.012; // 등이 닿는 자리. 닳아서 반들거린다
-    for (const [bx, by] of [
-      [-1.45, 0.17],
-      [1.45, 0.17],
-      [-1.45, h - 0.17],
-      [1.45, h - 0.17],
-      [-0.52, h / 2],
-      [0.52, h / 2],
-    ]) {
-      // prettier-ignore
-      const m = part(new THREE.SphereGeometry(0.03, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), bolt, bx, by, 0);
-      m.rotation.x = Math.PI / 2;
-      m.scale.y = 0.6;
-    }
-    // 끊어진 용수철의 남은 토막
-    for (const s of [-1, 1]) {
-      const stub = part(new THREE.TorusGeometry(0.1, 0.02, 8, 24, 5.2), spring, s * 1.12, h / 2, 0.02);
-      stub.rotation.z = s;
-      stub.rotation.x = 0.2;
-    }
-    fuse(box);
-    box.position.y = BUTTON.y;
-  }
-  live.add(box);
-  return box;
-}
 // 판에 적힌 횟수
 export function createTally({ M, std }) {
   const slate = drawn(1024, 640, () => {}, { repeat: false });

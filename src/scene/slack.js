@@ -2,9 +2,9 @@
 // 하던 연기는 그대로 멈춰 두고 몸에만 덮는다. 끝나면 하던 자세로 돌려놓으므로 장면의 일은 하나도 바뀌지 않는다.
 import { POSES } from './hero.js';
 
-export const SEEN = 1.15, // 한 명이 알아챈다
-  RUSH = 2.25, // 못 견디고 모두 벌떡 일어난다
-  OVER = 2.8;
+const SEEN = 1.15, // 한 명이 알아챈다
+  RUSH = 2.25; // 못 견디고 모두 벌떡 일어난다
+export const OVER = 2.8;
 const at = (x, y, z) => ({ lx: x, ly: y, lz: z, rx: x, ry: y, rz: z }),
   sit = { ...POSES.sit, turn: 0, look: 0 },
   // 저마다 쉬는 모습. t는 흐른 시간

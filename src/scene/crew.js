@@ -7,7 +7,7 @@ import { hands, tremble } from '../worker/moves.js';
 import { POSES } from './hero.js';
 import { PLACES } from './product.js';
 import { MOST } from './product-letters.js';
-import { begin, go, make, put, settle, toward } from './troupe.js';
+import { begin, freeze, go, make, put, settle, toward } from './troupe.js';
 
 const at = hands,
   FULL = 2.05, // 주문이 쌓일수록 막대가 다가가는 높이. 손으로는 더 올릴 수 있다
@@ -54,7 +54,7 @@ export function createCrew(kind = 'wide') {
     clerk,
     counter,
     bar: S.TODAY.start, // 오늘 막대의 높이. 앞면의 막대도 이 값을 그대로 쓴다
-    count: START, // 숫자판가 가리키는 수. 도는 동안에는 소수다
+    count: START, // 숫자판이 가리키는 수. 도는 동안에는 소수다
     sag: 0, // 졸면서 손잡이에 기댄 만큼 일의 자리 판이 앞으로 처진다
     orders: 0, // 넣은 주문
     stamped: 0,
@@ -66,7 +66,7 @@ export function createCrew(kind = 'wide') {
     grip: GRIP, // 손이 쥔 줄의 높이
     bell: 0, // 종이 흔들리는 정도
     slips: [], // 주문서: { x, y, z, a, state }
-    lunch: { left: 4, bite: 0, held: false, lid: 0, wrap: 0, bag: 0, x: S.SEAT.x, y: 0.31, z: S.SEAT.z + 0.16 },
+    lunch: { left: 4, bite: 0, before: 0, held: false, lid: 0, wrap: 0, bag: 0 }, // before는 이번에 앉기 전에 베어 문 횟수
     near: false,
     drag: null, // 앞면에서 막대를 잡아끄는 높이
     calm: 0,
@@ -90,6 +90,7 @@ export function createCrew(kind = 'wide') {
     who.state = state;
     who.t = 0;
     crew.sounds.push({ state, who });
+    if (state === 'lunch') lunch.before = lunch.bite;
   };
   const breath = (rate, size, shift = 0) => Math.sin(clock * rate + shift) * size;
 
@@ -120,6 +121,7 @@ export function createCrew(kind = 'wide') {
         if (seat < 0.03 && crew.calm > 2 && round > 4 && round < 7) body.set({ rx: 0.12, ry: -0.17, rz: 0.06 });
         return;
       }
+      if (lunch.left === 2 && t > 1) return enter(hero, 'pack'); // 싸다가 불려 갔다. 마저 싼다
       const beat = 2.6;
       if (lunch.left > 2) {
         const k = (t % beat) / beat;
@@ -128,8 +130,8 @@ export function createCrew(kind = 'wide') {
         else if (k < 0.52) body.set({ nod: 0.16, rx: -0.1, ry: 0.14, rz: 0.17 });
         else {
           body.set({ nod: 0.2 + Math.sin(t * 13) * 0.05, look: 0.12, rx: -0.07, ry: -0.02, rz: 0.17 });
-          if (lunch.bite < Math.floor(t / beat) + 1) {
-            lunch.bite = Math.floor(t / beat) + 1;
+          if (lunch.bite < lunch.before + Math.floor(t / beat) + 1) {
+            lunch.bite++;
             crew.sounds.push({ event: 'bite', who: hero });
             if (lunch.bite % 2 === 0) lunch.left--;
           }
@@ -585,9 +587,9 @@ export function createCrew(kind = 'wide') {
   crew.flipped = () => {
     if (met) return;
     met = true;
-    if (['lunch'].includes(hero.state) && !crew.orders) ((found = 0), crew.sounds.push({ event: 'found', who: hero }));
+    if (['lunch'].includes(hero.state) && !crew.orders)
+      ((found = 0), [hero, clerk, counter].forEach(freeze), crew.sounds.push({ event: 'found', who: hero }));
   };
-  crew.focus = () => hero.body.x;
   // 화면을 돌려 구도가 바뀌면, 하던 일은 그대로 두고 자리만 옮긴다
   crew.fit = to => {
     if (to === crew.kind) return;
@@ -635,7 +637,7 @@ export function createCrew(kind = 'wide') {
         crew.near = crew.drag !== null;
       }
     }
-    if (crew.alarm > 0 && (crew.alarm -= dt) <= 0) leaveLunch();
+    if (crew.alarm > 0 && (crew.alarm -= dt) <= 0 && away()) leaveLunch(); // 그사이 다른 일을 잡았으면 그 일이 먼저다
     if (!frozen) {
       actHero[hero.state](hero.t, dt);
       if (found < 0) actClerk[clerk.state](clerk.t, dt);
@@ -654,7 +656,7 @@ export function createCrew(kind = 'wide') {
         ready = ['hold', 'haul', 'dizzy'].includes(hero.state);
       if (lag < -0.004)
         speed = Math.max(speed - 9 * dt, -3.4, lag / dt); // 붙드는 사람이 없으니 떨어진다
-      else if (hero.state === 'hang' || (crew.swing ?? 0) > 0)
+      else if (hero.state === 'hang')
         speed = Math.min(speed + 7 * dt, 2.6, lag / dt); // 매달린 몸무게가 막대를 되돌린다
       else if (ready && lag > 0.015) {
         const k = (haul / STROKE) % 1;

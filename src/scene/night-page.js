@@ -152,9 +152,9 @@ export function createNight(link) {
       if (fresh) page.renew();
     },
     demo(beat) {
-      if (beat === 1 && night.off) night.reset();
       if (beat === 4) night.on('near');
       if (beat === 5) night.on('press');
+      if (beat === 37 && night.off) (page.renew(), link.close(false)); // 다음 바퀴도 문을 연 채로 잰다
     },
   };
   // 끄기는 되돌릴 수 없으므로, 닿았을 때가 아니라 눌렀다 뗐을 때(click) 꺼진다

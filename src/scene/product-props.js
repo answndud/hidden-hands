@@ -95,7 +95,7 @@ export async function furnishProduct({ T, def, live, own, join, pause }) {
   };
   const wheels = [pulley(TODAY.x, 0.2, 0), pulley(ROPE.x, ROPE.z - 0.115, 0)];
 
-  /* 줄. 점을 이어 해마다 다시 그리는 가는 대롱 */
+  /* 줄. 점을 이어 한 장마다 다시 그리는 가는 대롱 */
   const createRope = (points, thick = 0.017) => {
     const g = new THREE.BufferGeometry(),
       count = points * (AROUND + 1),
@@ -384,7 +384,6 @@ export async function furnishProduct({ T, def, live, own, join, pause }) {
     m.scale.set(1, 0.92, 0.78);
     const belt = add(new THREE.BoxGeometry(0.034, 0.045, 0.066), weed, 0, -0.016, 0, g);
     belt.castShadow = false;
-    belt.scale.z = 1.0;
     return g;
   };
   const balls = [0, 1, 2, 3].map(i => {
@@ -509,7 +508,7 @@ export async function furnishProduct({ T, def, live, own, join, pause }) {
     box.position.set(...lap);
     box.rotation.set(0, away ? 0.4 : 0.05, 0);
     const open = 1 - ease(lunch.lid);
-    lid.position.set(lap[0] + open * 0.27, lap[1] + 0.042 * (1 - open) - (away ? 0 : 0.0) + Math.sin(open * Math.PI) * 0.08 + open * (away ? 0 : -0.1), lap[2] + open * -0.03); // prettier-ignore
+    lid.position.set(lap[0] + open * 0.27, lap[1] + 0.042 * (1 - open) + Math.sin(open * Math.PI) * 0.08 + open * (away ? 0 : -0.1), lap[2] + open * -0.03); // prettier-ignore
     lid.rotation.set(0, open * 0.5, open * -0.25);
     balls.forEach((b, i) => (b.visible = i < lunch.left - (lunch.held ? 1 : 0)));
     const mouth = hero.body;

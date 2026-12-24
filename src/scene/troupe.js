@@ -28,6 +28,8 @@ export function go(who, x, z, dt, most = 1.6) {
   glide(who.body, 'z', z, dt, 7, most);
   return far;
 }
+// 제자리에 선다. 놀라 얼어붙을 때 걷던 빠르기가 남으면 미끄러진다
+export const freeze = ({ body }) => (body.vx = body.vz = 0);
 export const toward = (who, x, z) => Math.atan2(x - who.body.x, z - who.body.z);
 // 한 걸음의 앞뒤. 손을 새로 적지 않으면 놓은 것으로 친다
 export function begin(who, dt) {

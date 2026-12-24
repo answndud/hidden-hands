@@ -13,6 +13,19 @@ export function drawn(width, height, draw, { color = true, repeat = true } = {})
   t.anisotropy = 4;
   return t;
 }
+// 글자 사이를 벌리거나 좁혀 쓴다. 그림판이 글자 사이를 모르는 브라우저(사파리)에서는 한 자씩 놓는다
+export function spell(c, text, x, y, gap) {
+  if ('letterSpacing' in c) {
+    c.letterSpacing = `${gap}px`;
+    return c.fillText(text, x, y);
+  }
+  const wide = ch => c.measureText(ch).width + gap;
+  if (c.textAlign === 'right') x -= [...text].reduce((sum, ch) => sum + wide(ch), 0);
+  const { textAlign } = c;
+  c.textAlign = 'left';
+  for (const ch of text) (c.fillText(ch, x, y), (x += wide(ch)));
+  c.textAlign = textAlign;
+}
 const grey = (v, a = 1) => `rgb(${v} ${v} ${v} / ${a})`;
 // 이어 붙여도 끊기지 않게 가장자리를 넘는 붓질을 반대쪽에도 그린다
 const wrap = (c, w, h, paint) => {

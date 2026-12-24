@@ -87,8 +87,10 @@ for (const [name, { make, room, all, poke, left }] of Object.entries(SCENES)) {
         }
       }
     };
-    if (seed % 2) a.flipped();
+    // 처음부터 뒤집혀 있거나, 한창 만지는 중에 처음 뒤집히거나, 한 번도 뒤집히지 않는다
+    const turn = [0, seed * 3, 99][seed % 3];
     for (let i = 0; i < 50; i++) {
+      if (i === turn) a.flipped();
       poke(a, r);
       if (name === '둘째 화면' && i === 25) for (let k = 0; k < 14; k++) a.on('order'); // 한꺼번에 밀린다
       run(r() < 0.5 ? r() * 0.4 : r() * 3);
@@ -103,6 +105,55 @@ for (const [name, { make, room, all, poke, left }] of Object.entries(SCENES)) {
   ok(`${name}: 마구 만져도 멀쩡하다`, !bad.size, [...bad].slice(0, 6).join(' / '));
 }
 
+/* 언제 처음 뒤집어도 그 자리에서 얼어붙는다 */
+for (const [name, { make, all }, touch] of [
+  ['둘째 화면', SCENES['둘째 화면'], a => (a.on('near'), a.on('leave'))],
+  ['셋째 화면', SCENES['셋째 화면'], a => (a.on('near'), a.on('grab'), a.on('drag', 40), a.on('drop'), a.on('leave'))],
+  ['넷째 화면', SCENES['넷째 화면'], (a, run) => (a.on('term', true), run(3), a.on('term', false))],
+]) {
+  let far = 0;
+  for (let wait = 0; wait < 8; wait += 0.25) {
+    const a = make(),
+      run = seconds => { for (let i = 0; i < seconds * 120; i++) (a.step(1 / 120), (a.sounds.length = 0)); }; // prettier-ignore
+    run(1);
+    touch(a, run);
+    run(wait);
+    const { length } = a.sounds;
+    a.flipped();
+    if (a.sounds.length === length) continue; // 놀랄 때가 아니다
+    const was = all(a).map(w => w.body.x);
+    run(1);
+    all(a).forEach((w, i) => (far = Math.max(far, Math.abs(w.body.x - was[i]))));
+  }
+  ok(`${name}: 걷다가 들켜도 미끄러지지 않는다`, far < 0.1, far.toFixed(2));
+}
+/* 넷째 화면: 누른 만큼만, 누른 때에 구른다 */
+{
+  const bad = [];
+  for (let wait = 0.05; wait < 4; wait += 0.15) {
+    const a = union.createUnion(),
+      run = seconds => { for (let i = 0; i < seconds * 120; i++) (a.step(1 / 120), (a.sounds.length = 0)); }; // prettier-ignore
+    run(1);
+    for (let i = 0; i < 3; i++) a.on('more');
+    run(wait);
+    a.on('less');
+    // 한 번 내려온 다음에는 도로 솟지 않는다. 버티며 조금 밀리는 것은 센 것이 아니다
+    let low = a.count,
+      jump = 0;
+    for (let i = 0; i < 60; i++) (run(0.1), (low = Math.min(low, a.count)), (jump = Math.max(jump, a.count - low)));
+    if (jump > 0.6 && low < 1.5) bad.push(`${wait.toFixed(2)}초 뒤 ${jump.toFixed(2)}`);
+  }
+  ok('넷째 화면: 줄이기를 누른 뒤에 사람 수가 튀어 오르지 않는다', !bad.length, bad.join());
+}
+/* 둘째 화면: 싸다가 불려 간 도시락을 돌아와서 마저 싼다 */
+{
+  const a = crew.createCrew(),
+    run = until => { for (let i = 0; i < 180 * 120 && !until(); i++) (a.step(1 / 120), (a.sounds.length = 0)); }; // prettier-ignore
+  run(() => a.hero.state === 'pack' && a.hero.t > 1);
+  a.on('order');
+  run(() => a.drawn === 1 && a.lunch.bag >= 1);
+  ok('둘째 화면: 싸다가 불려 간 도시락을 돌아와서 마저 싼다', a.lunch.bag >= 1, a.hero.state);
+}
 /* 창을 마구 좁혔다 넓혀도 양 끝의 두 사람은 제자리로 돌아간다 */
 {
   const bad = new Set(),
@@ -132,6 +183,12 @@ for (const [name, { make, room, all, poke, left }] of Object.entries(SCENES)) {
     }
     run(12);
     if (edge.busy) bad.add(`끝나지 않는다: ${edge.sides.map(w => w.state)}`);
+  }
+  {
+    const edge = createEdge();
+    edge.on(-5, 1);
+    for (let i = 0; i < 6 * 120; i++) (edge.step(1 / 120, [-4.5, 4.5]), (edge.sounds.length = 0));
+    ok('창을 조금만 줄이면 곧 그만 그린다', !edge.busy);
   }
   ok('창을 마구 좁혔다 넓혀도 제자리로 돌아간다', !bad.size, [...bad].slice(0, 5).join(' / '));
   ok(

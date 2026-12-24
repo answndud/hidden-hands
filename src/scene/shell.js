@@ -15,24 +15,6 @@ export function carpentry({ r, box }, { left, right, deep }) {
   const wide = right - left,
     mid = (left + right) / 2,
     vary = (k = 0.16) => 1 - k / 2 + r() * k;
-  function planks() {
-    /* 종이 벽. 화면에서는 앞면의 글자가 비치는 그림을 입힌다 */
-    box('paper', [PAPER.x * 2, PAPER.up + PAPER.down, 0.02], [0, (PAPER.up - PAPER.down) / 2, -0.01], {
-      skip: 'lrdub',
-      round: 0,
-      fit: true,
-      density: 0.5,
-    });
-
-    /* 바닥: 보는 쪽으로 뻗은 널. 저마다 빛깔과 높이가 조금 다르다 */
-    for (let x = left; x < right - 0.01;) {
-      const w = Math.min(0.36 + r() * 0.14, right - x);
-      box('floor', [w - 0.014, 0.1, deep], [x + w / 2, -0.05 - r() * 0.007, deep / 2], { skip: 'db', tint: vary(0.34), round: 0.012 });
-      x += w;
-    }
-    box('dark', [wide, 0.05, deep], [mid, -0.14, deep / 2], { skip: 'dblrf', density: 0.3 });
-    box('beam', [wide, 0.3, 0.16], [mid, -0.2, deep - 0.06], { skip: 'dblr' });
-  }
   const face = (x0, x1, y0, y1) => {
     const n = Math.max(1, Math.round((y1 - y0) / 0.62));
     for (let i = 0; i < n; i++) {
@@ -44,5 +26,5 @@ export function carpentry({ r, box }, { left, right, deep }) {
       });
     }
   };
-  return { planks, face, vary };
+  return { face, vary };
 }

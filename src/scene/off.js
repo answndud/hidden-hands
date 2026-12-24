@@ -180,7 +180,7 @@ function assemble(kind, rest) {
       box('iron', [0.18, 0.1, 0.12], [(x0 + x1) / 2, y1 + 0.03, 0.16]);
     });
 
-  /* 천장을 지나 주머니로 가는 줄의 윗부분. 늘고 주는 쪽은 off-props.js가 그린다 */
+  /* 천장을 지나 주머니로 가는 줄의 윗부분. 늘고 주는 쪽은 night-props.js가 그린다 */
   const roller = x => lathe('iron', [[0.05, -0.05], [0.17, -0.05], [0.13, 0], [0.17, 0.05], [0.05, 0.05]], [x, top - 0.36, 0.42], { rot: [Math.PI / 2, 0, 0], around: 20 }); // prettier-ignore
   [strokes.left, strokes.right].forEach(({ x }, i) => {
     const to = sacks[1 - i],

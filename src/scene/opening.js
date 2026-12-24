@@ -67,7 +67,7 @@ export function define(kind) {
     buildRoom: () => assemble(kind),
   };
 }
-export const { name, ROOM, PAPER, LIGHT, AIM, SPAN, HEART, WIDE, OUT, BEAM, pane, sky, buildRoom } = define('wide');
+export const { ROOM, LIGHT, sky, buildRoom } = define('wide'); // 빛을 굽는 도구가 읽는다
 export { SUN };
 
 function assemble(kind) {

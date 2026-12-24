@@ -38,7 +38,6 @@ export function createHomeward(kind = 'wide') {
   let clock = 0,
     met = false,
     found = -1,
-    from = null,
     place = null, // 지금 구도의 자리들
     heavy = 0, // 힘에 부쳐 처진 정도. 0은 똑바로, 1은 다 처졌다
     pull = 0,
@@ -61,7 +60,6 @@ export function createHomeward(kind = 'wide') {
       body.plant();
     }
     night.pals.forEach((p, i) => (p.home = place.pals[i]));
-    if (from) from.up *= place.deck / was.deck;
     if (!night.picture.held) Object.assign(night.picture, { x: place.drawing.x, y: place.drawing.y });
     lay(0);
   };
@@ -85,7 +83,6 @@ export function createHomeward(kind = 'wide') {
       moon: 0,
       near: false,
       off: false, // 불이 꺼졌다
-      since: 0, // 꺼진 뒤 지난 시간
       empty: 0, // 모두 나간 뒤 지난 시간
       done: false,
       picture: { x: drawing.x, y: drawing.y, z: 0.05, turn: 0, tilt: 0.045, fold: 0, held: false, kept: false },
@@ -95,7 +92,6 @@ export function createHomeward(kind = 'wide') {
     for (const id in late) late[id].fill(0);
     met = false;
     found = -1;
-    from = null;
     for (const w of night.all) w.body.tip = 0;
     lay(0);
   }
@@ -128,7 +124,6 @@ export function createHomeward(kind = 'wide') {
       who.state = state;
       who.t = 0;
       who.body.slip = 0;
-      from = { x: who.body.x, z: who.body.z, up: who.body.up };
       night.sounds.push({ state, who });
     },
     breath = (rate, size, shift = 0) => Math.sin(clock * rate + shift) * size,
@@ -516,7 +511,6 @@ export function createHomeward(kind = 'wide') {
     clock += dt;
     night.shake = 0;
     if (night.off) {
-      night.since += dt;
       if (!night.lamp) night.moon = ease(clamp((hero.state === 'dark' ? hero.t - 0.35 : 3) / 2.2, 0, 1));
     }
     for (const who of all) begin(who, dt);

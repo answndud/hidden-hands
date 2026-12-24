@@ -7,7 +7,7 @@ import { clamp, ease } from '../util.js';
 import { hands, tremble } from '../worker/moves.js';
 import { POSES } from './hero.js';
 import { PLACES, SAMPLE, START } from './trial-letters.js';
-import { begin, go, make, put, settle, toward } from './troupe.js';
+import { begin, freeze, go, make, put, settle, toward } from './troupe.js';
 
 const at = hands,
   SIDE = Math.PI / 2 - 0.4, // 글자판이 날아오는 쪽을 보며 옆모습으로 선다
@@ -314,7 +314,7 @@ export function createGang(kind = 'wide') {
         if (!tile) return;
         const here = Math.abs(body.x - cellAt(tile.to)) < 0.34;
         if (here) {
-          Object.assign(tile, { state: 'hold', by: hero });
+          Object.assign(tile, { state: 'hold' });
           hero.tile = tile;
           careful = Math.max(0, careful - 1);
           enter(hero, 'slam');
@@ -409,10 +409,10 @@ export function createGang(kind = 'wide') {
     },
 
     /* 떨어진 동료를 일으키러 간다. 글자가 밀려 있어도 간다 */
-    notice(t) {
+    notice(t, dt) {
       // 하던 일을 멈추고 발판 아래를 내려다본다
       hero.body.set({ ...POSES.stand, turn: 0.75, lean: 0.3, nod: 0.6, shrug: 0.03 });
-      hero.body.vz += (DECK.z - 0.3 - hero.body.z) * 0.12;
+      hero.body.vz += (DECK.z - 0.3 - hero.body.z) * dt * 14.4;
       if (waiting()) return enter(hero, 'work');
       if (t > 0.85) enter(hero, 'down');
     },
@@ -845,7 +845,7 @@ export function createGang(kind = 'wide') {
   gang.flipped = () => {
     if (met) return;
     met = true;
-    if (hero.state === 'rest' && !gang.placed && !job) ((found = 0), gang.sounds.push({ event: 'found', who: hero }));
+    if (hero.state === 'rest' && !gang.placed && !job) ((found = 0), all.forEach(freeze), gang.sounds.push({ event: 'found', who: hero }));
   };
 
   // 수레가 끝에 부딪혔다. 발판이 흔들리고 활자가 비뚤어지고, 자고 있던 이까지 놀란다

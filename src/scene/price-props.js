@@ -5,7 +5,7 @@ import { fuse } from '../worker/material.js';
 import { createBag, createBundle } from './bag.js';
 import { createFigure } from './figure.js';
 import { COSTS, LAYOUTS, rollOf } from './price-letters.js';
-import { drawn, star } from './surfaces.js';
+import { drawn, spell, star } from './surfaces.js';
 
 const STICK = 1.02, // 팻말 자루의 길이. 들면 그림이 헬멧 위로 올라온다
   THICK = 0.5; // 0의 두께
@@ -151,7 +151,7 @@ export async function furnishPrice({ T, def, live, own, join, pause }) {
     const two = (t - E * 2) / 2 - 0.012;
     // 곧은 옆구리: 널 두 줄
     for (const s of [-1, 1])
-      for (const k of [0, 1]) block(two, far * 2 - 0.02, 0.07, k ? wood : wood, s * (hole + E + two / 2 + k * (two + 0.016)), 0, z, zero);
+      for (const k of [0, 1]) block(two, far * 2 - 0.02, 0.07, wood, s * (hole + E + two / 2 + k * (two + 0.016)), 0, z, zero);
     // 둥근 머리와 밑: 부채꼴 널
     const n = 8;
     for (const s of [-1, 1])
@@ -238,12 +238,11 @@ export async function furnishPrice({ T, def, live, own, join, pause }) {
           c.translate(w, 0);
           c.scale(-1, 1);
           c.font = `900 ${size * k}px 'Pretendard Black', Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif`;
-          c.letterSpacing = `${0.01 * size * k}px`;
           c.textAlign = 'right';
           c.textBaseline = 'alphabetic';
           c.fillStyle = '#1b1a1c';
           const { fontBoundingBoxAscent: a, fontBoundingBoxDescent: d } = c.measureText('가');
-          COSTS[i].forEach((text, n) => c.fillText(text, w - 0.06 * k, (n + 0.5) * row * k + (a - d) / 2));
+          COSTS[i].forEach((text, n) => spell(c, text, w - 0.06 * k, (n + 0.5) * row * k + (a - d) / 2, 0.01 * size * k));
         }, { repeat: false }), // prettier-ignore
       panel = add(new THREE.BoxGeometry(BOARD.wide - 0.04, row * 2 - 0.01, 0.022), own({ map, roughness: 0.7 }), 0, 0, z, g);
     // 판에서 지렛대까지 내려오는 팔

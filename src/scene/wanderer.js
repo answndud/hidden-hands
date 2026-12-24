@@ -53,13 +53,16 @@ export function createWanderer(kind = 'wide') {
     once = (at, t, dt) => t >= at && t - dt < at,
     halt = dt => ((body.vx *= Math.exp(-dt * 14)), (body.vz *= Math.exp(-dt * 14))),
     curious = () => hears && ((hears = false), enter('knock'), true);
+  let held = 1; // 지도를 두 손에 다 든 정도. 늘어뜨렸다가 다시 들 때 몸 앞으로 옮겨 온다
   // 두 손으로 지도를 든다. far는 몸에서 떨어진 거리, high는 높이, tilt는 뒤로 눕힌 정도
   function hold(dt, { far = 0.24, high = 0.32, tilt = -0.5, roll = AWAY } = {}) {
     const s = Math.sin(body.now.turn),
       c = Math.cos(body.now.turn),
       f = Math.min(1, dt * 16);
-    map.x = body.x + s * far;
-    map.z = body.z + c * far;
+    held = Math.min(1, held + dt * 4);
+    const near = held < 1 ? 1 - (1 - held ** 2 * 0.5) ** (dt * 120) : 1;
+    map.x += (body.x + s * far - map.x) * near;
+    map.z += (body.z + c * far - map.z) * near;
     map.y += (body.hip() + body.hop + high - 0.23 - map.y) * f;
     map.turn = body.now.turn;
     map.tilt += (tilt - map.tilt) * f;
@@ -71,6 +74,7 @@ export function createWanderer(kind = 'wide') {
   }
   // 한 손에 늘어뜨린다
   function dangle(dt) {
+    held = 0;
     const s = Math.sin(body.now.turn),
       c = Math.cos(body.now.turn),
       f = Math.min(1, dt * 12);
@@ -244,7 +248,7 @@ export function createWanderer(kind = 'wide') {
     kind = next;
     P = PLACES[kind];
     [body.x, body.z] = round(START);
-    if (['door', 'gone'].includes(hero.state)) return;
+    if (['door', 'gone'].includes(hero.state)) return void (body.up && (body.x = P.LADDER.x)); // 이미 올라가 있으면 사다리 곁이다
     Object.assign(body, { vx: 0, vz: 0, up: 0 });
     body.plant();
     enter('read');

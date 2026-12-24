@@ -6,7 +6,7 @@ import { createFigure } from './figure.js';
 import { faceAt, ROPE } from './hero.js';
 import { LAYOUTS } from './letters.js';
 import { BAG } from './opening.js';
-import { crayon, drawn, smudge } from './surfaces.js';
+import { crayon, drawn, smudge, spell } from './surfaces.js';
 import { createTally } from './workshop-props.js';
 
 const { h: HIGH, y: LOW } = LAYOUTS.wide.strokes.bar;
@@ -85,8 +85,7 @@ function createGlow(live) {
     c.fillStyle = 'rgb(44 48 62)';
     for (const l of lines) {
       c.font = l.font.replace(/[\d.]+px/, `${l.size * k}px`);
-      c.letterSpacing = `${l.gap * k}px`;
-      c.fillText(l.text, (right - l.x) * k, (top - l.y) * k);
+      spell(c, l.text, (right - l.x) * k, (top - l.y) * k, l.gap * k);
     }
     map.needsUpdate = true;
     m.scale.set(long, tall, 1);

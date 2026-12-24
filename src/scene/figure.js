@@ -208,12 +208,14 @@ const crease = (size, seed, from, to) => v => {
 
 // 한 번에 만들면 화면이 멈춘다. 부위마다 pause로 쉰다
 const LOOK = { hat: '#ffc21a', shirt: '#efe6d2', star: true, patch: true };
-// 한 몸의 조각을 재료마다 한 덩어리로 합치고, 조각마다 뼈를 하나씩 준다. 그릴 것이 예순에서 열셋으로 준다
-async function rig(group, bones, pause) {
+const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+const shapes = {}; // 인형들은 색만 다르고 모양은 같다. 한 번 만든 덩어리를 나눠 쓴다. 키는 무릎에 덧댄 천이 있는가
+// 한 몸의 조각을 재료마다 한 덩어리로 합친다. 그릴 것이 예순에서 열셋으로 준다. 돌려주는 것은 { 재료의 이름: 덩어리 }이고,
+// shade는 그림자만 지는 온몸의 한 덩어리다. 그림자를 재료마다 따로 그리지 않는다
+async function merge(bones, M, pause) {
   const piles = new Map(),
     v = new THREE.Vector3(),
-    turn = new THREE.Matrix3(),
-    identity = new THREE.Matrix4();
+    turn = new THREE.Matrix3();
   for (const [b, bone] of bones.entries()) {
     bone.position.set(0, 0, 0);
     bone.updateMatrixWorld(true);
@@ -239,19 +241,40 @@ async function rig(group, bones, pause) {
     }
     if (b % 4 === 3) await pause();
   }
-  for (const bone of bones) bone.clear(); // 뼈는 자리만 남긴다
-  const skeleton = new THREE.Skeleton(
-    bones,
-    bones.map(() => identity),
-  );
-  for (const [material, pile] of piles) {
+  const made = {},
+    whole = { position: [], skinIndex: [], skinWeight: [], index: [] };
+  for (const [name, material] of Object.entries(M)) {
+    const pile = piles.get(material);
+    if (!pile) continue;
+    piles.delete(material);
     const g = new THREE.BufferGeometry();
     for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['skinWeight', 4]]) g.setAttribute(name, new THREE.Float32BufferAttribute(pile[name], size)); // prettier-ignore
     g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(pile.skinIndex, 4));
     g.setIndex(pile.index);
-    const m = new THREE.SkinnedMesh(g, material);
+    made[name] = g;
+    const base = whole.position.length / 3;
+    for (const i of pile.index) whole.index.push(base + i);
+    for (const key of ['position', 'skinIndex', 'skinWeight']) for (const v of pile[key]) whole[key].push(v);
+  }
+  made.shade = new THREE.BufferGeometry();
+  made.shade.setAttribute('position', new THREE.Float32BufferAttribute(whole.position, 3));
+  made.shade.setAttribute('skinWeight', new THREE.Float32BufferAttribute(whole.skinWeight, 4));
+  made.shade.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(whole.skinIndex, 4));
+  made.shade.setIndex(whole.index);
+  return made;
+}
+// 조각마다 뼈를 하나씩 준다
+function rig(group, bones, shape, M) {
+  const identity = new THREE.Matrix4(),
+    skeleton = new THREE.Skeleton(
+      bones,
+      bones.map(() => identity),
+    );
+  for (const [name, g] of Object.entries(shape)) {
+    const m = new THREE.SkinnedMesh(g, M[name] ?? unseen);
     m.bind(skeleton, identity);
-    m.castShadow = m.receiveShadow = true;
+    m.castShadow = name === 'shade';
+    m.receiveShadow = !m.castShadow;
     m.frustumCulled = false;
     group.add(m);
   }
@@ -261,11 +284,149 @@ export async function createFigure(pause = () => {}, look = {}) {
   look = { ...LOOK, ...look };
   const M = materials(look),
     group = new THREE.Group(),
-    add = m => (group.add(m), m);
-
+    bone = () => {
+      const g = new THREE.Group();
+      group.add(g);
+      return g;
+    };
   await pause();
+  const shape = await (shapes[look.patch] ??= carve(M, look.patch, pause)),
+    // 차례는 carve의 뼈와 같다
+    [torso, head] = [bone(), bone()],
+    yoke = [bone(), bone()],
+    arms = [1, -1].map(() => ({ upper: bone(), lower: bone(), joint: bone(), end: bone(), fist: bone() })),
+    legs = [1, -1].map(() => ({ upper: bone(), lower: bone(), end: bone() }));
+  rig(group, [torso, head, ...yoke, ...[...arms, ...legs].flatMap(l => Object.values(l))], shape, M);
+  const shades = [smudge('#120a05', 0.7, 0.27, 0.34), smudge('#120a05', 0.7, 0.27, 0.34), smudge('#120a05', 0.5, 0.85, 0.7)];
+  for (const m of shades) {
+    m.rotation.x = -Math.PI / 2;
+    group.add(m);
+  }
+
+  /* ---------- 자세 ---------- */
+  const [from, to, pole, way, bend, ax, az, front] = Array.from({ length: 8 }, () => new THREE.Vector3()),
+    basis = new THREE.Matrix4(),
+    flat = new THREE.Quaternion();
+  function aim(m, a, b) {
+    way.subVectors(a, b).normalize();
+    ax.crossVectors(way, front).normalize();
+    az.crossVectors(ax, way);
+    m.position.copy(a);
+    m.quaternion.setFromRotationMatrix(basis.makeBasis(ax, way, az));
+  }
+  function reach(limb, [a, b]) {
+    way.subVectors(to, from);
+    const d = clamp(way.length(), 0.04, (a + b) * 0.999);
+    way.normalize();
+    to.copy(from).addScaledVector(way, d);
+    const along = (a * a - b * b + d * d) / (2 * d),
+      out = Math.sqrt(Math.max(0, a * a - along * along));
+    pole.addScaledVector(way, -pole.dot(way)).normalize();
+    bend.copy(from).addScaledVector(way, along).addScaledVector(pole, out);
+    aim(limb.upper, from, bend);
+    aim(limb.lower, bend, to);
+    if (limb.joint) {
+      limb.joint.position.copy(bend);
+      limb.joint.quaternion.copy(limb.lower.quaternion);
+    }
+    limb.end.position.copy(to);
+  }
+  // face는 손을 짚는 면의 z
+  function pose(body, face) {
+    const n = body.now,
+      hip = body.hip() + body.hop + body.up,
+      [left, right] = body.feet,
+      ahead = f => (f.x - body.x) * Math.sin(n.turn) + (f.z - body.z) * Math.cos(n.turn),
+      swing = clamp(ahead(left) - ahead(right), -0.35, 0.35) * body.gait;
+    torso.position.set(body.x, hip, body.z);
+    torso.rotation.set(
+      n.lean + body.gait * 0.1,
+      n.turn + swing * 0.7 * (1 - clamp(n.grip, 0, 1)),
+      n.roll + (right.y - left.y) * body.gait * 0.7,
+      'YXZ',
+    );
+    torso.updateMatrix();
+    yoke.forEach((m, i) => {
+      m.position.set((i ? -1 : 1) * 0.08, 0.186 + n.shrug * 0.7, 0).applyMatrix4(torso.matrix);
+      m.quaternion.copy(torso.quaternion);
+    });
+    head.position.set(0, SIZE.torso + 0.048 - Math.max(0, n.shrug) * 0.2, 0).applyMatrix4(torso.matrix);
+    head.rotation.set(n.nod, n.turn + n.look, n.roll * 0.6 + (body.tip ?? 0), 'YXZ');
+    shades.forEach((m, i) => {
+      const at = body.feet[i] ?? body,
+        lift = body.hop + (at.y || 0);
+      m.position.set(at.x, body.up + 0.004 + i * 0.001, Math.max(0.2, at.z + (i < 2 ? 0.02 : 0)));
+      m.material.opacity = (i < 2 ? 0.7 : 0.5) / (1 + lift * 12);
+    });
+    front.set(Math.sin(n.turn), 0.12, Math.cos(n.turn));
+    arms.forEach((arm, i) => {
+      const side = i ? -1 : 1,
+        [x, y, z] = i ? [n.rx, n.ry, n.rz] : [n.lx, n.ly, n.lz];
+      from.set(side * SIZE.shoulder, 0.178 + n.shrug, 0).applyMatrix4(torso.matrix);
+      to.set(side * x, y, z)
+        .applyAxisAngle(UP, n.turn)
+        .add(from);
+      const grip = clamp(n.grip, 0, 1);
+      if (grip > 0) to.lerp(way.set(body.x + side * n.gx * (Math.cos(n.turn) < 0 ? -1 : 1), n.gy + body.hop + body.up, face + 0.044), grip);
+      else to.addScaledVector(way.set(Math.sin(n.turn), 0, Math.cos(n.turn)), -side * swing * 0.55); // 걸을 때 팔은 다리와 엇갈린다
+      // 줄이나 손잡이처럼 방의 정해진 자리를 잡는다. 손목이 아니라 손바닥이 그 자리에 온다
+      const hold = body.hands?.[i];
+      if (hold) {
+        if (hold.palm) bend.set(hold.x - side * hold.palm * 0.045, hold.y - 0.008, hold.z - 0.01);
+        else {
+          way.subVectors(hold, from);
+          bend.copy(hold).addScaledVector(way, -0.05 / (way.length() || 1));
+        }
+        to.lerp(bend, hold.k ?? 1);
+      }
+      pole.set(side * 0.7, -0.5, -0.6).applyAxisAngle(UP, n.turn);
+      reach(arm, SIZE.arm);
+      const shut = hold && (hold.k ?? 1) > 0.5 && !hold.open;
+      arm.fist.position.copy(arm.end.position);
+      arm.fist.quaternion.copy(arm.lower.quaternion);
+      arm.fist.scale.setScalar(shut ? 1 : 1e-4);
+      arm.end.scale.setScalar(shut ? 1e-4 : 1);
+      arm.end.quaternion.copy(arm.lower.quaternion);
+      if (hold?.palm) {
+        // 손목을 젖혀 손바닥으로 밑을 받친다. 손가락은 바깥으로 눕는다. palm이 -1이면 벽을 보고 선 것
+        way.set(-side * hold.palm * 0.95, 0, -0.3).normalize();
+        ax.set(0, -side * hold.palm, 0);
+        az.crossVectors(ax, way);
+        flat.setFromRotationMatrix(basis.makeBasis(ax, way, az));
+        arm.end.quaternion.slerp(flat, hold.k);
+      }
+      if (grip > 0) {
+        // 손목을 꺾어 손바닥을 판에 붙인다. 손가락은 위로, 등지고 짚을 때는 바깥으로 눕는다
+        const behind = Math.cos(n.turn) > 0;
+        way
+          .set(behind ? side * 0.9 : side * 0.18, 1, 0)
+          .normalize()
+          .negate();
+        ax.set(0, 0, side);
+        az.crossVectors(ax, way);
+        flat.setFromRotationMatrix(basis.makeBasis(ax, way, az));
+        arm.end.quaternion.slerp(flat, grip);
+      }
+    });
+    legs.forEach((leg, i) => {
+      const side = i ? -1 : 1,
+        foot = body.feet[i];
+      from
+        .set(side * 0.062, -0.015, 0)
+        .applyAxisAngle(UP, n.turn)
+        .add(torso.position);
+      to.set(foot.x, SIZE.ankle + foot.y + body.hop + body.up, foot.z);
+      pole.set(side * 0.15, 0.1, 1).applyAxisAngle(UP, n.turn);
+      reach(leg, SIZE.leg);
+      leg.end.rotation.set(foot.y * 4 + (body.dangle ?? 0), n.turn + side * 0.22, 0, 'YXZ');
+    });
+  }
+  return { group, pose, materials: Object.values(M), hands: arms.map(a => a.end.position), hip: torso.position };
+}
+// 몸의 모양을 깎는다
+async function carve(M, patched, pause) {
   /* 몸통. 서양배처럼 아래가 넉넉하다 */
-  const torso = add(new THREE.Group()),
+  const torso = new THREE.Group(),
     outline = [[0.0, -0.075], [0.07, -0.068], [0.115, -0.035], [0.127, 0.01], [0.122, 0.06], [0.112, 0.12], [0.107, 0.17], [0.094, 0.212], [0.062, 0.24], [0.04, 0.248], [0, 0.25]], // prettier-ignore
     curve = smooth(outline),
     // 높이 y에서 몸의 반지름
@@ -406,7 +567,7 @@ export async function createFigure(pause = () => {}, look = {}) {
 
   await pause();
   /* 머리: 모서리를 굴린 나무토막. 앞을 평평하게 깎고 코와 귀마개를 달았다 */
-  const head = add(new THREE.Group());
+  const head = new THREE.Group();
   const block = reshape(new THREE.SphereGeometry(1, 44, 30), v => {
     const p = 2.55,
       k = (Math.abs(v.x) ** p + Math.abs(v.y) ** p + Math.abs(v.z) ** p) ** (-1 / p);
@@ -516,11 +677,11 @@ export async function createFigure(pause = () => {}, look = {}) {
       roll = mesh(turned([[0.044, -0.101], [0.056, -0.104], [0.061, -0.094], [0.06, -0.078], [0.053, -0.073]], {}), M.shirt); // prettier-ignore
     const fore = turned([[0.02, -0.012], [0.03, -0.022], [0.034, -0.045], [0.032, -0.075], [0.028, -0.094], [0.0245, -0.097], [0.0245, -0.101], [0.029, -0.104], [0.026, -B + 0.006], [0, -B + 0.004]], { sharp: true, around: 28 }); // prettier-ignore
     return {
-      upper: add(both(sleeve, roll)),
-      lower: add(both(mesh(fore, M.birch))),
-      joint: add(ball(0.0335)),
-      end: add(hand(side)),
-      fist: add(fist(side)),
+      upper: both(sleeve, roll),
+      lower: both(mesh(fore, M.birch)),
+      joint: ball(0.0335),
+      end: hand(side),
+      fist: fist(side),
     };
   });
 
@@ -547,7 +708,7 @@ export async function createFigure(pause = () => {}, look = {}) {
         M.birch,
       ),
     ];
-    if (side > 0 && look.patch) {
+    if (side > 0 && patched) {
       const g = new THREE.PlaneGeometry(0.066, 0.062, 8, 6);
       reshape(g, v => {
         const a = v.x / 0.068 + 0.1,
@@ -579,135 +740,10 @@ export async function createFigure(pause = () => {}, look = {}) {
       lace.rotation.z = Math.PI / 2 + (i % 2 ? 0.16 : -0.16);
       foot.add(lace);
     }
-    return { upper: add(both(thigh)), lower: add(both(...calf)), joint: null, end: add(foot) };
+    return { upper: both(thigh), lower: both(...calf), end: foot };
   });
 
   await pause();
-  for (const m of yoke) (torso.remove(m), group.add(m));
-  await rig(group, [torso, head, ...yoke, ...[...arms, ...legs].flatMap(l => Object.values(l).filter(Boolean))], pause);
-  const shades = [smudge('#120a05', 0.7, 0.27, 0.34), smudge('#120a05', 0.7, 0.27, 0.34), smudge('#120a05', 0.5, 0.85, 0.7)];
-  for (const m of shades) {
-    m.rotation.x = -Math.PI / 2;
-    group.add(m);
-  }
-
-  /* ---------- 자세 ---------- */
-  const [from, to, pole, way, bend, ax, az, front] = Array.from({ length: 8 }, () => new THREE.Vector3()),
-    basis = new THREE.Matrix4(),
-    flat = new THREE.Quaternion();
-  function aim(m, a, b) {
-    way.subVectors(a, b).normalize();
-    ax.crossVectors(way, front).normalize();
-    az.crossVectors(ax, way);
-    m.position.copy(a);
-    m.quaternion.setFromRotationMatrix(basis.makeBasis(ax, way, az));
-  }
-  function reach(limb, [a, b]) {
-    way.subVectors(to, from);
-    const d = clamp(way.length(), 0.04, (a + b) * 0.999);
-    way.normalize();
-    to.copy(from).addScaledVector(way, d);
-    const along = (a * a - b * b + d * d) / (2 * d),
-      out = Math.sqrt(Math.max(0, a * a - along * along));
-    pole.addScaledVector(way, -pole.dot(way)).normalize();
-    bend.copy(from).addScaledVector(way, along).addScaledVector(pole, out);
-    aim(limb.upper, from, bend);
-    aim(limb.lower, bend, to);
-    if (limb.joint) {
-      limb.joint.position.copy(bend);
-      limb.joint.quaternion.copy(limb.lower.quaternion);
-    }
-    limb.end.position.copy(to);
-  }
-  // face는 손을 짚는 면의 z
-  function pose(body, face) {
-    const n = body.now,
-      hip = body.hip() + body.hop + body.up,
-      [left, right] = body.feet,
-      ahead = f => (f.x - body.x) * Math.sin(n.turn) + (f.z - body.z) * Math.cos(n.turn),
-      swing = clamp(ahead(left) - ahead(right), -0.35, 0.35) * body.gait;
-    torso.position.set(body.x, hip, body.z);
-    torso.rotation.set(
-      n.lean + body.gait * 0.1,
-      n.turn + swing * 0.7 * (1 - clamp(n.grip, 0, 1)),
-      n.roll + (right.y - left.y) * body.gait * 0.7,
-      'YXZ',
-    );
-    torso.updateMatrix();
-    yoke.forEach((m, i) => {
-      m.position.set((i ? -1 : 1) * 0.08, 0.186 + n.shrug * 0.7, 0).applyMatrix4(torso.matrix);
-      m.quaternion.copy(torso.quaternion);
-    });
-    head.position.set(0, SIZE.torso + 0.048 - Math.max(0, n.shrug) * 0.2, 0).applyMatrix4(torso.matrix);
-    head.rotation.set(n.nod, n.turn + n.look, n.roll * 0.6 + (body.tip ?? 0), 'YXZ');
-    shades.forEach((m, i) => {
-      const at = body.feet[i] ?? body,
-        lift = body.hop + (at.y || 0);
-      m.position.set(at.x, body.up + 0.004 + i * 0.001, Math.max(0.2, at.z + (i < 2 ? 0.02 : 0)));
-      m.material.opacity = (i < 2 ? 0.7 : 0.5) / (1 + lift * 12);
-    });
-    front.set(Math.sin(n.turn), 0.12, Math.cos(n.turn));
-    arms.forEach((arm, i) => {
-      const side = i ? -1 : 1,
-        [x, y, z] = i ? [n.rx, n.ry, n.rz] : [n.lx, n.ly, n.lz];
-      from.set(side * SIZE.shoulder, 0.178 + n.shrug, 0).applyMatrix4(torso.matrix);
-      to.set(side * x, y, z)
-        .applyAxisAngle(UP, n.turn)
-        .add(from);
-      const grip = clamp(n.grip, 0, 1);
-      if (grip > 0) to.lerp(way.set(body.x + side * n.gx * (Math.cos(n.turn) < 0 ? -1 : 1), n.gy + body.hop + body.up, face + 0.044), grip);
-      else to.addScaledVector(way.set(Math.sin(n.turn), 0, Math.cos(n.turn)), -side * swing * 0.55); // 걸을 때 팔은 다리와 엇갈린다
-      // 줄이나 손잡이처럼 방의 정해진 자리를 잡는다. 손목이 아니라 손바닥이 그 자리에 온다
-      const hold = body.hands?.[i];
-      if (hold) {
-        if (hold.palm) bend.set(hold.x - side * hold.palm * 0.045, hold.y - 0.008, hold.z - 0.01);
-        else {
-          way.subVectors(hold, from);
-          bend.copy(hold).addScaledVector(way, -0.05 / (way.length() || 1));
-        }
-        to.lerp(bend, hold.k ?? 1);
-      }
-      pole.set(side * 0.7, -0.5, -0.6).applyAxisAngle(UP, n.turn);
-      reach(arm, SIZE.arm);
-      const shut = hold && (hold.k ?? 1) > 0.5 && !hold.open;
-      arm.fist.position.copy(arm.end.position);
-      arm.fist.quaternion.copy(arm.lower.quaternion);
-      arm.fist.scale.setScalar(shut ? 1 : 1e-4);
-      arm.end.scale.setScalar(shut ? 1e-4 : 1);
-      arm.end.quaternion.copy(arm.lower.quaternion);
-      if (hold?.palm) {
-        // 손목을 젖혀 손바닥으로 밑을 받친다. 손가락은 바깥으로 눕는다. palm이 -1이면 벽을 보고 선 것
-        way.set(-side * hold.palm * 0.95, 0, -0.3).normalize();
-        ax.set(0, -side * hold.palm, 0);
-        az.crossVectors(ax, way);
-        flat.setFromRotationMatrix(basis.makeBasis(ax, way, az));
-        arm.end.quaternion.slerp(flat, hold.k);
-      }
-      if (grip > 0) {
-        // 손목을 꺾어 손바닥을 판에 붙인다. 손가락은 위로, 등지고 짚을 때는 바깥으로 눕는다
-        const behind = Math.cos(n.turn) > 0;
-        way
-          .set(behind ? side * 0.9 : side * 0.18, 1, 0)
-          .normalize()
-          .negate();
-        ax.set(0, 0, side);
-        az.crossVectors(ax, way);
-        flat.setFromRotationMatrix(basis.makeBasis(ax, way, az));
-        arm.end.quaternion.slerp(flat, grip);
-      }
-    });
-    legs.forEach((leg, i) => {
-      const side = i ? -1 : 1,
-        foot = body.feet[i];
-      from
-        .set(side * 0.062, -0.015, 0)
-        .applyAxisAngle(UP, n.turn)
-        .add(torso.position);
-      to.set(foot.x, SIZE.ankle + foot.y + body.hop + body.up, foot.z);
-      pole.set(side * 0.15, 0.1, 1).applyAxisAngle(UP, n.turn);
-      reach(leg, SIZE.leg);
-      leg.end.rotation.set(foot.y * 4 + (body.dangle ?? 0), n.turn + side * 0.22, 0, 'YXZ');
-    });
-  }
-  return { group, pose, materials: Object.values(M), hands: arms.map(a => a.end.position), hip: torso.position };
+  torso.remove(...yoke);
+  return merge([torso, head, ...yoke, ...[...arms, ...legs].flatMap(l => Object.values(l))], M, pause);
 }

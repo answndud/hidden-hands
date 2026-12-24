@@ -83,6 +83,7 @@ export function createEdge() {
       };
       const act = {
         rest() {
+          if (who.still > 0.5) who.want = 0; // 버틸 만큼 밀린 것이 아니었다
           press(POSES.heave);
           body.plant();
         },

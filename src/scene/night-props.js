@@ -259,8 +259,7 @@ export async function furnishNight(kit) {
       pack.visible = pals[0].state !== 'gone';
       const lean = porter.now.lean;
       pack.scale.setScalar(0.72);
-      pack.rotation.set(lean, porter.now.turn + Math.PI, 0, 'YXZ');
-      pack.rotation.x = -lean;
+      pack.rotation.set(-lean, porter.now.turn + Math.PI, 0, 'YXZ');
       pack.position.set(
         porter.x - Math.sin(porter.now.turn) * 0.165,
         porter.hip() + porter.hop + porter.up + 0.01,

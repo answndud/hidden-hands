@@ -29,7 +29,8 @@ const STEP = 1 / 120,
   corner = $('corner'),
   hour = $('hour'),
   dots = [...$('scenes').children],
-  calm = matchMedia('(prefers-reduced-motion: reduce)');
+  calm = matchMedia('(prefers-reduced-motion: reduce)'),
+  fixed = matchMedia('(pointer: coarse)').matches; // 손가락으로 쓰는 기기는 창의 크기를 끌어 바꾸지 않는다. 끝을 붙드는 두 사람도 없다
 
 let stage = null,
   line = Promise.resolve(), // 방을 짓는 차례
@@ -434,7 +435,7 @@ function settle(left = null) {
 }
 // 창을 좁히거나 넓히면 화면의 양 끝을 붙들던 두 사람이 떠밀리고, 방 안의 사람들도 휘청한다
 function squeeze(far, side) {
-  if (!live() || swap || near < 0.9 || matchMedia('(pointer: coarse)').matches) return;
+  if (!live() || swap || near < 0.9 || fixed) return;
   if (link.now.alone || link.now.empty?.()) return; // 모두 집에 갔다. 막을 사람이 없다
   edge.on(far, side);
   for (const { body, state } of link.now.cast())
@@ -527,6 +528,13 @@ async function raise(page, def) {
   await new Promise(done => setTimeout(done));
   await set.prepare(page.actor);
 }
+// 절전이나 앱 전환으로 그래픽 장치가 끊기면 앞면으로 돌아와 기다렸다가, 되살아나면 보던 장면을 다시 연다. 방을 짓는 중에 끊겨도 같다
+canvas.addEventListener('webglcontextlost', lose);
+canvas.addEventListener('webglcontextrestored', () => {
+  if (performance.now() < 1e4) return; // 열자마자 끊기는 기기에서 되풀이하지 않는다
+  history.replaceState(null, '', `${location.pathname}${location.search}#${at() + 1}`);
+  location.reload();
+});
 try {
   // 앞면이 먼저 보이고, 뒷면은 그다음에 틈틈이 준비한다
   await document.fonts?.ready;
@@ -538,20 +546,13 @@ try {
   if (location.hash === '#come') arrive();
   root.classList.add('first');
   for (const page of pages) if (!page.set?.ready) await build(page);
-  if (!link.now.alone) await stage.guard();
+  if (!link.now.alone && !fixed) await stage.guard();
 } catch (error) {
   // WebGL이 안 되는 기기: 앞면은 그대로 쓴다. 몇 장만 준비되었으면 중간에 막히므로 아예 접는다
   console.warn('뒷면을 그릴 수 없습니다', error);
   lose();
 }
 if (query.has('perf') && live()) perf = (await import('./perf.js')).createPerf({ stage, page: () => link.now, flip, go });
-// 절전이나 앱 전환으로 그래픽 장치가 끊기면 앞면으로 돌아와 기다렸다가, 되살아나면 보던 장면을 다시 연다
-canvas.addEventListener('webglcontextlost', lose);
-canvas.addEventListener('webglcontextrestored', () => {
-  if (performance.now() < 1e4) return; // 열자마자 끊기는 기기에서 되풀이하지 않는다
-  history.replaceState(null, '', `${location.pathname}${location.search}#${at() + 1}`);
-  location.reload();
-});
 window.app = {
   edge,
   slack,

@@ -1,6 +1,7 @@
 // 앞면의 글자가 거꾸로 비치는 종이 벽. 앞면의 HTML에서 줄마다 자리와 글꼴을 재서, 뒤에서 본 대로 그린다.
 import { random } from '../util.js';
 import { PAPER } from './shell.js';
+import { spell } from './surfaces.js';
 
 const pen = document.createElement('canvas').getContext('2d');
 export function readInk(root, skip = '[data-dry]') {
@@ -79,10 +80,9 @@ export function drawPaper(canvas, lines, { at, unit, paper: { x: half, mid = 0, 
   c.textBaseline = 'alphabetic';
   for (const l of lines) {
     c.font = l.font;
-    c.letterSpacing = l.spacing === 'normal' ? '0px' : l.spacing;
     // 큰 글자는 먹이 두꺼워 더 진하게 배어 나온다
     c.fillStyle = `rgb(44 48 62 / ${Math.min(0.62, 0.3 + l.size / 260)})`;
-    c.fillText(l.text, l.x, l.y);
+    spell(c, l.text, l.x, l.y, parseFloat(l.spacing) || 0);
   }
   c.restore();
 

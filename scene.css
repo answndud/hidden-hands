@@ -7,7 +7,7 @@
   font-display: swap;
 }
 :root {
-  --u: clamp(48px, min(10svh, 6.4vw), 160px); /* 일꾼의 키. 단추의 크기가 여기서 나온다(opening.js의 BUTTON) */
+  --u: clamp(48px, min(10svh, 6.4vw), 160px); /* 일꾼의 키. 머리글과 모서리의 크기가 여기서 나온다 */
   --blue: #1f5eff;
   --edge: #0d2f96; /* 파란 획의 두께 */
   --ink: #14161c;

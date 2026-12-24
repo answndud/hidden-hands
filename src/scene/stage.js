@@ -150,8 +150,7 @@ export async function createStage(canvas) {
 
   let view = { w: 1, h: 1 },
     now = null,
-    guards = null, // 화면의 양 끝을 붙드는 두 사람
-    sharp = 1;
+    guards = null; // 화면의 양 끝을 붙드는 두 사람
   function lens() {
     camera.fov = (2 * Math.atan(view.h / 2 / EYE) * 180) / Math.PI;
     camera.aspect = view.w / view.h;
@@ -390,11 +389,15 @@ export async function createStage(canvas) {
         transparent: true,
         depthWrite: false,
         opacity: 0,
-        map: drawn(256, 768, (c, w, h) => {
+        map: drawn(256, 768, (to, w, h) => {
+          // 작게 그려 두 배씩 늘리면 가장자리가 흐려진다. 흐리게 그리는 기능이 없는 브라우저에서도 같다
+          const small = document.createElement('canvas'),
+            c = small.getContext('2d');
+          Object.assign(small, { width: w / 16, height: h / 16 });
+          c.scale(1 / 16, 1 / 16);
           const fade = c.createLinearGradient(0, 0, 0, h);
           fade.addColorStop(0, 'rgb(30 32 44 / 0)');
           fade.addColorStop(0.7, 'rgb(30 32 44 / 1)');
-          c.filter = 'blur(9px)';
           c.fillStyle = fade;
           const m = w / 2,
             tip = h - 30;
@@ -405,6 +408,14 @@ export async function createStage(canvas) {
           c.bezierCurveTo(m + 66, tip, m + 74, h * 0.86, m + 70, h * 0.72);
           c.bezierCurveTo(m + 66, h * 0.55, m + 108, h * 0.4, m + 100, -20);
           c.fill();
+          let from = small;
+          for (const k of [8, 4, 2]) {
+            const next = document.createElement('canvas');
+            Object.assign(next, { width: w / k, height: h / k });
+            next.getContext('2d').drawImage(from, 0, 0, w / k, h / k);
+            from = next;
+          }
+          to.drawImage(from, 0, 0, w, h);
         }, { repeat: false }),
       }),
     ); // prettier-ignore
@@ -417,10 +428,14 @@ export async function createStage(canvas) {
     word.name = 'word';
     word.visible = false;
     room.add(word);
+    // 방의 물건은 종이의 가장자리에서 잘리고, 그 자리를 테두리가 덮는다. 나중에 꺼내 쓰는 재료(새로 새긴 글자판)까지 모두
+    const trim = planes => {
+      room.traverse(m => m.material && (m.material.clippingPlanes = planes));
+      for (const m of [...movable, ...baking]) m.clippingPlanes = planes;
+    };
     let written = '',
       slot = null; // 말이 뜨는 자리
-    // 방의 물건은 종이의 가장자리에서 잘리고, 그 자리를 테두리가 덮는다
-    room.traverse(m => m.material && (m.material.clippingPlanes = cut));
+    trim(cut);
 
     /* 자리 */
     let set = null,
@@ -480,7 +495,7 @@ export async function createStage(canvas) {
       fit({ anchor, lines, late, say, find, ink }) {
         ({ unit } = anchor);
         origin = { x: anchor.x, y: anchor.y };
-        room.position.set(origin.x / unit, -origin.y / unit, 0);
+        if (room.parent === page) room.position.set(origin.x / unit, -origin.y / unit, 0); // 빛을 담는 중이면 끝난 뒤에 back이 옮긴다
         drawPaper(paper.image, lines, { at: origin, unit, paper: sized });
         paper.needsUpdate = true;
         if (dusk) {
@@ -608,7 +623,7 @@ export async function createStage(canvas) {
           eye = new THREE.PerspectiveCamera(90, 1, 0.05, 40),
           wide = [0, 1, 2, 3].map(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e3));
         live.visible = air.visible = finger.visible = false;
-        room.traverse(m => m.material && (m.material.clippingPlanes = wide));
+        trim(wide);
         room.visible = true;
         flat.add(room);
         room.rotation.y = 0;
@@ -636,6 +651,7 @@ export async function createStage(canvas) {
         await ready;
         trial.dispose();
         await pause();
+        if (BULB) shine({ lamp: 1, moon: 0 }); // 불을 끈 뒤에 지은 방도 등불부터 담는다
         const baker = new THREE.PMREMGenerator(renderer);
         set.env = baker.fromScene(flat, 0.02, 0.05, 40, { size: 128, position: new THREE.Vector3(...def.HEART) }).texture;
         if (BULB) {
@@ -645,7 +661,7 @@ export async function createStage(canvas) {
         }
         baker.dispose();
         back();
-        room.traverse(m => m.material && (m.material.clippingPlanes = cut));
+        trim(cut);
         for (const m of [...movable, ...metal]) {
           m.envMap = set.env;
           m.envMapIntensity = metal.includes(m) ? 1.1 : 1.15;
@@ -656,15 +672,12 @@ export async function createStage(canvas) {
         await pause();
         const own = new Set(movable.map(m => m.map).filter(Boolean));
         for (const t of own) (renderer.initTexture(t), await pause());
-        // 다른 방이 켜져 있으면 잠깐 그 방의 눈으로 이 방의 셰이더만 만든다
+        // 다른 방이 켜져 있으면 이 방의 셰이더만 만들어 둔다
         const other = now && now !== set ? now : null;
-        if (other) other.room.visible = false;
         room.visible = true;
-        const wait = renderer.compileAsync(scene, camera);
-        if (other) {
-          other.room.visible = true;
-          room.visible = false;
-        }
+        // 뒤의 것은 빛이 이 방의 것뿐인 자리에서 만든다. 장면을 통째로 넘기면 숨은 방의 재료까지 이 방의 빛으로 다시 만든다
+        const wait = renderer.compileAsync(other ? room : scene, camera, other ? flat : null);
+        if (other) room.visible = false;
         await wait;
         await pause();
         if (!other) {
@@ -684,8 +697,7 @@ export async function createStage(canvas) {
     size(w, h) {
       view = { w, h };
       const ratio = Math.min(2, devicePixelRatio, Math.sqrt(MOST / (w * h)));
-      renderer.setPixelRatio(Math.max(Math.min(1, ratio), ratio * sharp));
-      renderer.setSize(w, h, false);
+      renderer.setDrawingBufferSize(w, h, ratio);
     },
     // 창을 끄는 동안에는 그림판의 크기를 그대로 두고 눈만 맞춘다. 그림판을 다시 만드는 일은 멈춘 다음에 한 번만 한다
     peek(w, h) {
