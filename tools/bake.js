@@ -1,7 +1,7 @@
 // 방 안에서 여러 번 튕긴 빛을 미리 계산해 light/에 담는다. 방의 물건이나 빛을 바꾸면 다시 돌린다: npm run bake -- product
 // 해가 바로 비추는 빛은 담지 않는다. 그건 일꾼의 그림자와 함께 화면에서 바로 계산한다. 뒤에 적는 수는 점마다 쏘는 빛줄기의 수와 쓸 코어의 수(1이나 2)다: npm run bake -- product 324 2
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { getPriority, setPriority } from 'node:os';
+import { availableParallelism, getPriority, setPriority } from 'node:os';
 import { deflateSync, crc32 } from 'node:zlib';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { ALBEDO, ATLAS, RANGE } from '../src/scene/shell.js';
@@ -24,7 +24,7 @@ if (isMainThread) {
     L = new Float32Array(light),
     X = new Float32Array(next),
     B = new Uint8Array(bad),
-    workers = Array.from({ length: Math.min(2, Number(process.argv[4]) || 1) }, () => new Worker(new URL(import.meta.url), { workerData: { scene, light, next, sun, bad } })); // prettier-ignore
+    workers = Array.from({ length: Math.min(process.platform === 'darwin' ? 2 : availableParallelism(), Number(process.argv[4]) || 1) }, () => new Worker(new URL(import.meta.url), { workerData: { scene, light, next, sun, bad } })); // prettier-ignore
   const pass = (kind, n) =>
     new Promise((done, fail) => {
       let at = 0,

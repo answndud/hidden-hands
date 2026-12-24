@@ -4,7 +4,7 @@ import { getPriority, setPriority } from 'node:os';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { launch } from './browser.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)),
   TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
@@ -22,10 +22,7 @@ const server = createServer(async (request, response) => {
 await new Promise(done => server.listen(0, '127.0.0.1', done));
 const site = `http://127.0.0.1:${server.address().port}/`;
 if (getPriority() < 15) setPriority(15); // 다른 일에 지장이 없게 뒤로 물러난다. 브라우저도 이 순위를 물려받는다
-const browser = await chromium.launch({
-  channel: 'chrome',
-  args: ['--enable-gpu', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])],
-});
+const browser = await launch();
 
 let failed = 0;
 const ok = (name, value, note = '') => {
