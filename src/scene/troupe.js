@@ -19,6 +19,7 @@ export function put(who, i, x, y, z, dt, open = false) {
   h.z += (z - h.z) * f;
   h.k = Math.min(1, h.k + dt * 9);
   h.open = open;
+  h.palm = 0; // 손바닥으로 받치려면 부른 쪽에서 적는다
   h.used = true;
 }
 export function go(who, x, z, dt, most = 1.6) {

@@ -9,10 +9,10 @@ import { BAG } from './opening.js';
 import { crayon, smudge } from './surfaces.js';
 import { createTally } from './workshop-props.js';
 
-const { w: WIDE, h: HIGH, y: LOW } = LAYOUTS.wide.strokes.bar;
+const { h: HIGH, y: LOW } = LAYOUTS.wide.strokes.bar;
 
-// "무"의 가로획. 앞은 매끈한 파란 덩어리고 뒤는 널을 덧댔다. 획의 한가운데가 원점이다
-function createBar({ T, live, join }) {
+// 파란 가로획. 앞은 매끈한 덩어리고 뒤는 널을 덧댔다. 획의 한가운데가 원점이다. at은 세로 띠장의 자리
+export function createBar({ T, live, join }, { w: WIDE, h: HIGH }, at = [-3.1, -1.9, -0.7, 0.7, 1.9, 3.1]) {
   const bar = new THREE.Group(),
     blue = new THREE.MeshStandardMaterial({ color: '#1f5eff', map: T.chips, roughness: 0.42 }),
     batten = new THREE.MeshStandardMaterial({ color: '#8a6647', map: T.g1, bumpMap: T.g1, bumpScale: 1.2, roughness: 0.7 }),
@@ -45,7 +45,7 @@ function createBar({ T, live, join }) {
   // 누인 널 석 장에 세로 띠장을 대고 못을 박았다. 파랑은 테두리에만 남는다
   const row = (HIGH - 0.24) / 3;
   for (const i of [-1, 0, 1]) plank(batten, WIDE - 0.24, row - 0.014, 0, i * row, -0.04);
-  for (const px of [-3.1, -1.9, -0.7, 0.7, 1.9, 3.1]) {
+  for (const px of at) {
     plank(dark, 0.17, HIGH - 0.28, px, 0, -0.012);
     for (const py of [-row, 0, row]) {
       const m = part(new THREE.SphereGeometry(0.03, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), bolt, px, py, 0.012);
@@ -55,7 +55,7 @@ function createBar({ T, live, join }) {
   }
   // 끊어진 용수철의 남은 토막
   for (const s of [-1, 1]) {
-    const stub = part(new THREE.TorusGeometry(0.11, 0.022, 8, 24, 5.2), spring, s * 2.5, 0.02, 0.03);
+    const stub = part(new THREE.TorusGeometry(0.11, 0.022, 8, 24, 5.2), spring, s * (WIDE / 2 - 1), 0.02, 0.03);
     stub.rotation.z = s;
     stub.rotation.x = 0.2;
   }
@@ -68,7 +68,7 @@ function createBar({ T, live, join }) {
 export async function furnishOpening({ T, M, live, pause, std, join }) {
   const tally = createTally({ M, std });
   M.drawing = std({ map: crayon() });
-  const bar = createBar({ T, live, join });
+  const bar = createBar({ T, live, join }, LAYOUTS.wide.strokes.bar);
 
   // 주인공의 가방. 아침에는 비어 있고, 하루 동안 채워져 마지막 장면에서 같은 자리에 있다
   const own = o => {

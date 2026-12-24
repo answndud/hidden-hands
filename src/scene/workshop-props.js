@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { random } from '../util.js';
 import { fuse } from '../worker/material.js';
 import { drawn } from './surfaces.js';
-import { BUTTON, PAST } from './workshop.js';
+import { PAST } from './opening.js';
+
+const BUTTON = { w: 3.5, h: 0.84, y: 0.1 };
 
 // 단추의 뒤. 밤에도 같은 단추다
 export function createBack({ T, live, join }) {

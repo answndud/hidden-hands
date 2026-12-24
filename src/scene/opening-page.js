@@ -3,7 +3,7 @@ import { clamp } from '../util.js';
 import { watch } from '../watch.js';
 import { createHero } from './hero.js';
 import { kindOf } from './letters.js';
-import { move, place } from './letters-front.js';
+import { opening as front } from './letters-front.js';
 import { define } from './opening.js';
 import { furnishOpening } from './opening-props.js';
 
@@ -22,7 +22,7 @@ export function createOpening(stage) {
     def: defs[[...asked][0]],
     // 화면에 맞는 구도를 고른다. 아직 짓지 않은 방이면 true
     choose() {
-      const kind = place();
+      const kind = front.place();
       if (page.def === defs[kind]) return false;
       page.def = defs[kind];
       page.set = sets[kind];
@@ -83,7 +83,7 @@ export function createOpening(stage) {
     cast: () => [hero],
     hum: () => 1,
     paint() {
-      move(hero.sway.strokes);
+      front.move(hero.sway.strokes);
       start.style.setProperty('--in', (hero.depth + Math.sin(performance.now() * 0.07) * 0.025 * hero.shake * (hero.depth > 0.05)).toFixed(3)); // prettier-ignore
     },
     near: () => hero.near,

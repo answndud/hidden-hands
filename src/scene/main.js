@@ -433,6 +433,9 @@ if (!still) {
     const from = performance.now();
     step(Math.min(0.05, ms / 1000));
     if (was !== flip.goal) label((was = flip.goal));
+    // 앞면에서 한숨 돌리는 사이에 뒤집을 준비를 마저 한다
+    if (root.classList.contains('loaded') && live() && !flip.k && !flip.goal && link.now.set.cold && linger > 1 && idle > 0.15)
+      link.now.set.warm();
     draw();
     perf?.(ms, performance.now() - from);
   };
@@ -459,7 +462,7 @@ async function build(page) {
     set = await stage.add(def, page.furnish);
   if (page.keep) page.keep(set);
   else page.set = set;
-  measure();
+  measure([page], false); // 이 화면만 잰다. 다시 재면 이미 올려 둔 다른 방의 종이까지 다시 올리게 된다
   await new Promise(done => setTimeout(done));
   await set.prepare(page.actor);
 }
@@ -469,6 +472,7 @@ try {
   if (!still) await sound.open().catch(error => console.warn('소리를 열 수 없습니다', error));
   if (!still) await new Promise(done => setTimeout(done, 120));
   stage = await createStage(canvas);
+  stage.size(innerWidth, innerHeight);
   await build(link.now);
   if (location.hash === '#come') arrive();
   root.classList.add('first');

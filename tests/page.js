@@ -241,6 +241,93 @@ try {
       ok(`${name}: 획과 글이 겹치거나 잘리지 않는다`, !hit.length, hit.join());
     });
 
+  // 마지막 화면의 큰 글자. 처졌을 때, 내려놓았을 때, 내려앉는 도중과 끝까지 앞뒤가 같은 자세인가
+  for (const [name, viewport] of [
+    ['끔 1440', { width: 1440, height: 900 }],
+    ['끔 390', { width: 390, height: 844 }],
+    ['끔 844', { width: 844, height: 390 }],
+  ])
+    await visit(name, { viewport }, async page => {
+      const got = await page.evaluate(async () => {
+        const { lay } = await import('/src/sheet.js'),
+          now = app.page(),
+          night = now.actor,
+          strokes = [...document.querySelectorAll('.night [data-stroke]')],
+          out = [];
+        const corners = id => {
+          const group = now.set.room.getObjectByName(id),
+            v = group.position.clone(),
+            own = [9e9, 9e9, -9e9, -9e9],
+            r = [9e9, 9e9, -9e9, -9e9],
+            grow = (b, x, y) => ((b[0] = Math.min(b[0], x)), (b[1] = Math.min(b[1], y)), (b[2] = Math.max(b[2], x)), (b[3] = Math.max(b[3], y))); // prettier-ignore
+          group.updateMatrix();
+          group.traverse(m => {
+            if (!m.isMesh || (id !== 'bar' && m.name !== 'ink')) return;
+            const p = m.geometry.attributes.position;
+            for (let i = 0; i < p.count; i++) grow(own, p.getX(i), p.getY(i));
+          });
+          for (const x of [own[0], own[2]])
+            for (const y of [own[1], own[3]]) {
+              v.set(x, y, 0).applyMatrix4(group.matrix);
+              const [a, b] = now.set.project(v.x, v.y, 0);
+              grow(r, innerWidth - a, b);
+            }
+          return r;
+        };
+        const measure = when => {
+          now.paint();
+          now.set.show();
+          now.set.look(lay(1, { yaw: 0, pitch: 0, scale: 1, width: innerWidth }), 0, { x: 0, y: 0 });
+          now.set.pose(night, 0);
+          const list = strokes.map(e => {
+            const q = e.getBoundingClientRect(),
+              b = corners(e.dataset.stroke);
+            return [e.dataset.stroke, Math.max(...[q.left, q.top, q.right, q.bottom].map((v, i) => Math.abs(v - b[i])))];
+          });
+          const cut = strokes.filter(e => (r => r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight)(e.getBoundingClientRect())); // prettier-ignore
+          out.push([when, list.length, ...list.reduce((a, b) => (b[1] > a[1] ? b : a)), cut.length]);
+        };
+        const until = f => { for (let i = 0; i < 12000 && !f(); i++) night.step(1 / 120); }; // prettier-ignore
+        document.documentElement.classList.add('jump');
+        measure('평소');
+        // 글과 획이 겹치지 않는다
+        const ink = ['.night h2', '.night .lead', '.state', '#corner .label'].flatMap(q => {
+            const range = document.createRange();
+            range.selectNodeContents(document.querySelector(q));
+            return [...range.getClientRects()].filter(r => r.width > 1 && r.height > 1).map(r => ({ q, left: r.left, right: r.right, top: r.top + r.height * 0.12, bottom: r.bottom - r.height * 0.12 })); // prettier-ignore
+          }),
+          solid = strokes.flatMap(e => {
+            const { left, right, top, bottom } = e.getBoundingClientRect(),
+              c = getComputedStyle(e),
+              u = (right - left) / +c.getPropertyValue('--w'),
+              [t, s] = [c.getPropertyValue('--t') * u, c.getPropertyValue('--s') * u],
+              q = e.dataset.stroke;
+            if (q === 'mieum') return [{ q, left, right, top, bottom: top + t }, { q, left, right, top: bottom - t, bottom }, { q, left, right: left + s, top, bottom }, { q, left: right - s, right, top, bottom }]; // prettier-ignore
+            if (q !== 'bar') return [{ q, left, right, top, bottom: top + t }, { q, left: right - s, right, top, bottom }]; // prettier-ignore
+            return [{ q, left, right, top, bottom }];
+          }),
+          cross = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5,
+          bad = new Set();
+        for (const a of ink) {
+          for (const b of [...solid, ...ink]) if (a.q !== b.q && cross(a, b)) bad.add(`${a.q}/${b.q}`);
+          if (a.left < 0 || a.right > innerWidth || a.top < 0 || a.bottom > innerHeight) bad.add(`${a.q} 잘림`);
+        }
+        until(() => night.sway.strokes.bar.y < -0.13);
+        measure('처졌을 때');
+        night.on('press');
+        until(() => night.low > 0.5);
+        measure('내려놓는 도중');
+        until(() => night.fall > 0.35);
+        measure('내려앉는 도중');
+        until(() => night.done);
+        measure('내려앉은 뒤');
+        return { out, bad: [...bad] };
+      });
+      for (const [when, count, id, far, cut] of got.out)
+        ok(`${name}: ${when}, 앞뒤의 획 넷이 겹치고 화면 안에 있다`, count === 4 && far <= 3 && !cut, `${id} ${far.toFixed(1)}px ${cut}`);
+      ok(`${name}: 획과 글이 겹치거나 잘리지 않는다`, !got.bad.length, got.bad.join());
+    }, { query: '?still#5' }); // prettier-ignore
+
   // 앞면을 정면으로 뒤집었을 때 같은 자리에 비치는가. 앞면 부품의 한가운데와 뒤의 물건의 한가운데를 px로 견준다
   for (const [name, viewport, most] of [
     ['앞뒤 1440', { width: 1440, height: 900 }, 6],
@@ -499,8 +586,11 @@ try {
       app.go(4);
       document.querySelector('#off').click();
       run(5);
+      document.querySelector('#off').click(); // 글자가 다 내려앉기 전에는 켜지지 않는다
+      const early = app.pages.indexOf(app.page()) === 4;
+      for (let i = 0; i < 90 && !app.page().actor.done; i++) run(1);
       document.querySelector('#off').click();
-      return [wrote, app.pages.indexOf(app.page()), text.value, document.querySelector('.letters .set')?.textContent ?? '', document.querySelectorAll('.said.on').length]; // prettier-ignore
+      return [wrote && early, app.pages.indexOf(app.page()), text.value, document.querySelector('.letters .set')?.textContent ?? '', document.querySelectorAll('.said.on').length]; // prettier-ignore
     }); // prettier-ignore
     ok('새 아침: 어제 적은 것이 남지 않는다', left.join() === 'true,0,,,0', left.join());
   });
@@ -887,18 +977,27 @@ try {
       const until = state => page.evaluate(state => { for (let i = 0; i < 6000 && app.page().actor.hero.state !== state; i++) app.step(1 / 60); app.draw(true); }, state); // prettier-ignore
       await until('gone');
       now = await run(page, 6);
-      const ends = await page.evaluate(() => { const { set } = app.page(); return [set.project(-6.2, 0, 2)[0], set.project(5.9, 0, 2)[0]]; }); // prettier-ignore
-      ok(`${name}: 카메라가 물러나 방의 양 끝이 보인다`, ends[0] > 0 && ends[1] < viewport.width, ends.map(Math.round).join());
+      const ends = await page.evaluate(() => { const { set } = app.page(); const { left, right } = set.def.places.room; return [set.project(left * 0.72, 0, 0)[0], set.project(right * 0.72, 0, 0)[0]]; }); // prettier-ignore
+      ok(`${name}: 카메라가 물러나 글자의 양 끝이 보인다`, ends[0] > 0 && ends[1] < viewport.width, ends.map(Math.round).join());
       // 카메라의 끝보다 멀어지면 방이 통째로 사라진다
       const lit = await page.evaluate(() => { app.draw(true); const c = document.createElement('canvas'); c.width = c.height = 60; const x = c.getContext('2d'); x.drawImage(document.querySelector('#view'), 0, 0, 60, 60); return x.getImageData(0, 0, 60, 60).data.filter((v, i) => i % 4 === 2 && v > 60).length; }); // prettier-ignore
       ok(`${name}: 물러난 방이 화면에 보인다`, lit > 60, lit);
-      await run(page, 12);
+      await page.evaluate(() => { for (let i = 0; i < 3000 && !(app.page().actor.done && !app.flip.k); i++) app.step(1 / 60); }); // prettier-ignore
+      await page.waitForTimeout(900); // 글자가 밝아지는 동안
       s = await state();
+      const lain = await page.evaluate(() => [...document.querySelectorAll('.night [data-stroke]')].map(e => e.getBoundingClientRect()).filter(r => r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight).length); // prettier-ignore
+      ok(`${name}: 내려앉은 글자가 화면 안에 있다`, !lain, lain);
       ok(`${name}: 다 보고 나면 앞면으로 돌아오고 "다시 켜기"가 남는다`, s.k === 0 && s.dark && (await button.textContent()) === '다시 켜기');
       await button.click();
       await run(page, 1.5);
       s = await state();
       ok(`${name}: 다시 켜면 아침의 첫 화면이다`, s.at === 0 && !s.dark && !s.off && (await page.locator('#clock').textContent()) === '오전 9:00');
+      await page.evaluate(() => (app.go(4), app.step(1 / 60)));
+      const lying = await page.evaluate(() => [...document.querySelectorAll('.hangul [data-stroke]')].filter(e => { const m = new DOMMatrix(getComputedStyle(e).transform); return Math.abs(m.b) > 0.002 || Math.abs(m.e) + Math.abs(m.f) > 2; }).length); // prettier-ignore
+      ok(`${name}: 다시 켜면 "무인"과 "끔"이 모두 바로 서 있다`, !lying, lying);
+      await button.click();
+      await run(page, 3);
+      ok(`${name}: 다시 켠 뒤에도 처음부터 다시 끌 수 있다`, (await state()).hero === 'sink' || (await state()).off);
       ok(`${name}: 기기에 아무것도 저장하지 않는다`, await page.evaluate(() => !localStorage.length && !sessionStorage.length && !document.cookie));
     }, { query: '?still#5' }); // prettier-ignore
 
@@ -972,6 +1071,13 @@ try {
   await visit('뒷면이 없을 때', { viewport: { width: 1280, height: 800 } }, async page => {
     await page.getByRole('button', { name: '지금 시작하기' }).click();
     ok('WebGL이 없어도 앞면의 단추는 작동한다', (await page.locator('.said.on').count()) === 1 && !(await page.locator('#corner').isVisible()));
+    await page.evaluate(() => app.go(4));
+    await page.locator('#off').click();
+    const tilts = () => page.evaluate(() => [...document.querySelectorAll('.night [data-stroke]')].map(e => e.style.transform).filter(Boolean).length); // prettier-ignore
+    await page.evaluate(() => { for (let i = 0; i < 6000 && !app.page().actor.done; i++) app.step(1 / 60); }); // prettier-ignore
+    ok('WebGL이 없어도 끄면 글자가 내려앉는다', (await tilts()) === 4 && (await page.locator('#off').textContent()) === '다시 켜기', await tilts()); // prettier-ignore
+    await page.locator('#off').click();
+    ok('WebGL이 없어도 다시 켜면 바로 선다', (await tilts()) === 0 && (await page.evaluate(() => app.go.at())) === 0, await tilts());
   }, { before: page => page.addInitScript(() => (HTMLCanvasElement.prototype.getContext = (get => function (kind, ...rest) { return /webgl/.test(kind) ? null : get.call(this, kind, ...rest); })(HTMLCanvasElement.prototype.getContext))) }); // prettier-ignore
 
   // 진짜 빠르기로: 열자마자 뒤집고 눌러 본다. 준비하는 동안에도 멈추면 안 된다
@@ -1094,7 +1200,7 @@ try {
           app.go(i);
           run(2);
           act(app.page().actor);
-          run(i === 4 ? 60 : 24);
+          run(i === 4 ? 78 : 24);
         }
       });
       const back = await counts(),

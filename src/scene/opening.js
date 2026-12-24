@@ -4,12 +4,12 @@
 import { LAYOUTS, UNDER } from './letters.js';
 import { createShapes, mesh, pack } from './shapes.js';
 import { ATLAS, carpentry } from './shell.js';
+import { DEEP, span, timber } from './timber.js';
 
 export const BAG = { x: 2.35, z: 1.55 }, // 주인공이 가방을 내려놓는 자리
   BOARD = { x: -5.12, y: 1.06, w: 1.35, h: 0.84, z: 0.4 }, // 몇 번 눌렸는지 적는 판. 넓은 방에서는 ㄴ의 뒤에 걸려 있다
   PAST = 151, // 우리가 오기 전에 이미 이만큼 눌렸다
-  DRAWING = { x: 4.42, y: 1.6, w: 0.94, h: 0.7 },
-  DEEP = 0.3; // 획의 두께. 종이에서 뒤로 나온 만큼
+  DRAWING = { x: 4.42, y: 1.6, w: 0.94, h: 0.7 };
 
 // 아침 해는 오른쪽 벽의 높은 창으로 낮게 든다
 const SUN = (v => v.map(c => c / Math.hypot(...v)))([0.88, 0.36, 0.27]),
@@ -79,24 +79,11 @@ function assemble(kind) {
     wide = right - left,
     mid = (left + right) / 2,
     tall = kind === 'tall',
-    { face, vary } = carpentry(s, ROOM);
+    { face, vary } = carpentry(s, ROOM),
+    { floor, roof, side, sash, nail, strut, flat, frame, F } = timber(s, ROOM, vary);
 
   /* ---------- 껍데기 ---------- */
   box('paper', [PAPER.x * 2, PAPER.up + PAPER.down, 0.02], [PAPER.mid, (PAPER.up - PAPER.down) / 2, -0.01], { skip: 'lrdub', round: 0, fit: true, density: 0.4 }); // prettier-ignore
-  const floor = y => {
-    for (let x = left; x < right - 0.01;) {
-      const w = Math.min(0.36 + r() * 0.14, right - x);
-      box('floor', [w - 0.014, 0.1, deep], [x + w / 2, y - 0.05 - r() * 0.007, deep / 2], { skip: 'db', tint: vary(0.34), round: 0.012, density: 0.9 }); // prettier-ignore
-      x += w;
-    }
-    box('dark', [wide, 0.05, deep], [mid, y - 0.14, deep / 2], { skip: 'dblrf', density: 0.3 });
-    box('beam', [wide, 0.3, 0.16], [mid, y - 0.2, deep - 0.06], { skip: 'dblr' });
-  };
-  // 천장과 들보
-  const roof = y => {
-    box('dark', [wide, 0.1, deep], [mid, y + 0.05, deep / 2], { skip: 'lrbu', density: 0.4, tint: 2.2 });
-    for (let x = left + 0.9; x < right; x += 1.62) box('beam', [0.17, 0.26, deep - 0.25], [x, y - 0.13, deep / 2 + 0.12], { skip: 'u', density: 0.5, tint: vary() }); // prettier-ignore
-  };
   floor(0);
   roof(top);
   box('beam', [wide, 0.3, 0.24], [mid, top - 0.38, 2.4], { skip: 'lr', density: 0.6 });
@@ -108,29 +95,15 @@ function assemble(kind) {
   }
 
   /* 옆벽. 오른쪽에는 천장까지 닿는 창이 있다 */
-  const side = (x, a, b, c, d) => {
-    if (b - a < 0.02) return;
-    const n = Math.max(1, Math.round((b - a) / 0.46));
-    for (let i = 0; i < n; i++) {
-      const h = (b - a) / n;
-      box('wall', [0.12, h - 0.012, d - c], [x, a + h * (i + 0.5), (c + d) / 2], { tint: vary(0.22), skip: x < 0 ? 'ldub' : 'rdub', density: 0.7 }); // prettier-ignore
-    }
-  };
   side(left - 0.06, low, top, 0, deep);
   let from = low;
   for (const W of WINDOWS[kind].toSorted((a, b) => a.y0 - b.y0)) {
-    const x = right + 0.06,
-      zc = (W.z0 + W.z1) / 2,
-      yc = (W.y0 + W.y1) / 2,
-      tallness = W.y1 - W.y0;
+    const x = right + 0.06;
     side(x, from, W.y0, 0, deep);
     side(x, W.y0, W.y1, 0, W.z0);
     side(x, W.y0, W.y1, W.z1, deep);
     from = W.y1;
-    for (const y of [W.y0, W.y1]) box('beam', [0.26, 0.12, W.z1 - W.z0 + 0.24], [right + 0.02, y, zc], { tint: 0.95 });
-    for (const z of [W.z0, W.z1]) box('beam', [0.22, tallness, 0.1], [right + 0.02, yc, z], { skip: 'du' });
-    for (const k of [0.36, 0.7]) box('beam', [0.07, tallness, 0.06], [right + 0.05, yc, W.z0 + (W.z1 - W.z0) * k], { skip: 'du' });
-    for (let y = W.y0 + 1.25; y < W.y1 - 0.4; y += 1.25) box('beam', [0.07, 0.06, W.z1 - W.z0], [right + 0.05, y, zc], { skip: 'bf' });
+    sash(W);
   }
   side(right + 0.06, from, top, 0, deep);
 
@@ -160,46 +133,7 @@ function assemble(kind) {
   } else rail(left, -11, 0.05);
 
   /* ---------- 큰 글자의 뒤 ---------- */
-  const { strokes } = LAYOUTS[kind],
-    nail = (x, y, z, size = 0.026) => lathe('brass', [[size, 0], [size, 0.008], [size * 0.55, 0.018], [0, 0.02]], [x, y, z], { rot: [Math.PI / 2, 0, 0], around: 8, density: 0.6 }), // prettier-ignore
-    // 두 점을 잇는 각목
-    strut = (a, b, w = 0.12, material = 'beam', d = w) => {
-      const v = b.map((c, i) => c - a[i]),
-        l = Math.hypot(...v);
-      box(material, [w, l, d], a.map((c, i) => c + v[i] / 2), { rot: [Math.acos(v[1] / l), Math.atan2(v[0], v[2]), 0], tint: vary(0.24), density: 0.8 }); // prettier-ignore
-    },
-    F = 0.035, // 앞판의 두께
-    // 앞판 한 장: 검게 칠한 테두리 안에 각목으로 틀을 짜고 가새를 댔다. rims는 테두리가 있는 변
-    flat = (x0, x1, y0, y1, rims = 'lrdu', brace = true) => {
-      const [w, h, cx, cy] = [x1 - x0, y1 - y0, (x0 + x1) / 2, (y0 + y1) / 2],
-        E = 0.05,
-        up = h > w;
-      box('ply', [w, h, F], [cx, cy, F / 2 + 0.002], { skip: 'lrdub', round: 0, tint: vary(0.12), density: 0.7 });
-      const rim = (material, sx, sy, x, y) => box(material, [sx, sy, DEEP], [x, y, DEEP / 2], { skip: 'b', round: 0.012, density: 0.8 });
-      if (rims.includes('l')) rim('ink', E, h, x0 + E / 2, cy);
-      if (rims.includes('r')) rim('ink', E, h, x1 - E / 2, cy);
-      if (rims.includes('d')) rim('ink', w, E, cx, y0 + E / 2);
-      if (rims.includes('u')) rim('ink', w, E, cx, y1 - E / 2);
-      // 긴 쪽으로 두 줄, 그 사이를 가로지르는 살
-      const B = 0.11,
-        z = 0.14,
-        a = up ? [x0 + 0.13, x1 - 0.13] : [y0 + 0.13, y1 - 0.13],
-        [p, q] = up ? [y0 + 0.05, y1 - 0.05] : [x0 + 0.05, x1 - 0.05],
-        n = Math.max(1, Math.round((q - p) / 1.25)),
-        at = i => p + 0.08 + ((q - p - 0.16) * i) / n;
-      for (const k of a) box('plank', up ? [B, q - p, 0.12] : [q - p, B, 0.12], up ? [k, cy, z] : [cx, k, z], { skip: 'b', tint: vary(0.24), density: 0.8 }); // prettier-ignore
-      for (let i = 0; i <= n; i++) {
-        const t = at(i);
-        box('plank', up ? [w - 0.12, B, 0.1] : [B, h - 0.12, 0.1], up ? [cx, t, z + 0.045] : [t, cy, z + 0.045], { skip: 'b', tint: vary(0.3), density: 0.8 }); // prettier-ignore
-        for (const k of a) nail(...(up ? [k, t] : [t, k]), z + 0.094);
-        if (!brace || i === n || (i % 2 && n > 2)) continue;
-        const [m, o] = [at(i) + 0.09, at(i + 1) - 0.09],
-          [c, d] = i % 4 ? [a[1], a[0]] : a;
-        strut(up ? [c, m, 0.1] : [m, c, 0.1], up ? [d, o, 0.1] : [o, d, 0.1], 0.09, 'plank', 0.05);
-      }
-    },
-    // 방의 x는 앞면과 반대다
-    span = ({ x, y, w, h }) => [-x - w / 2, -x + w / 2, y, y + h];
+  const { strokes } = LAYOUTS[kind];
 
   // 다리: 앞판뿐이고, 받치던 기둥은 부러졌다. 그 자리에 사람이 서 있다
   {
@@ -216,21 +150,9 @@ function assemble(kind) {
   }
   // ㅁ: 네 토막을 이어 붙인 큰 틀
   {
-    const { t, s: st } = strokes.mieum,
-      [x0, x1, y0, y1] = span(strokes.mieum);
+    const [, , y0, y1] = span(strokes.mieum);
     part('mieum', () => {
-      flat(x0, x1, y0, y0 + t, 'lrd');
-      flat(x0, x1, y1 - t, y1, 'lru');
-      flat(x0, x0 + st, y0 + t, y1 - t, 'lr');
-      flat(x1 - st, x1, y0 + t, y1 - t, 'lr');
-      // 구멍의 위아래 테두리
-      for (const y of [y0 + t - 0.025, y1 - t + 0.025]) box('ink', [x1 - x0 - st * 2, 0.05, DEEP], [0, y, DEEP / 2], { skip: 'b', round: 0.012 }); // prettier-ignore
-      // 귀를 붙든 쇠붙이
-      for (const x of [x0 + st / 2, x1 - st / 2])
-        for (const y of [y0 + t, y1 - t]) {
-          box('iron', [0.09, 0.62, 0.025], [x, y, 0.25], { skip: 'b', density: 1.2 });
-          for (const k of [-0.22, 0.22]) nail(x, y + k, 0.262, 0.022);
-        }
+      frame(strokes.mieum);
       // 이 두 토막으로 파란 획을 딛고 서 있다. 그래서 획을 받치는 사람이 ㅁ까지 받친다
       const gap = y0 - UNDER - strokes.bar.h;
       for (const x of [-2.05, 2.05]) {

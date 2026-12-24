@@ -1171,39 +1171,39 @@ h2 br {
 .closed::before {
   background: #b6bcc9;
 }
-.night h2 {
-  bottom: calc(33svh + var(--u) * 2.02);
-  font-size: var(--s5);
-  line-height: 1.06;
-  letter-spacing: -0.055em;
+.night :is(h2, .lead) {
+  transition: opacity 0.7s;
 }
-#front::before {
+/* 글자가 다 내려앉을 때까지는 누를 것이 없다 */
+#off span {
+  transition: opacity 0.8s;
+}
+#off[aria-disabled='true'] {
+  cursor: default;
+}
+#off[aria-disabled='true'] span {
+  opacity: 0;
+  transition: none;
+}
+/* 불을 끄면 흰 종이에 달빛만 남는다. 검은 획은 검은 채로 있다 */
+.night::before {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(#11141d, #0b0d13);
+  background: linear-gradient(205deg, #4d5b86, #2f3a5c 46%, #1f2740);
   opacity: 0;
   transition: opacity 0.9s;
 }
-.night h2,
-.night .lead {
-  transition: opacity 0.7s;
-}
-.lights-out #front::before {
+.lights-out .night::before {
   opacity: 1;
 }
-.lights-out .night h2,
-.lights-out .night .lead {
+.lights-out .night :is(h2, .lead) {
   opacity: 0;
 }
-.lights-out .brand,
-.lights-out .state b {
-  color: #dfe3ee;
-}
-.lights-out .state,
-.lights-out .said,
+.lights-out :is(.brand, .state, .state b),
+.lights-out .hangul .said,
 .lights-out #corner {
-  color: #9aa2b5;
+  color: #dfe3ee;
 }
 .lights-out #scenes button {
   color: #dfe3ee;
@@ -1215,9 +1215,9 @@ h2 br {
   outline-color: #dfe3ee;
 }
 
-/* ---------- 첫 화면: 글자가 기계 ----------
-   획의 자리는 letters.js에 있다. --b는 일꾼의 키, --ox와 --oy는 "무"의 가로획 한가운데 아래의 바닥이 놓이는 자리다 */
-.opening {
+/* ---------- 큰 글자가 기계인 화면: "무인"과 "끔" ----------
+   획의 자리는 letters.js와 off-letters.js에 있다. --b는 일꾼의 키, --ox와 --oy는 글자의 원점이 놓이는 자리다 */
+.hangul {
   --b: min(6.62vw, 11.3svh);
   --ox: calc(50% - var(--b) * 3.6);
   --oy: max(8.6svh, (100svh - var(--b) * 8.6) / 2);
@@ -1225,11 +1225,11 @@ h2 br {
   background: #fff;
   visibility: hidden;
 }
-.opening.placed {
+.hangul.placed {
   visibility: inherit;
 }
 .word i,
-.opening .hold {
+.hangul .hold {
   position: absolute;
   left: calc(var(--ox) + var(--x) * var(--b));
   bottom: calc(var(--oy) + var(--y) * var(--b));
@@ -1258,9 +1258,20 @@ h2 br {
     0 100%
   );
 }
-.opening h1,
-.opening .lead,
-.opening .said {
+.word .hook {
+  background: var(--ink);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% 100%,
+    calc(100% - var(--s) * var(--b)) 100%,
+    calc(100% - var(--s) * var(--b)) calc(var(--t) * var(--b)),
+    0 calc(var(--t) * var(--b))
+  );
+}
+.hangul :is(h1, h2),
+.hangul .lead,
+.hangul .said {
   left: calc(var(--ox) + var(--x) * var(--b));
   right: auto;
   bottom: calc(var(--oy) + var(--y) * var(--b));
@@ -1268,38 +1279,38 @@ h2 br {
   text-wrap: wrap;
   white-space: nowrap;
 }
-.opening h1 {
+.hangul :is(h1, h2) {
   font-size: calc(var(--b) * 0.46);
   line-height: 1.22;
   letter-spacing: -0.045em;
 }
-.opening h1 br,
-.opening .lead br {
+.hangul :is(h1, h2) br,
+.hangul .lead br {
   display: inline;
 }
-.opening .lead > br:first-child {
+.hangul .lead > br:first-child {
   display: none;
 }
-.opening .lead {
+.hangul .lead {
   font-size: calc(var(--b) * 0.185);
   line-height: 1.55;
   letter-spacing: -0.015em;
   color: var(--ink);
 }
 /* 가로획이 단추다. 만질 수 있는 것에만 파랑과 두께가 있다 */
-.opening .hold {
+.hangul .hold {
   margin: 0;
   border-radius: 0;
   background: none;
   box-shadow: none;
 }
-.opening .hold::before {
+.hangul .hold::before {
   content: '';
   position: absolute;
   inset: calc(var(--b) * 0.13) 0 0;
   background: #0d2f96;
 }
-.opening #start {
+.hangul :is(#start, #off) {
   inset: 0 0 calc(var(--b) * 0.13);
   height: auto;
   padding: 0 calc(var(--b) * 0.36);
@@ -1312,7 +1323,7 @@ h2 br {
   filter: none;
   transform: translateY(calc(var(--in) * var(--b) * 0.13));
 }
-.opening .said {
+.hangul .said {
   top: calc(100% - var(--oy) - var(--top) * var(--b));
   bottom: auto;
   font-size: calc(var(--b) * 0.185);
@@ -1320,6 +1331,15 @@ h2 br {
   letter-spacing: -0.015em;
   color: var(--ink);
   white-space: pre;
+}
+/* "끔"은 글자가 화면의 한가운데에 선다. 내려앉으면 획이 오른쪽으로 비어져 나온다 */
+.night {
+  --ox: 50%;
+  --oy: calc(max(8.6svh, (100svh - var(--b) * 8.6) / 2) - var(--b) * 0.35);
+}
+.night h2 br,
+.night .lead span br {
+  display: none;
 }
 /* 첫 화면에는 회사 이름이 화면만 하게 있으므로 머리글에서는 뺀다. 시각, 인원, 채용이 글자의 양 끝에 맞춰 선다 */
 .big header {
@@ -1342,6 +1362,9 @@ h2 br {
 }
 .big .state b {
   font-weight: inherit;
+}
+.lights-out .state {
+  color: #dfe3ee;
 }
 .big #jobs {
   margin-left: auto;
@@ -1436,9 +1459,6 @@ header {
     inset: -5px -12px; /* 손가락으로 누를 자리는 보이는 것보다 넓다 */
   }
   /* 판은 화면 폭에 맞춰 줄고, 글자는 읽을 수 있는 크기로 남는다 */
-  .night h2 {
-    bottom: calc(33svh + var(--u) * 2.5);
-  }
   .product {
     --b: calc((100vw - 20px) / 9.6);
   }
@@ -1540,7 +1560,6 @@ header {
   #less {
     --y: 0.78;
   }
-  .night .lead br,
   .trial .lead br {
     display: inline;
   }
@@ -1613,31 +1632,38 @@ header {
 }
 /* 첫 화면을 위아래로 쌓은 구도 */
 @media (max-aspect-ratio: 4/5) {
-  .opening,
+  .hangul,
   .big header {
     --b: min(14.29vw - 5.7px, (100svh - max(118px, 14svh)) / 13.42);
   }
-  .opening {
+  .hangul {
     --ox: 50%;
     --oy: calc(max(64px, (100svh - var(--b) * 13.42 - 54px) * 0.55) + var(--b) * 7);
   }
-  .opening h1 {
+  .night {
+    --oy: calc(max(64px, (100svh - var(--b) * 13.42 - 54px) * 0.55) + var(--b) * 0.95);
+  }
+  .night h2 br,
+  .night .lead span br {
+    display: inline;
+  }
+  .hangul :is(h1, h2) {
     font-size: calc(var(--b) * 0.5);
   }
-  .opening .lead,
-  .opening .said {
+  .hangul .lead,
+  .hangul .said {
     font-size: calc(var(--b) * 0.255);
   }
-  .opening .lead {
+  .hangul .lead {
     line-height: 1.45;
   }
-  .opening .lead > br:first-child {
+  .hangul .lead > br:first-child {
     display: inline;
   }
   .opening .lead span {
     display: none;
   }
-  .opening .said {
+  .hangul .said {
     line-height: 1.25;
     letter-spacing: -0.05em;
   }
@@ -1664,19 +1690,30 @@ header {
 }
 /* 첫 화면을 눕힌 휴대폰에서: 글자를 왼쪽에 크게 세우고, 글은 오른쪽 기둥에 모은다 */
 @media (max-height: 520px) and (min-aspect-ratio: 4/5) {
-  .opening,
+  .hangul,
   .big header {
     --b: min(12.1svh, (100vw - 190px) / 14.22);
     --left: max(22px, env(safe-area-inset-left));
   }
-  .opening {
+  .hangul {
     --ox: calc(var(--left) + var(--b) * 3.5);
     --oy: calc((100svh - var(--b) * 7.3) / 2);
   }
-  .opening h1 {
+  .night {
+    --ox: calc(var(--left) + var(--b) * 7.1);
+    --oy: calc((100svh - var(--b) * 7.3) / 2 - var(--b) * 0.3);
+  }
+  .night .lead span br {
+    display: inline;
+  }
+  .hangul :is(h1, h2) {
     font-size: calc(var(--b) * 0.5);
   }
-  .opening .lead,
+  .night h2 {
+    margin: 0;
+    font-size: calc(var(--b) * 0.46);
+  }
+  .hangul .lead,
   .big header {
     left: calc(var(--left) + var(--b) * 14.22 + 22px);
     right: 0;
@@ -1693,13 +1730,13 @@ header {
   .big #jobs {
     margin: 0;
   }
-  .opening .lead {
+  .hangul .lead {
     top: calc(50% - 56px);
     bottom: auto;
     font-size: 12.5px;
     letter-spacing: -0.03em;
   }
-  .opening .lead > br:first-child {
+  .hangul .lead > br:first-child {
     display: inline;
   }
   /* 점과 소리도 오른쪽 기둥에 한 줄로 선다 */
@@ -1724,7 +1761,7 @@ header {
   .big:not(.turned) #sound {
     margin-left: 112px;
   }
-  .opening .said {
+  .hangul .said {
     font-size: 11px;
     line-height: 1.25;
     letter-spacing: -0.05em;

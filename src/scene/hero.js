@@ -44,7 +44,7 @@ export const POSES = {
   slump: { ...base, y: 0.295, lean: 0.42, shrug: -0.03, nod: 0.75, wide: 0.075, ahead: 0.02, ...at(0.01, -0.235, 0.05) },
 }; // prettier-ignore
 // 획을 받칠 때. 팔이 짧고 머리가 커서, 헬멧은 획 앞에 두고 두 손만 뒤로 돌려 밑을 받친다
-const LIFT = {
+export const LIFT = {
   hold: { ...base, y: 0.315, lean: 0.3, nod: 0.34, wide: 0.095, ahead: 0, shrug: 0.075, ...at(0.1, 0.1, -0.05) },
   sit: { ...base, y: 0.095, lean: 0.3, nod: 0.12, wide: 0.12, ahead: 0.2, ...at(-0.02, -0.16, 0.15) },
   brace: { ...base, y: 0.3, lean: 0.44, nod: 0.66, wide: 0.13, ahead: 0.0, shrug: 0.1, ...at(0.1, 0.1, -0.05) },
@@ -52,7 +52,8 @@ const LIFT = {
   coil: { ...base, y: 0.26, lean: 0.12, nod: 0.05, look: 0.5, turn: Math.PI, wide: 0.12, ahead: -0.07, shrug: 0.03, ...at(0.04, 0.2, 0.1) },
   heave: { ...base, y: 0.29, lean: 0.42, nod: -0.2, look: 0.7, turn: Math.PI, wide: 0.13, ahead: -0.17, shrug: 0.05, ...at(0.04, 0.2, 0.1) },
 }; // prettier-ignore
-const HOLD = 0.39, // 받치고 선 자리(z)
+export const HOLD = 0.39;
+const // 받치고 선 자리(z)
   SEAT = 0.27, // 밑에 앉은 자리
   GAP = { push: 0.33 };
 // 처음 들켰을 때의 차례(초). 0은 종이가 옆으로 선 순간이고, 0.6초쯤 뒤에 다 돌아온다

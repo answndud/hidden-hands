@@ -232,7 +232,7 @@ export async function createStage(canvas) {
     };
     // 빛을 받아 움직이는 재료와 물건
     const kit = {
-      THREE, T, M, room, live, pause, std,
+      THREE, T, M, def, room, live, pause, std,
       own(o) {
         const m = new THREE.MeshStandardMaterial(o);
         movable.push(m);
@@ -293,6 +293,12 @@ export async function createStage(canvas) {
       room.add(shade);
     }
     room.add(sun, sun.target);
+    // 상자의 널. 밤에는 어둡고, 불을 끄면 달빛처럼 푸르다
+    function tone() {
+      const c = !MOON ? [1, 1, 1] : night === false ? [0.09, 0.15, 0.3] : [0.4, 0.4, 0.4];
+      lone.color.setRGB(...c);
+      boarding.color.setRGB(0.3 * c[0], 0.17 * c[1], 0.095 * c[2]);
+    }
     let night = null, // 지금 등이 켜져 있는가
       glow = 1.15;
     // lamp와 moon은 등과 달의 밝기. 등이 완전히 꺼진 뒤에 달로 바꾼다
@@ -316,6 +322,7 @@ export async function createStage(canvas) {
               .set(...MOON.SUN)
               .multiplyScalar(14)
               .add(sun.target.position));
+        if (now === set) tone();
         for (const m of baking) m.lightMap = on ? baked : dark;
         M.paper.map = M.paper.emissiveMap = on ? paper : dusk;
         if (set?.moonEnv) for (const m of [...movable, ...metal]) m.envMap = on ? set.env : set.moonEnv;
@@ -481,6 +488,7 @@ export async function createStage(canvas) {
         }
         slot = say;
         written = '';
+        set.cold = true;
         const inRoom = r => ({ x: (origin.x - r.left - r.width / 2) / unit, y: (origin.y - r.top - r.height / 2) / unit, w: r.width / unit, h: r.height / unit }); // prettier-ignore
         props.fit?.(
           q => inRoom(find(q)),
@@ -500,8 +508,7 @@ export async function createStage(canvas) {
         camera.position.z = EYE / unit;
         camera.updateProjectionMatrix();
         camera.updateMatrixWorld();
-        lone.color.setScalar(MOON ? 0.4 : 1);
-        boarding.color.setRGB(0.3, 0.17, 0.095).multiplyScalar(MOON ? 0.4 : 1);
+        tone();
         crate(false);
       },
       // pose는 sheet.js의 lay, near는 주인공에게 다가간 정도, shot은 다가갔을 때 화면 가운데에 둘 자리(방의 자리)
@@ -586,6 +593,13 @@ export async function createStage(canvas) {
         }
         dust.attributes.position.needsUpdate = true;
       },
+      // 뒤집힌 모습을 보이지 않게 한 번 그려 둔다. 새로 그린 종이와 모양들이 이때 그래픽 장치로 올라가, 뒤집는 순간에 몰리지 않는다
+      warm() {
+        set.show();
+        set.look({ turn: 170, tilt: 6, pull: 0 }, 0, { x: 0, y: 1 });
+        renderer.render(scene, camera);
+        set.cold = false;
+      },
       // 방의 빛을 한 번 담아, 구운 빛이 없는 인형과 물건에 비춘다. 여러 틈에 나눠 준비한다
       async prepare(actor) {
         set.pose(actor, 0);
@@ -653,9 +667,7 @@ export async function createStage(canvas) {
         await wait;
         await pause();
         if (!other) {
-          set.show();
-          set.look({ turn: 170, tilt: 6, pull: 0 }, 0, { x: 0, y: 1 });
-          renderer.render(scene, camera);
+          set.warm();
           await pause();
         }
         set.ready = true;
@@ -687,6 +699,9 @@ export async function createStage(canvas) {
       made.group.position.y = -99; // 준비하는 동안 뒤집어도 보이지 않는 자리
       made.group.visible = true;
       await renderer.compileAsync(scene, camera);
+      made.group.traverse(m => (m.frustumCulled = false));
+      now.warm();
+      made.group.traverse(m => (m.frustumCulled = true));
       made.group.visible = false;
       made.group.position.y = 0;
       guards = made;
