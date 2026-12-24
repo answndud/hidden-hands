@@ -4,8 +4,11 @@ import { clamp } from '../util.js';
 import { KINDS } from './sounds.js';
 
 const MOST = 14, // 한꺼번에 나는 소리의 수
-  THROUGH = 1.05, // 종이가 높은 소리를 깎는 만큼 키운다
-  WALL = ['push', 'fall', 'metal', 'switch']; // 앞면에서도 종이 너머로 먹먹하게 들리는 큰 소리
+  DULL = 900, // 종이 너머로는 이보다 높은 소리가 깎인다(Hz)
+  // 앞면에서도 종이 너머로 먹먹하게 들리는 소리와, 깎이는 만큼 키우는 정도. 발소리와 놀람과 한숨은 뒤집어야 들린다
+  WALL = { push: 1.05, fall: 1.2, metal: 1.2, switch: 1.4 },
+  SOFT = { tap: 1.7, hold: 1.3, paper: 1.5, cloth: 1.5 }, // 작은 소리는 방문자가 만진 뒤에만 난다
+  AFTER = 8; // 만진 뒤 이만큼(초). 주문 하나를 다 나르는 시간이다
 
 export function createSound(button) {
   const buffers = {},
@@ -20,6 +23,7 @@ export function createSound(button) {
     list = {},
     playing = 0,
     crowd = { n: 0, at: 0 }, // 방금 난 발소리의 수. 여럿이 걸으면 한 걸음씩은 작아진다
+    touched = -Infinity, // 마지막으로 만진 때
     behind = false,
     muted = false;
   const sound = { counts, get muted() { return muted; }, get playing() { return playing; }, get state() { return audio?.state; } }; // prettier-ignore
@@ -34,7 +38,7 @@ export function createSound(button) {
     if (!audio) return;
     const kinds = Object.keys(list).filter(k => KINDS[k]);
     out = new GainNode(audio, { gain: 0.9 });
-    veil = new BiquadFilterNode(audio, { type: 'lowpass', frequency: 500, Q: 0.4 });
+    veil = new BiquadFilterNode(audio, { type: 'lowpass', frequency: DULL, Q: 0.4 });
     hall = new ConvolverNode(audio, { buffer: echo(audio) });
     bed = new GainNode(audio, { gain: 0 });
     veil
@@ -43,6 +47,7 @@ export function createSound(button) {
       .connect(audio.destination);
     hall.connect(new GainNode(audio, { gain: 0.22 })).connect(veil);
     bed.connect(veil);
+    for (const name of ['pointerdown', 'keydown', 'input']) addEventListener(name, () => (touched = performance.now()), { passive: true });
     // 브라우저는 손짓이 있어야 소리를 낸다
     const wake = () => !document.hidden && audio.resume();
     for (const name of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(name, wake, { passive: true });
@@ -64,7 +69,8 @@ export function createSound(button) {
 
   // x는 방의 자리. 뒤에서 본 오른쪽이 +이고, 앞면에서는 좌우가 바뀐다
   sound.play = (kind, { x = 0, gain = 1, wait = 0 } = {}) => {
-    if (!behind && !WALL.includes(kind)) return;
+    const through = behind ? 1 : (WALL[kind] ?? (performance.now() - touched < AFTER * 1000 && SOFT[kind]));
+    if (!through) return;
     counts[kind] = (counts[kind] ?? 0) + 1;
     const takes = list[kind],
       buffer = buffers[kind];
@@ -80,7 +86,7 @@ export function createSound(button) {
     }
     const [from, long, heard = -20] = takes[i], // heard는 이 녹음이 귀에 들리는 크기. 도구가 재 두었다
       node = new AudioBufferSourceNode(audio, { buffer, playbackRate: 0.95 + Math.random() * 0.1 }),
-      full = 10 ** ((KINDS[kind].level - heard) / 20) * (behind ? 1 : THROUGH),
+      full = 10 ** ((KINDS[kind].level - heard) / 20) * through,
       level = new GainNode(audio, { gain: full * gain * (0.9 + Math.random() * 0.2) }),
       side = new StereoPannerNode(audio, { pan: clamp((x * (behind ? 1 : -1)) / 7, -0.75, 0.75) });
     node.connect(level).connect(side);
@@ -112,7 +118,7 @@ export function createSound(button) {
       else if (!now.hop && ((old.a < 1 && now.a === 1) || (old.b < 1 && now.b === 1))) sound.play('step', { x: body.x, gain: 0.45 + pace * 0.75 }); // prettier-ignore
     }
     if (!bed) return;
-    if (was !== behind || !bed.set) veil.frequency.setTargetAtTime(behind ? 18000 : 500, audio.currentTime, 0.12);
+    if (was !== behind || !bed.set) veil.frequency.setTargetAtTime(behind ? 18000 : DULL, audio.currentTime, 0.12);
     bed.set = true;
     // 바탕 소리는 하루가 저물수록 얇아지고, 불을 끄면 사라져 발소리만 남는다
     const level = behind ? page.hum() * KINDS.room.gain : 0;
