@@ -118,9 +118,8 @@ export function createPrice(stage) {
   addEventListener('pointerdown', e => {
     const r = !e.button && roomOf(e);
     if (!r) return;
-    if (onKnob(r, less)) less.click();
-    else if (onWheel(r) || onKnob(r, more)) more.click();
-    else if (onTerm(r)) term.click();
+    const hit = onKnob(r, less) ? less : onWheel(r) || onKnob(r, more) ? more : onTerm(r) ? term : null;
+    if (hit) stage.tap(e, () => hit.click());
   });
   addEventListener('pointermove', e => {
     if (stage.now !== page || e.pointerType === 'touch') return;

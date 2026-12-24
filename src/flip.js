@@ -16,8 +16,8 @@ export function createFlip(corner, { quick, last = () => true }) {
     flip.goal = goal;
     past = 0;
   };
-  corner.addEventListener('click', () => {
-    if (!dragged) go(flip.goal ? 0 : 1);
+  corner.addEventListener('click', e => {
+    if (!dragged || !e.detail) go(flip.goal ? 0 : 1);
     dragged = false;
   });
   corner.addEventListener('pointerdown', e => {
@@ -40,7 +40,7 @@ export function createFlip(corner, { quick, last = () => true }) {
   };
   corner.addEventListener('pointerup', drop);
   corner.addEventListener('pointercancel', drop);
-  addEventListener('keydown', e => e.key === 'Escape' && flip.goal && go(0));
+  addEventListener('keydown', e => e.key === 'Escape' && !e.isComposing && flip.goal && go(0));
 
   // last는 더 내려갈 화면이 없는가
   const bottom = () => last() && scrollY + innerHeight >= document.documentElement.scrollHeight - 2;

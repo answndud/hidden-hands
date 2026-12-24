@@ -12,6 +12,7 @@ export function watch(el, emit, page) {
     near = false,
     held = false,
     behind = false, // 뒷면에서 눌렀다
+    from = null, // 누른 자리
     timer = 0;
   const update = () => {
     const now = hover || focus || held;
@@ -58,11 +59,14 @@ export function watch(el, emit, page) {
     if (e.button || (!behind && !el.contains(e.target))) return;
     if (locate(e) > 0 && behind) return;
     if (e.pointerType === 'touch') hover = true;
+    from = { x: e.clientX, y: e.clientY };
     press();
   });
   const up = e => {
     if (e.pointerType === 'touch' && held) timer = setTimeout(gone, LINGER);
-    if (held && behind && e.type === 'pointerup') page.poke(e);
+    // 화면을 넘기려고 쓸고 지나간 손가락은 누른 것이 아니다
+    const still = e.pointerType !== 'touch' || !from || Math.hypot(e.clientX - from.x, e.clientY - from.y) < 14;
+    if (held && behind && e.type === 'pointerup' && still) page.poke(e);
     release();
   };
   addEventListener('pointerup', up);

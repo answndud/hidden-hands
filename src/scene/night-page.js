@@ -39,7 +39,7 @@ export function createNight(link) {
     if (!link.wake()) return;
     fresh = behind();
     if (!fresh) return;
-    for (const other of link.pages) if (other !== page) other.renew();
+    for (const other of link.pages) if (other !== page) (other.renew(), other.paint());
   }
   const page = {
     def,
@@ -124,7 +124,8 @@ export function createNight(link) {
       if (beat === 5) night.on('press');
     },
   };
-  watch(button, name => name !== 'move' && !night.off && night.on(name), {
+  // 끄기는 되돌릴 수 없으므로, 닿았을 때가 아니라 눌렀다 뗐을 때(click) 꺼진다
+  watch(button, name => name !== 'move' && name !== 'press' && !night.off && night.on(name), {
     at: e => (link.behind() ? link.now === page && page.set?.at(e) : link.now === page && { x: e.clientX, y: e.clientY }),
     rect: () => spot,
     back: e => link.now === page && link.behind() && e.target === link.canvas,

@@ -289,6 +289,101 @@ try {
     });
     ok('확대: 두 손가락으로 벌려도 화면이 넘어가지 않는다', pinch);
   }, { query: '' }); // prettier-ignore
+  // 화면을 넘기려고 쓸 때 손가락 밑에 있던 부품은 눌리지 않는다. 제자리에서 톡 치면 눌린다
+  await visit('쓸기', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async page => {
+    const touch = await page.context().newCDPSession(page),
+      send = (type, x, y) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const parts = [
+      ['끄기(앞)', 4, 0, '#off', () => app.pages[4].actor.hero.state === 'sink'],
+      ['끄기(뒤)', 4, 1, '#off', () => app.pages[4].actor.hero.state === 'sink'],
+      ['글자 칸(뒤)', 2, 1, '.letters', () => document.activeElement.id === 'text'],
+      ['사람 바퀴(뒤)', 3, 1, '.people', () => app.pages[3].actor.count > 0.05 || !!app.pages[3].actor.kick],
+    ];
+    for (const [name, i, back, q, pressed] of parts)
+      for (const swiped of [true, false]) {
+        const spot = await page.evaluate(([i, back, q]) => {
+          app.flip.k = app.flip.goal = 0;
+          app.go(i ? 0 : 1);
+          app.page().renew();
+          app.go(i);
+          app.page().renew();
+          app.flip.k = app.flip.goal = back;
+          for (let k = 0; k < 400; k++) app.step(1 / 60);
+          app.draw(true);
+          // 창 전체를 훑어 그 부품 위에 놓이는 자리를 찾는다
+          const r = document.querySelector(q).getBoundingClientRect();
+          if (!back) return [r.left + r.width / 2, r.top + r.height / 2];
+          let best = null;
+          for (let y = 60; y < innerHeight - 60; y += 8)
+            for (let x = 8; x < innerWidth; x += 8) {
+              const p = document.elementFromPoint(x, y)?.id === 'view' && app.page().set.at({ clientX: x, clientY: y }),
+                far = p && Math.max(Math.abs(p.x - r.left - r.width / 2) / r.width, Math.abs(p.y - r.top - r.height / 2) / r.height);
+              if (p && far < (best?.far ?? 0.45)) best = { far, x, y };
+            }
+          return best && [best.x, best.y];
+        }, [i, back, q]); // prettier-ignore
+        if (!spot) {
+          ok(`쓸기: ${name}가 화면에 있다`, false);
+          continue;
+        }
+        const [x, y] = spot;
+        await send('touchStart', x, y);
+        // 화면이 넘어가기 전까지만 쓸고, 다시 돌아오지 않은 채 뗀다
+        if (swiped) for (let k = 1; k <= 4; k++) await send('touchMove', x, y + k * 12);
+        await send('touchEnd');
+        await run(page, 0.3);
+        const hit = await page.evaluate(pressed);
+        ok(`쓸기: ${name} ${swiped ? '위를 쓸면 눌리지 않는다' : '를 톡 치면 눌린다'}`, hit !== swiped);
+        await page.evaluate(() => document.activeElement.blur());
+      }
+  }); // prettier-ignore
+  // 새 아침에는 어제 적은 것이 남지 않는다
+  await visit('새 아침', { viewport: { width: 960, height: 600 } }, async page => {
+    const left = await page.evaluate(() => {
+      const run = s => { for (let t = 0; t < s; t += 1 / 60) app.step(1 / 60); },
+        text = document.querySelector('#text');
+      app.go(2);
+      text.value = '안녕';
+      text.dispatchEvent(new Event('input'));
+      run(20);
+      const wrote = document.querySelector('.trial .said').classList.contains('on');
+      app.go(4);
+      document.querySelector('#off').click();
+      run(5);
+      document.querySelector('#off').click();
+      return [wrote, app.pages.indexOf(app.page()), text.value, document.querySelector('.letters .set')?.textContent ?? '', document.querySelectorAll('.said.on').length]; // prettier-ignore
+    }); // prettier-ignore
+    ok('새 아침: 어제 적은 것이 남지 않는다', left.join() === 'true,0,,,0', left.join());
+  });
+  // 뒤집거나 방을 옮기는 중에 만져도 꼬이지 않는다
+  await visit('도중', { viewport: { width: 960, height: 600 } }, async page => {
+    const got = await page.evaluate(() => {
+      const run = s => { for (let t = 0; t < s; t += 1 / 60) app.step(1 / 60); },
+        dot = i => document.querySelectorAll('#scenes button')[i].click(),
+        corner = document.querySelector('#corner'),
+        at = () => app.pages.indexOf(app.page());
+      app.go(1);
+      corner.click();
+      run(0.4);
+      dot(3);
+      run(3);
+      const picked = at();
+      dot(2);
+      run(0.1);
+      corner.click();
+      run(0.12);
+      const held = app.flip.k;
+      run(3);
+      const back = [at(), app.flip.k, document.querySelector('#view').style.opacity];
+      const key = o => dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', ...o }));
+      key({ shiftKey: true });
+      key({ metaKey: true });
+      return { picked, held, back, keys: at() };
+    }); // prettier-ignore
+    ok('도중: 뒤집는 중에 고른 화면으로 간다', got.picked === 3, String(got.picked));
+    ok('도중: 방을 다 옮긴 다음에 돌아온다', got.held === 1 && got.back.join() === '2,0,', `${got.held} ${got.back}`);
+    ok('도중: Shift나 Command와 함께 누른 화살표는 넘기지 않는다', got.keys === 2, String(got.keys));
+  });
   // 그래픽 장치가 끊기면 앞면으로 돌아온다
   await visit('끊김', { viewport: { width: 960, height: 600 } }, async page => {
     const k = await page.evaluate(async () => {

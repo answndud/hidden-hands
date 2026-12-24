@@ -164,8 +164,8 @@ export function createTrial(stage) {
     const p = spotOf(e);
     if (!p) return;
     const r = room(p);
-    if (back && onText(r)) return text.focus({ preventScroll: true });
-    if (back && onCheck(r)) return human.click();
+    if (back && onText(r)) return stage.tap(e, () => text.focus({ preventScroll: true }));
+    if (back && onCheck(r)) return stage.tap(e, () => human.click());
     const line = onLine(r, 0.1);
     if (back && !line && !onCart(r)) return;
     e.preventDefault();

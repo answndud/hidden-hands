@@ -35,6 +35,7 @@ let stage = null,
   finger = null,
   over = false,
   swap = null, // 뒤에서 방을 옮기는 중: { to, t }
+  want = null, // 뒤집거나 옮기는 중에 고른 화면. 끝나는 대로 간다
   moved = -1e4, // 마지막으로 화면을 옮긴 때
   coasting = false, // 화면을 넘긴 그 손짓의 관성이 아직 남아 있다
   linger = 0, // 이 화면에 머문 시간
@@ -46,6 +47,19 @@ const behind = () => isBack(pose),
   wide = () => innerWidth / innerHeight > 0.8,
   zoomed = () => (visualViewport?.scale ?? 1) > 1.05, // 확대해서 보는 중에는 미는 손짓이 화면을 넘기지 않는다
   link = { behind, canvas, now: null }; // 화면들이 함께 보는 것
+// 뒷면에서 비치는 부품을 누른 것. 손가락은 화면을 넘기려고 쓸었을 수도 있으므로, 제자리에서 뗐을 때만 누른 것으로 친다
+link.tap = (e, act) => {
+  if (e.pointerType !== 'touch') return act();
+  const page = link.now,
+    end = up => {
+      if (up.pointerId !== e.pointerId) return;
+      removeEventListener('pointerup', end);
+      removeEventListener('pointercancel', end);
+      if (up.type === 'pointerup' && link.now === page && Math.hypot(up.clientX - e.clientX, up.clientY - e.clientY) < 14) act();
+    };
+  addEventListener('pointerup', end);
+  addEventListener('pointercancel', end);
+};
 const pages = [createOpening(link), createProduct(link), createTrial(link), createPrice(link), createNight(link)],
   sound = createSound($('sound')),
   live = () => !!link.now.set?.ready, // 지금 화면의 뒷면을 그릴 준비가 되었는가
@@ -102,13 +116,15 @@ function wake() {
   tick(pages[0], true);
   void track.offsetWidth;
   root.classList.remove('jump');
-  for (const page of pages) page.renew();
+  for (const page of pages) (page.renew(), page.paint()); // 어제의 글자가 남아 보이지 않게 바로 그린다
   moved = performance.now();
   setTimeout(() => root.classList.remove('dawn'), 1800);
   return true;
 }
+const busy = () => !!swap || (flip.k > 0 && flip.k < 1);
 function go(to) {
-  if (to < 0 || to >= pages.length || swap || (flip.k > 0 && flip.k < 1) || to === at()) return false;
+  if (to < 0 || to >= pages.length || busy() || to === at()) return false;
+  want = null;
   moved = performance.now();
   if (flip.k === 1) swap = { to, t: 0, way: Math.sign(to - at()), lift: 0 };
   else show(pages[to]);
@@ -116,9 +132,18 @@ function go(to) {
   return true;
 }
 go.at = at;
+// 콕 집어 고른 화면은 바쁜 중에도 잊지 않는다
+const ask = to => go(to) || (want = busy() ? to : null);
+// 뒷면을 쓸 수 없게 되었다. 앞면만 남긴다
+function lose() {
+  root.classList.add('no-back');
+  flip.goal = flip.k = 0;
+  swap = null;
+  canvas.style.opacity = '';
+}
 Object.assign(link, { flip, go, wake, pages, able: () => !root.classList.contains('no-back') });
 go.next = () => go((at() + 1) % pages.length);
-dots.forEach((d, i) => d.addEventListener('click', () => go(i)));
+dots.forEach((d, i) => d.addEventListener('click', () => ask(i)));
 
 let rolled = 0, // 휠이 한쪽으로 구른 거리
   wheeled = 0,
@@ -139,7 +164,8 @@ addEventListener('wheel', e => {
 }, { passive: true }); // prettier-ignore
 addEventListener('keydown', e => {
   const way = { PageDown: 1, ArrowDown: 1, PageUp: -1, ArrowUp: -1 }[e.key];
-  if (way && !e.repeat) go(at() + way);
+  // 글자를 고르거나(Shift, Command) 한글을 조합하는 중의 화살표는 화면을 넘기지 않는다
+  if (way && !e.repeat && !e.isComposing && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) go(at() + way);
 });
 let swipe = null;
 addEventListener('touchstart', e => {
@@ -192,9 +218,15 @@ function measure() {
 /* ---------- 진행 ---------- */
 function step(dt) {
   const was = pose.turn;
+  if (want !== null && !busy()) go(want);
   if (!live() && flip.goal && !swap) flip.k = Math.min(flip.k, 0.06); // 아직 준비 중이면 들썩이며 기다린다
   flip.step(dt);
   if (!live() && !swap && flip.k < 1) flip.k = Math.min(flip.k, 0.06);
+  if (swap) {
+    // 방을 옮기는 중에 되돌리면 옮기기부터 마친다. 다음 방이 아직이면 그만둔다
+    if (!flip.goal && link.now !== pages[swap.to] && !pages[swap.to].set?.ready) ((swap = null), (canvas.style.opacity = ''));
+    else flip.k = 1;
+  }
   // 뒤에서 옮기기: 어두워진 사이에 방을 바꾼다. 다음 방이 아직이면 어두운 채로 기다린다
   if (swap) {
     const next = pages[swap.to];
@@ -300,11 +332,16 @@ addEventListener('resize', () => {
   clearTimeout(timer);
   timer = setTimeout(measure, 120);
 });
+// 창을 다른 모니터로 옮기면 크기는 같아도 점의 촘촘함이 달라진다
+(function dense() {
+  const now = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+  now.addEventListener('change', () => (measure(), dense()), { once: true });
+})();
 
 /* ---------- 시작 ---------- */
 if (still) root.classList.add('still');
 show(pages[clamp((parseInt(location.hash.slice(1), 10) || 1) - 1, 0, pages.length - 1)]);
-addEventListener('hashchange', () => go(clamp((parseInt(location.hash.slice(1), 10) || 1) - 1, 0, pages.length - 1)));
+addEventListener('hashchange', () => ask(clamp((parseInt(location.hash.slice(1), 10) || 1) - 1, 0, pages.length - 1)));
 for (const page of pages) page.paint();
 measure();
 root.classList.add('ready');
@@ -347,19 +384,13 @@ try {
   root.classList.add('first');
   for (const page of pages) if (!page.set) await build(page);
 } catch (error) {
-  // WebGL이 안 되는 기기: 앞면은 그대로 쓴다
+  // WebGL이 안 되는 기기: 앞면은 그대로 쓴다. 몇 장만 준비되었으면 중간에 막히므로 아예 접는다
   console.warn('뒷면을 그릴 수 없습니다', error);
-  if (!live()) {
-    root.classList.add('no-back');
-    flip.goal = 0;
-  }
+  lose();
 }
 if (query.has('perf') && live()) perf = (await import('./perf.js')).createPerf({ stage, page: () => link.now, flip, go });
 // 절전이나 앱 전환으로 그래픽 장치가 끊기면 앞면으로 돌아와 기다렸다가, 되살아나면 보던 장면을 다시 연다
-canvas.addEventListener('webglcontextlost', () => {
-  root.classList.add('no-back');
-  flip.goal = flip.k = 0;
-});
+canvas.addEventListener('webglcontextlost', lose);
 canvas.addEventListener('webglcontextrestored', () => {
   if (performance.now() < 1e4) return; // 열자마자 끊기는 기기에서 되풀이하지 않는다
   history.replaceState(null, '', `${location.pathname}${location.search}#${at() + 1}`);

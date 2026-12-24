@@ -133,7 +133,7 @@ export function createProduct(stage) {
     if (!back && !today.contains(e.target)) return;
     const p = spotOf(e);
     if (!p) return;
-    if (back && onOrder(p)) return button.click();
+    if (back && onOrder(p)) return stage.tap(e, () => button.click());
     if (back && !onBar(p, 0.1)) return;
     e.preventDefault();
     hold = { id: e.pointerId, off: high(p) - crew.bar };
