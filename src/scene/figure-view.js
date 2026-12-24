@@ -2,13 +2,13 @@
 import { createBody } from '../worker/body.js';
 import { BUILD, POSES } from './hero.js';
 import { createSway } from './letters.js';
-import * as opening from './opening.js';
+import { define } from './opening.js';
 import { furnishOpening } from './opening-props.js';
 import { createStage } from './stage.js';
 
 const canvas = document.getElementById('view'),
   stage = await createStage(canvas),
-  set = await stage.add(opening, furnishOpening),
+  set = await stage.add(define('wide'), furnishOpening),
   stand = { ...POSES.stand },
   body = createBody(stand, BUILD),
   hero = { body, depth: 0, shake: 0, chalked: 0, prop: 0, sway: createSway() },
