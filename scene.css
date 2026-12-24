@@ -1598,6 +1598,10 @@ header {
     bottom: calc(var(--oy) + var(--y) * var(--b));
     line-height: 1.35;
   }
+  .product .said {
+    margin-top: calc(var(--b) * -0.06);
+    line-height: 1;
+  }
   .product h2 {
     margin: 0;
   }

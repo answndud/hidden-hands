@@ -1,7 +1,7 @@
 // 두 번째 장면의 방: 큰 글자 "1204"의 뒤. 앞의 매끈한 숫자판과 막대를 세 사람이 손으로 넘기고 당긴다. 겨울 한낮, 왼쪽 창으로 볕이 든다.
 // 1은 일꾼의 키, 바닥이 y = 0, 글자의 한가운데가 x = 0, 종이가 z = 0이고 보는 쪽이 +z다. 획의 자리는 product-letters.js에 있다.
 // 세로로 긴 화면에서는 두 층이다: 아래층에서 막대를 당기고, 위층에서 도장을 찍고, 숫자판은 그 위에서 넘긴다(countstack.js).
-import { DAYS, LAYOUTS, MOST } from './product-letters.js';
+import { DAYS, LAYOUTS } from './product-letters.js';
 import { createShapes, mesh, pack } from './shapes.js';
 import { ATLAS, carpentry } from './shell.js';
 import { span, timber } from './timber.js';

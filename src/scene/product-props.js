@@ -21,8 +21,8 @@ export const fan = u => {
 const SEGMENTS = 30,
   AROUND = 6;
 
-export async function furnishProduct({ T, M, def, live, own, join, pause, std }) {
-  const { BAG, BASKET, BELL, CLEAT, CRANK, ROPE, SEAT, SLOT, TABLE, TODAY } = def.place;
+export async function furnishProduct({ T, def, live, own, join, pause }) {
+  const { BAG, BASKET, BELL, CLEAT, CRANK, ROPE, SEAT, TABLE, TODAY } = def.place;
   const blue = own({ color: '#1f5eff', map: T.chips, roughness: 0.42 }),
     wood = own({ color: '#a98058', map: T.g1, bumpMap: T.g1, bumpScale: 1.2, roughness: 0.65 }),
     dark = own({ color: '#5f4433', map: T.g1, bumpMap: T.g1, bumpScale: 1.4, roughness: 0.65 }),
@@ -203,8 +203,7 @@ export async function furnishProduct({ T, M, def, live, own, join, pause, std })
       c.restore();
     }
   }, { repeat: false }); // prettier-ignore
-  const boards = [], // { x, w, reach, slot(그림의 자리) }
-    corner = new THREE.Vector3(),
+  const corner = new THREE.Vector3(),
     flaps = (() => {
       const total = 4 * BOARDS,
         g = new THREE.BufferGeometry(),

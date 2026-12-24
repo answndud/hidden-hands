@@ -266,8 +266,10 @@ try {
           for (const i of mid) ((y += p.getY(i) / 4), (z += p.getZ(i) / 4));
           return ((Math.atan2(0.1 - z, y - axis) * 180) / Math.PI + 360) % 360;
         };
+        const apart = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
         const look = (when, reached) => {
           app.draw(true);
+          set.pose(crew(), 0); // 앞면만 보일 때는 뒤를 그리지 않는다
           let far = 0,
             wrong = '';
           [...document.querySelectorAll('.product .card')].reverse().forEach((e, place) => {
@@ -275,7 +277,7 @@ try {
               n = +down.textContent,
               turn = front.style.visibility === 'hidden' ? 0 : -parseFloat(front.style.transform.slice(8));
             // 보이는 숫자의 장은 앞에서 넘어가는 만큼, 그 앞 숫자의 장은 맨 아래에 있다
-            far = Math.max(far, Math.abs(back(place * 10 + n) - turn), front.style.visibility === 'hidden' ? Math.abs(back(place * 10 + ((n + 9) % 10)) - 180) : 0); // prettier-ignore
+            far = Math.max(far, apart(back(place * 10 + n), turn), front.style.visibility === 'hidden' ? apart(back(place * 10 + ((n + 9) % 10)), 180) : 0); // prettier-ignore
             if (turn && +front.textContent !== n) wrong += n;
           });
           const main = document.querySelector('#front'),

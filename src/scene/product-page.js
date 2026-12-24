@@ -85,7 +85,7 @@ export function createProduct(stage) {
         busy = crew.orders > crew.stamped,
         turning = looked > 0 || (!busy && crew.orders <= crew.drawn && crew.orders > crew.counted);
       // 넓은 화면에서는 셋이 함께 보인다. 숫자가 넘어갈 때만 고개를 조금 든다
-      if (wide) return { x: -2.3 + (hero.body.x - ROPE.x) * 0.15, y: turning ? 3.2 : 2.85, tall: 0.152 };
+      if (wide) return { x: -2.3 + (hero.body.x - ROPE.x) * 0.15, y: turning ? 2.9 : 2.68, tall: 0.152 };
       // 좁은 화면에서는 주문이 지나가는 자리를 따라간다: 도장, 막대, 숫자판
       if (hold || crew.drag !== null) return { x: ROPE.x - 0.1, y: 1.35 + up * 0.3, tall: 0.15 };
       if (busy) return { x: TABLE.x - 0.2, y: TABLE.up + 1.35, tall: 0.14 };
