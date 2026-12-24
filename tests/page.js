@@ -7,11 +7,16 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { KINDS } from '../src/scene/sounds.js';
 
-const ROOT = fileURLToPath(new URL('..', import.meta.url)),
+// BUILT=1이면 올릴 파일(dist/)을 Cloudflare Pages처럼 내보내 검사한다: npm run test:built
+const BUILT = !!process.env.BUILT,
+  ROOT = fileURLToPath(new URL(BUILT ? '../dist/' : '..', import.meta.url)),
   TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
 const server = createServer(async (request, response) => {
-  const path = normalize(decodeURIComponent(new URL(request.url, 'http://x').pathname)),
-    file = join(ROOT, path.endsWith('/') ? `${path}index.html` : path);
+  let path = normalize(decodeURIComponent(new URL(request.url, 'http://x').pathname));
+  // Pages는 .html을 떼어 다시 보낸다. 물음표 뒤가 남는지는 적혀 있지 않으므로 가장 나쁜 경우로 버린다
+  if (BUILT && path.endsWith('.html')) return response.writeHead(308, { location: path.replace(/(index)?\.html$/, '') }).end();
+  if (BUILT && path === '/404') path = '/404.html';
+  const file = join(ROOT, path.endsWith('/') ? `${path}index.html` : path);
   try {
     if (!file.startsWith(ROOT)) throw 0;
     const data = await readFile(file);

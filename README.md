@@ -31,10 +31,24 @@ npm start             # http://127.0.0.1:4175
 npm install           # 검사 도구 설치
 npm test              # 연기와 방의 계산
 npm run test:page     # 실제 화면. Chrome 필요
+npm run test:built    # 올릴 파일을 모아, Cloudflare Pages처럼 내보내 검사
 npm run test:old      # 고치기 전의 페이지
 ```
 
 방의 물건이나 빛을 바꾸면 `npm run bake -- opening`이나 `-- product`, `-- trial`, `-- price`, `-- night`, `-- moon`, `-- lost`(코어 하나로 몇 분, 끝에 `16`을 붙이면 거친 시험판이 30초 안팎), three.js의 새 기능을 쓰면 `npm run vendor`를 다시 실행합니다.
+
+## 올리기
+
+`npm run build`가 올릴 파일만 `dist/`에 모읍니다. 설치할 것 없이 Node만 있으면 됩니다. Cloudflare Pages에서 저장소를 연결하고 이렇게 넣습니다.
+
+| 칸 | 값 |
+|---|---|
+| Production branch | `main` |
+| Build command | `npm run build` |
+| Build output directory | `dist` |
+| 환경 변수 `SKIP_DEPENDENCY_INSTALL` | `1` (검사 도구를 받지 않게) |
+
+`main`에 푸시하면 바로 공개됩니다. 올리지 않을 커밋은 제목을 `[CF-Pages-Skip]`으로 시작합니다. 가짜 회사가 진짜처럼 검색되지 않게 `noindex`를 넣어 두었습니다.
 
 ## 소리
 
@@ -81,6 +95,7 @@ npm run test:old      # 고치기 전의 페이지
 | `src/scene/sound.js`, `sounds.js` | 소리 틀기와 소리의 종류. 어느 몸짓에 어느 소리인지는 `*-page.js`의 `voices` |
 | `tools/sound.js`, `sound/` | 녹음을 자르고 다듬는 도구와 그 결과 |
 | `tools/bake.js`, `light/` | 튕긴 빛을 미리 계산하는 도구와 그 결과 |
+| `tools/build.js` | 올릴 파일을 `dist/`에 모으는 도구 |
 | `src/worker/body.js`, `moves.js` | 몸의 계산과 몸짓 |
 | `src/sheet.js`, `src/flip.js`, `src/watch.js` | 한 장으로 도는 계산, 뒤집는 손짓, 마우스와 손가락과 키보드 |
 | `src/` 의 나머지, `old.html`, `old.css` | 고치기 전의 페이지. 다음 장면에 쓸 연기가 들어 있음 |
