@@ -1854,6 +1854,13 @@ try {
   });
 
   /* 없는 주소 */
+  // 뒷면이 12초 안에 준비되지 않으면 앞면을 연다. CPU로 그리면 바쁠 때 그보다 오래 걸리므로, 출근을 볼 때는 더 기다리게 한다
+  const cover = times => page =>
+      page.addInitScript(times => {
+        const { setTimeout } = window;
+        window.setTimeout = (f, ms, ...rest) => setTimeout(f, ms === 12000 ? ms * times : ms, ...rest);
+      }, times),
+    patient = cover(SOFT ? 10 : 1);
   for (const [width, height] of [
     [1440, 900],
     [390, 844],
@@ -1883,7 +1890,7 @@ try {
       await page.waitForFunction(() => window.app?.flip.k === 1);
       const come = await page.evaluate(() => [app.page().actor.state, document.documentElement.classList.contains('coming'), location.hash]); // prettier-ignore
       ok(`${name}: 일꾼을 따라가면 첫 장면의 뒷면에서 출근한다`, come[0] === 'come' && !come[1] && !come[2], come.join());
-    }, { query: '없는/길?still' }); // prettier-ignore
+    }, { query: '없는/길?still', before: patient }); // prettier-ignore
   }
   await visit('채용', { viewport: { width: 390, height: 844 } }, async page => {
     const fits = await page.locator('#jobs').evaluate(e => e.getBoundingClientRect().right <= innerWidth);
@@ -1905,7 +1912,10 @@ try {
     await page.keyboard.press('Escape');
     await run(page, 2);
     ok('출근: 되돌리면 앞면이다', await page.evaluate(() => app.flip.k === 0));
-  }, { query: '?still#come' }); // prettier-ignore
+  }, { query: '?still#come', before: patient }); // prettier-ignore
+  await visit('늦은 출근', { viewport: { width: 390, height: 844 } }, async page => {
+    ok('늦은 출근: 뒷면이 오래 걸리면 덮개를 걷고 앞면을 연다', await page.evaluate(() => app.flip.k === 0 && !app.flip.goal && !document.documentElement.classList.contains('coming') && !location.hash)); // prettier-ignore
+  }, { query: '?still#come', before: cover(0) }); // prettier-ignore
   await visit('없는 주소 앞면', { viewport: { width: 1280, height: 720 } }, async page => {
     await page.locator('#home').click();
     await page.waitForURL(site);
