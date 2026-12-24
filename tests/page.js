@@ -337,6 +337,40 @@ try {
         await page.evaluate(() => document.activeElement.blur());
       }
   }); // prettier-ignore
+  // 뒤에서 창을 좁히면 화면 바깥에서 벽을 붙들던 사람이 떠밀려 들어오고, 넓히면 엎어진다. 불을 끄면 아무도 없다
+  await visit('창 크기', { viewport: { width: 1280, height: 720 } }, async page => {
+    const states = () => page.evaluate(() => app.edge.sides.map(w => w.state).join()),
+      wide = async width => {
+        await page.setViewportSize({ width, height: 720 });
+        await page.waitForFunction(w => innerWidth === w, width);
+        await page.waitForTimeout(40);
+      };
+    await wide(1200);
+    ok('창 크기: 앞면에서는 아무도 나오지 않는다', !(await page.evaluate(() => app.edge.busy)));
+    await page.evaluate(() => (app.flip.goal = 1));
+    await run(page, 14);
+    await wide(1080);
+    await run(page, 0.2);
+    ok('창 크기: 좁히면 떠밀린다', (await states()) === 'hold,hold', await states());
+    // 떠밀려 들어온 사람이 화면 안에 보인다
+    const spot = await page.evaluate(() => app.page().set.project(app.edge.sides[1].body.x, 0.3, app.edge.sides[1].body.z));
+    ok('창 크기: 떠밀린 사람이 보인다', spot[0] > 0 && spot[0] < 1080 && spot[1] > 0 && spot[1] < 720, spot.map(Math.round).join());
+    await run(page, 5);
+    ok('창 크기: 도로 밀어내고 사라진다', !(await page.evaluate(() => app.edge.busy)), await states());
+    await wide(1200);
+    await run(page, 0.2);
+    ok('창 크기: 넓히면 엎어진다', (await states()).includes('fall'), await states());
+    await page.waitForTimeout(700);
+    const fresh = await page.evaluate(() => [document.querySelector('#view').width / innerWidth, app.pages.every(p => p.place.unit > 0)]);
+    ok('창 크기: 멈추면 그림판도 다시 맞는다', Number.isInteger(fresh[0]) && fresh[1], fresh.join());
+    await page.evaluate(() => app.go(4));
+    await run(page, 8);
+    await page.evaluate(() => document.querySelector('#off').click());
+    await run(page, 5);
+    await wide(1080);
+    await run(page, 0.2);
+    ok('창 크기: 불을 끈 뒤에는 막을 사람이 없다', !(await page.evaluate(() => app.edge.busy)));
+  });
   // 새 아침에는 어제 적은 것이 남지 않는다
   await visit('새 아침', { viewport: { width: 960, height: 600 } }, async page => {
     const left = await page.evaluate(() => {

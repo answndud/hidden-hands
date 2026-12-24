@@ -2,6 +2,7 @@
 import { createFlip } from '../flip.js';
 import { css, isBack, lay } from '../sheet.js';
 import { clamp, ease } from '../util.js';
+import { createEdge, DEEP } from './edge.js';
 import { createNight } from './night-page.js';
 import { createOpening } from './opening-page.js';
 import { readInk } from './paper.js';
@@ -46,6 +47,7 @@ let stage = null,
 const behind = () => isBack(pose),
   wide = () => innerWidth / innerHeight > 0.8,
   zoomed = () => (visualViewport?.scale ?? 1) > 1.05, // 확대해서 보는 중에는 미는 손짓이 화면을 넘기지 않는다
+  edge = createEdge(),
   link = { behind, canvas, now: null }; // 화면들이 함께 보는 것
 // 뒷면에서 비치는 부품을 누른 것. 손가락은 화면을 넘기려고 쓸었을 수도 있으므로, 제자리에서 뗐을 때만 누른 것으로 친다
 link.tap = (e, act) => {
@@ -73,6 +75,7 @@ const pages = [createOpening(link), createProduct(link), createTrial(link), crea
 function show(page) {
   link.now?.letGo?.();
   link.now = page;
+  edge.clear();
   const i = at();
   track.style.setProperty('--at', i);
   linger = 0;
@@ -182,17 +185,17 @@ addEventListener('touchmove', e => {
 
 /* ---------- 재기 ---------- */
 // 화면마다 제자리에 놓았을 때의 글자와 부품의 자리를 잰다
-function measure() {
+function measure(list = pages, sized = true) {
   const before = main.style.transform,
     was = at();
   root.classList.add('jump');
   main.style.transform = 'none';
-  stage?.size(innerWidth, innerHeight);
+  if (sized) stage?.size(innerWidth, innerHeight);
   // 불을 끄면 제목은 사라지고 "영업 종료"가 된다. 뒤에 비치는 글도 그렇다
   const header = readInk(document.querySelector('header')),
     open = text => header.map(l => (l.text.startsWith('영업') ? { ...l, text } : l));
-  pages.forEach((page, i) => {
-    track.style.setProperty('--at', i);
+  list.forEach(page => {
+    track.style.setProperty('--at', pages.indexOf(page));
     page.place = page.anchor();
     if (!page.set) return;
     const said = page.section.querySelector('.said'),
@@ -301,6 +304,13 @@ function step(dt) {
   set.look(pose, k, shot, swap?.lift);
   set.pose(page.actor, dt);
   set.point(finger, dt, over || page.near());
+  if (edge.busy) {
+    const ends = DEEP.map((z, i) => set.ends(z)[i]);
+    for (let left = dt; left > 1e-6; left -= STEP) edge.step(Math.min(STEP, left), ends);
+    for (const { kind, ...how } of edge.sounds) sound.play(kind, how);
+    edge.sounds.length = 0;
+  }
+  set.guard(edge);
   const said = page.section.querySelector('.said');
   set.say(said.textContent, said.classList.contains('on'), dt);
 }
@@ -328,10 +338,33 @@ addEventListener('pointermove', e => {
 root.addEventListener('pointerleave', () => (over = false));
 for (const el of [canvas, corner]) el.addEventListener('mousedown', e => e.preventDefault()); // 치던 자리를 잃지 않는다
 let timer = 0;
+let size = { w: innerWidth, h: innerHeight, x: screenX };
 addEventListener('resize', () => {
+  const far = innerWidth - size.w + (innerHeight - size.h) * 0.6,
+    left = Math.abs(screenX - size.x) > Math.abs(innerWidth - size.w) / 2; // 왼쪽 끝을 끌면 창의 자리도 함께 바뀐다
+  size = { w: innerWidth, h: innerHeight, x: screenX };
+  if (behind()) {
+    stage.peek(innerWidth, innerHeight);
+    if (far) squeeze(clamp(far, -150, 150), left ? -1 : 1);
+  }
   clearTimeout(timer);
-  timer = setTimeout(measure, 120);
+  timer = setTimeout(behind() ? settle : measure, behind() ? 260 : 120);
 });
+// 뒤에서는 연기가 한창이므로 한꺼번에 재지 않는다: 그림판, 지금 방, 나머지 방을 한 번에 하나씩
+function settle(left = null) {
+  if (!left) stage.size(innerWidth, innerHeight);
+  else measure([left[0]], false);
+  const rest = left ? left.slice(1) : [link.now, ...pages.filter(p => p !== link.now)];
+  if (rest.length) timer = setTimeout(settle, 50, rest);
+}
+// 창을 좁히거나 넓히면 화면의 양 끝을 붙들던 두 사람이 떠밀리고, 방 안의 사람들도 휘청한다
+function squeeze(far, side) {
+  if (!live() || swap || near < 0.9 || matchMedia('(pointer: coarse)').matches) return;
+  if (link.now.empty?.()) return; // 모두 집에 갔다. 막을 사람이 없다
+  edge.on(far, side);
+  for (const { body, state } of link.now.cast())
+    if (state !== 'gone') body.speed.roll = clamp(body.speed.roll + side * far * 0.012, -2.2, 2.2);
+}
 // 창을 다른 모니터로 옮기면 크기는 같아도 점의 촘촘함이 달라진다
 (function dense() {
   const now = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
@@ -383,6 +416,7 @@ try {
   await build(link.now);
   root.classList.add('first');
   for (const page of pages) if (!page.set) await build(page);
+  await stage.guard();
 } catch (error) {
   // WebGL이 안 되는 기기: 앞면은 그대로 쓴다. 몇 장만 준비되었으면 중간에 막히므로 아예 접는다
   console.warn('뒷면을 그릴 수 없습니다', error);
@@ -396,6 +430,6 @@ canvas.addEventListener('webglcontextrestored', () => {
   history.replaceState(null, '', `${location.pathname}${location.search}#${at() + 1}`);
   location.reload();
 });
-window.app = { pages, page: () => link.now, go, flip, stage, step, draw, label, live, sound, sheet: () => ({ pose, near }) };
+window.app = { edge, pages, page: () => link.now, go, flip, stage, step, draw, label, live, sound, sheet: () => ({ pose, near }) };
 root.classList.add('loaded');
 if (!still) sound.load().catch(error => console.warn('소리를 틀 수 없습니다', error));

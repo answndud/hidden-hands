@@ -1,5 +1,6 @@
 // 거칠게 만지기: 무작위 손짓을 퍼부어도 일꾼이 튀거나 갇히거나 일을 빠뜨리지 않는다. 화면 없이 계산만 돌린다.
 import * as crew from '../src/scene/crew.js';
+import { createEdge } from '../src/scene/edge.js';
 import * as price from '../src/scene/price.js';
 import * as product from '../src/scene/product.js';
 import * as gang from '../src/scene/trial-crew.js';
@@ -95,6 +96,44 @@ for (const [name, { make, room, all, poke, left }] of Object.entries(SCENES)) {
   }
   for (const state in crossed) if (crossed[state] > 1) bad.add(`${state}: 팔이 엇갈렸다 ${crossed[state].toFixed(1)}초`);
   ok(`${name}: 마구 만져도 멀쩡하다`, !bad.size, [...bad].slice(0, 6).join(' / '));
+}
+
+/* 창을 마구 좁혔다 넓혀도 양 끝의 두 사람은 제자리로 돌아간다 */
+{
+  const bad = new Set(),
+    seen = new Set();
+  for (let seed = 1; seed <= RUNS * 2; seed++) {
+    const r = random(seed),
+      edge = createEdge();
+    let half = 4.5,
+      far = 0;
+    const run = seconds => {
+      for (let i = 0; i < seconds * 120; i++) {
+        edge.step(1 / 120, [-half, half]);
+        edge.sounds.length = 0;
+        for (const w of edge.sides) {
+          const { body: b } = w;
+          seen.add(w.state);
+          if (![b.x, b.z, b.hop, w.wall, ...Object.values(b.now)].every(Number.isFinite)) bad.add(`${w.state}: 숫자가 깨졌다`);
+          if (['hold', 'shove'].includes(w.state) && (w.wall - b.x) * w.s < 0.2) bad.add(`${w.state}: 벽에 파묻혔다`);
+        }
+      }
+    };
+    for (let i = 0; i < 40; i++) {
+      far = (r() - 0.5) * 120;
+      half = Math.min(6, Math.max(2, half + far / 180));
+      edge.on(far, r() < 0.5 ? 1 : -1);
+      run(r() < 0.7 ? r() * 0.1 : r() * 2);
+    }
+    run(12);
+    if (edge.busy) bad.add(`끝나지 않는다: ${edge.sides.map(w => w.state)}`);
+  }
+  ok('창을 마구 좁혔다 넓혀도 제자리로 돌아간다', !bad.size, [...bad].slice(0, 5).join(' / '));
+  ok(
+    '버티고, 밀고, 엎어지고, 쫓아간다',
+    ['hold', 'shove', 'fall', 'down', 'chase'].every(s => seen.has(s)),
+    [...seen].join(),
+  );
 }
 
 /* 처음 뒤집혀 얼어 있을 때에도 시키면 바로 움직인다 */

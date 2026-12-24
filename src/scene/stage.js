@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { EYE, isBack } from '../sheet.js';
 import { random } from '../util.js';
+import { createEdgeProps } from './edge-props.js';
 import { drawPaper } from './paper.js';
 import { PAPER, RANGE } from './shell.js';
 import { burlap, chipped, drawn, grain, twill, twist } from './surfaces.js';
@@ -149,7 +150,13 @@ export async function createStage(canvas) {
 
   let view = { w: 1, h: 1 },
     now = null,
+    guards = null, // 화면의 양 끝을 붙드는 두 사람
     sharp = 1;
+  function lens() {
+    camera.fov = (2 * Math.atan(view.h / 2 / EYE) * 180) / Math.PI;
+    camera.aspect = view.w / view.h;
+    camera.updateProjectionMatrix();
+  }
   const ray3 = new THREE.Raycaster();
 
   /* ---------- 방 하나 ---------- */
@@ -160,6 +167,7 @@ export async function createStage(canvas) {
       live = new THREE.Group(), // 구운 빛이 없는 것들
       movable = [],
       metal = [];
+    live.name = 'live';
     room.rotation.y = Math.PI;
     room.visible = false;
     page.add(room);
@@ -279,7 +287,8 @@ export async function createStage(canvas) {
       room.add(shade);
     }
     room.add(sun, sun.target);
-    let night = null; // 지금 등이 켜져 있는가
+    let night = null, // 지금 등이 켜져 있는가
+      glow = 1.15;
     // lamp와 moon은 등과 달의 밝기. 등이 완전히 꺼진 뒤에 달로 바꾼다
     function shine({ lamp, moon }) {
       const on = lamp > 0,
@@ -308,6 +317,7 @@ export async function createStage(canvas) {
       sun.color.setRGB(...from.sun.map(c => c * k));
       for (const m of baking) m.lightMapIntensity = RANGE * Math.PI * k;
       for (const m of [...movable, ...metal]) m.envMapIntensity = (metal.includes(m) ? 1.1 : 1.15) * k;
+      glow = 1.15 * k;
       M.paper.emissive.setRGB(...from.paper.map(c => c * k));
       M.bulb.emissive.setRGB(3 * lamp, 2.3 * lamp, 1.3 * lamp);
       beam.opacity = def.BEAM.opacity * moon;
@@ -475,9 +485,8 @@ export async function createStage(canvas) {
         if (now && now !== set) now.room.visible = false;
         now = set;
         room.visible = true;
-        const { w, h } = view;
-        camera.fov = (2 * Math.atan(h / 2 / EYE) * 180) / Math.PI;
-        camera.aspect = w / h;
+        if (guards) live.add(guards.group);
+        lens();
         camera.near = 300 / unit;
         camera.far = (EYE * 3.6) / unit;
         camera.position.z = EYE / unit;
@@ -511,6 +520,12 @@ export async function createStage(canvas) {
         const p = new THREE.Vector3(x, y, z).applyMatrix4(room.matrixWorld).project(camera);
         return [((p.x + 1) / 2) * view.w, ((1 - p.y) / 2) * view.h];
       },
+      // 화면의 양 끝이, 종이에서 deep만큼 떨어진 자리에서는 방의 어디인가
+      ends(deep) {
+        const x = [0, view.w].map(clientX => (origin.x - (set.at({ clientX, clientY: view.h * 0.7 }, deep)?.x ?? 0)) / unit);
+        return x[0] < x[1] ? x : x.reverse();
+      },
+      guard: edge => guards?.pose(edge, { env: night === false ? set.moonEnv : set.env, k: glow }),
       toRoom: ({ x, y }) => ({ x: (origin.x - x) / unit, y: (origin.y - y) / unit }),
       say(text, on, dt) {
         const m = word.material;
@@ -639,6 +654,24 @@ export async function createStage(canvas) {
       const ratio = Math.min(2, devicePixelRatio, Math.sqrt(MOST / (w * h)));
       renderer.setPixelRatio(Math.max(Math.min(1, ratio), ratio * sharp));
       renderer.setSize(w, h, false);
+    },
+    // 창을 끄는 동안에는 그림판의 크기를 그대로 두고 눈만 맞춘다. 그림판을 다시 만드는 일은 멈춘 다음에 한 번만 한다
+    peek(w, h) {
+      view = { w, h };
+      lens();
+    },
+    async guard() {
+      const made = await createEdgeProps({ T, cut, pause });
+      for (const t of new Set(made.materials.flatMap(m => [m.map, m.bumpMap]).filter(Boolean))) (renderer.initTexture(t), await pause());
+      for (const m of made.materials) ((m.envMap = now.env), (m.envMapIntensity = 1.15));
+      now.room.getObjectByName('live').add(made.group);
+      made.group.position.y = -99; // 준비하는 동안 뒤집어도 보이지 않는 자리
+      made.group.visible = true;
+      await renderer.compileAsync(scene, camera);
+      made.group.visible = false;
+      made.group.position.y = 0;
+      guards = made;
+      now.show();
     },
     now: () => now,
     draw: () => renderer.render(scene, camera),

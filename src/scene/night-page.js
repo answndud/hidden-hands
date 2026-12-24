@@ -98,6 +98,7 @@ export function createNight(link) {
       'tear!': ['paper'],
     },
     cast: () => night.all,
+    empty: () => night.off,
     hum: () => (night.off ? 0 : 0.3),
     paint() {
       night.count = link.pages?.[0].actor.presses ?? 0;
