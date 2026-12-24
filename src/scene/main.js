@@ -209,7 +209,7 @@ function step(dt) {
     settled = flip.k === 1 && flip.goal === 1;
   seen = settled ? seen + dt : 0;
   // 다 돌고 나서 한 박자 멈췄다가 다가간다. 처음에는 정적이 더 길다
-  const wait = calm.matches ? 0 : visits > 1 ? 0.15 : 0.75,
+  const wait = calm.matches ? 0 : visits > 1 ? 0.15 : wide() ? 0.75 : 0.45, // 세로 화면은 방이 작게 보이므로 조금 일찍 다가간다
     long = calm.matches ? 0.01 : visits > 1 ? 1.5 : 2.7,
     goal = settled && seen > wait ? 1 : 0;
   near = clamp(near + (goal ? dt / long : -dt / 0.55), 0, 1);

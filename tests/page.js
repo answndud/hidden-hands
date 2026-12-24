@@ -220,6 +220,46 @@ try {
     ok('뒤에서 만지기: 스위치를 누르면 연간이 된다', await page.evaluate(() => app.page().actor.annual));
   });
 
+  // 세로로 긴 화면에서 뒤집는 동안 상자가 비어 보이거나, 앞면 옆으로 뒤의 물건이 삐져나오지 않는다
+  await visit('세로 상자', { viewport: { width: 390, height: 844 } }, async page => {
+    const seen = await page.evaluate(() => {
+      const gl = document.querySelector('#view').getContext('webgl2'),
+        out = [],
+        // 화면의 한 줄에서 배경보다 밝은 점의 비율
+        lit = (x0, x1, y) => {
+          const { width: W, height: H } = gl.canvas,
+            n = Math.max(1, Math.round(((x1 - x0) / innerWidth) * W)),
+            d = new Uint8Array(n * 4);
+          gl.readPixels(Math.round((x0 / innerWidth) * W), Math.round((1 - y / innerHeight) * H), n, 1, gl.RGBA, gl.UNSIGNED_BYTE, d);
+          let k = 0;
+          for (let i = 0; i < n; i++) k += Math.max(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) > 26;
+          return k / n;
+        };
+      for (let i = 0; i < 5; i++) {
+        app.flip.k = app.flip.goal = 0;
+        app.go(i);
+        for (let k = 0; k < 90; k++) app.step(1 / 60);
+        app.flip.goal = 1;
+        while (app.sheet().pose.turn < 60) app.step(1 / 60);
+        app.draw(true);
+        const r = document.querySelector('#front').getBoundingClientRect();
+        let out1 = 0;
+        for (let y = 60; y < 800; y += 6) out1 = Math.max(out1, lit(r.right + 3, innerWidth, y));
+        while (app.flip.k < 1) app.step(1 / 60);
+        app.draw(true);
+        let gap = 0,
+          empty = 0;
+        for (let y = 130; y < 760; y += 6) empty = Math.max(empty, (gap = lit(60, 280, y) < 0.3 ? gap + 6 : 0));
+        out.push([out1, empty]);
+      }
+      return out;
+    });
+    seen.forEach(([side, empty], i) => {
+      ok(`세로 상자 ${i + 1}: 앞면 옆으로 삐져나오는 것이 없다`, side < 0.02, side.toFixed(2));
+      ok(`세로 상자 ${i + 1}: 비어 보이는 곳이 없다`, empty <= 40, `${empty}px`);
+    });
+  });
+
   // 머리가 크고 팔이 짧아 자세를 고칠 때마다 헬멧이 단추를 뚫기 쉽다. 연기 한 바퀴를 돌며 겉면의 점으로 잰다
   await visit('몸', { viewport: { width: 1000, height: 700 } }, async page => {
     const { wall, floor, seen } = await page.evaluate(() => {

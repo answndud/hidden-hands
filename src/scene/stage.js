@@ -1,7 +1,7 @@
 // 뒷면의 무대. 장면마다 방을 하나씩 세우고, 구워 둔 빛을 입히고, 지금 장면만 그린다.
 // 길이는 일꾼의 키가 1이고, 앞면의 px를 unit으로 나눈 것이다.
 import * as THREE from 'three';
-import { EYE } from '../sheet.js';
+import { EYE, isBack } from '../sheet.js';
 import { random } from '../util.js';
 import { drawPaper } from './paper.js';
 import { PAPER, RANGE } from './shell.js';
@@ -39,16 +39,93 @@ export async function createStage(canvas) {
   T.yarn.repeat.set(4, 34);
   T.weave.repeat.set(2.4, 2.4);
   await pause();
-  const lone = new THREE.MeshStandardMaterial({ color: '#4d3a2c', map: T.g1, bumpMap: T.g1, bumpScale: 2, roughness: 0.8 });
+  // 상자의 나무. 어느 방이든 같은 상자로 보이게 방의 빛을 받지 않고, 도는 각도로만 밝기가 바뀐다
+  const lone = new THREE.MeshBasicMaterial({ map: T.g1, vertexColors: true });
 
   /* ---------- 종이의 테두리: 앞면 한 장이 얕은 나무 상자의 뚜껑이 된다 ---------- */
   const rim = [0, 1, 2, 3].map(() => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), lone);
+    const g = new THREE.BoxGeometry(1, 1, 1),
+      tint = [];
+    // 바깥 옆, 위아래, 보는 쪽의 테두리 차례로 밝다
+    for (let i = 0; i < 24; i++) tint.push(...[0.2, 0.108, 0.056].map(c => c * [0.8, 0.8, 0.6, 0.6, 0.7, 1.25][i >> 2]));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
+    const m = new THREE.Mesh(g, lone);
     page.add(m);
     return m;
   });
-  const cut = [0, 1, 2, 3].map(() => new THREE.Plane()),
-    edge = [0, 1, 2, 3].map(() => new THREE.Plane()),
+  /* 세로로 긴 화면에서는 종이가 방보다 길다. 남는 위아래를 배송 상자처럼 널로 막는다 */
+  const boarding = new THREE.MeshBasicMaterial({
+      map: drawn(512, 512, (c, w, h) => {
+        c.fillStyle = '#6b4c34';
+        c.fillRect(0, 0, w, h);
+        c.globalAlpha = 0.6;
+        c.drawImage(T.g1.image, 0, 0, w, h);
+        c.globalAlpha = 1;
+        for (let i = 0; i < 4; i++) {
+          const y = (i * h) / 4;
+          c.fillStyle = `rgb(20 10 4 / ${[0.12, 0.28, 0.05, 0.2][i]})`;
+          c.fillRect(0, y, w, h / 4);
+          c.fillStyle = 'rgb(12 6 3 / 0.85)';
+          c.fillRect(0, y, w, 5);
+          c.fillStyle = 'rgb(255 220 170 / 0.13)';
+          c.fillRect(0, y + 5, w, 3);
+        }
+      }),
+    }),
+    // 상자에 찍힌 그림: 위로, 깨지기 쉬움, 젖지 않게
+    marks = new THREE.MeshBasicMaterial({
+      transparent: true,
+      depthWrite: false,
+      map: drawn(768, 256, (c, w, h) => {
+        c.strokeStyle = c.fillStyle = 'rgb(18 10 6 / 0.78)';
+        c.lineWidth = 15;
+        c.lineJoin = 'round';
+        for (const x of [74, 162]) {
+          c.beginPath();
+          for (const [a, b] of [[0, 44], [42, 104], [15, 104], [15, 190], [-15, 190], [-15, 104], [-42, 104]]) c.lineTo(x + a, b); // prettier-ignore
+          c.fill();
+        }
+        c.fillRect(32, 204, 172, 14);
+        c.beginPath(); // 잔
+        c.moveTo(330, 44);
+        c.lineTo(438, 44);
+        c.bezierCurveTo(438, 118, 412, 132, 392, 136);
+        c.lineTo(392, 200);
+        c.lineTo(424, 218);
+        c.lineTo(344, 218);
+        c.lineTo(376, 200);
+        c.lineTo(376, 136);
+        c.bezierCurveTo(356, 132, 330, 118, 330, 44);
+        c.fill();
+        c.beginPath(); // 우산
+        c.arc(644, 128, 82, Math.PI, 0);
+        c.fill();
+        c.beginPath();
+        c.moveTo(644, 128);
+        c.lineTo(644, 196);
+        c.arc(626, 196, 18, 0, Math.PI);
+        c.stroke();
+        // 스텐실이 닳은 자국
+        c.globalCompositeOperation = 'destination-out';
+        const r = random(8);
+        for (let i = 0; i < 420; i++) {
+          c.globalAlpha = 0.2 + r() * 0.5;
+          c.fillRect(r() * w, r() * h, 2 + r() * 13, 1 + r() * 2);
+        }
+      }, { repeat: false }),
+    }), // prettier-ignore
+    panels = [0, 1].map(() => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), boarding);
+      m.rotation.y = Math.PI;
+      page.add(m);
+      return m;
+    }),
+    stencil = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), marks);
+  stencil.rotation.y = Math.PI;
+  page.add(stencil);
+  // 네 변과, 종이 앞으로 나온 부품의 두께
+  const cut = [0, 1, 2, 3, 4].map(() => new THREE.Plane()),
+    edge = [0, 1, 2, 3, 4].map(() => new THREE.Plane()),
     speck = drawn(32, 32, (c, s) => {
       const g = c.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
       g.addColorStop(0, '#fff');
@@ -81,7 +158,7 @@ export async function createStage(canvas) {
     const { ROOM, SUN, LIGHT } = def,
       room = new THREE.Group(), // 뒤에서 본 방. x가 뒤집힌다
       live = new THREE.Group(), // 구운 빛이 없는 것들
-      movable = [lone],
+      movable = [],
       metal = [];
     room.rotation.y = Math.PI;
     room.visible = false;
@@ -326,6 +403,50 @@ export async function createStage(canvas) {
       unit = 90,
       origin = { x: 0, y: 0 }, // 방의 원점이 앞면의 어디인가(px)
       clock = 0;
+    let wideOpen = false;
+    // 방을 담은 상자. 넓은 방(WIDE)은 뒤로 돈 다음에만 앞면보다 넓어진다. 옆에서 보는 순간에 바뀌므로 티가 나지 않는다
+    function crate(open) {
+      wideOpen = open;
+      const { w, h } = view;
+      const [W, H, t, D] = [w / unit, h / unit, 0.14, ROOM.deep + 0.1],
+        // 방의 양 끝. 앞면이 좁아도 WIDE만큼은 보인다
+        x0 = open && def.WIDE ? Math.min(0, origin.x / unit - def.WIDE) : 0,
+        x1 = open && def.WIDE ? Math.max(W, origin.x / unit + def.WIDE) : W;
+      const put = (m, x, y, sx, sy) => {
+        m.position.set(x, y, -D / 2 - 0.02);
+        m.scale.set(sx, sy, D);
+      };
+      put(rim[0], x0 + t / 2, -H / 2, t, H);
+      put(rim[1], x1 - t / 2, -H / 2, t, H);
+      put(rim[2], (x0 + x1) / 2, -t / 2, x1 - x0, t);
+      put(rim[3], (x0 + x1) / 2, -H + t / 2, x1 - x0, t);
+      edge[0].set(new THREE.Vector3(1, 0, 0), -x0 - 0.02);
+      edge[1].set(new THREE.Vector3(-1, 0, 0), x1 - 0.02);
+      edge[2].set(new THREE.Vector3(0, -1, 0), -0.02);
+      edge[3].set(new THREE.Vector3(0, 1, 0), H - 0.02);
+      edge[4].set(new THREE.Vector3(0, 0, -1), 0.1);
+      // 세로로 긴 화면의 위아래를 막는다. 널의 너비는 어느 방이나 40px이다
+      const up = origin.y / unit - ROOM.top - 0.02,
+        down = H - origin.y / unit - 0.34,
+        tall = h > w;
+      [
+        [up, -up / 2],
+        [down, -H + down / 2],
+      ].forEach(([long, y], i) => {
+        const m = panels[i];
+        m.visible = tall && long > 0.1;
+        if (!m.visible) return;
+        m.position.set((x0 + x1) / 2, y, -ROOM.deep - 0.07);
+        m.scale.set(x1 - x0, long, 1);
+        const u = ((x1 - x0) * unit) / 160,
+          v = (long * unit) / 160;
+        m.geometry.attributes.uv.array.set([0, v, u, v, 0, 0, u, 0]);
+        m.geometry.attributes.uv.needsUpdate = true;
+      });
+      stencil.visible = tall && up * unit > 120;
+      stencil.position.set(W / 2, -up / 2, -ROOM.deep - 0.08);
+      stencil.scale.set(252 / unit, 84 / unit, 1);
+    }
     set = {
       room,
       props,
@@ -362,26 +483,13 @@ export async function createStage(canvas) {
         camera.position.z = EYE / unit;
         camera.updateProjectionMatrix();
         camera.updateMatrixWorld();
-        const [W, H, t, D] = [w / unit, h / unit, 0.14, ROOM.deep + 0.1],
-          // 방의 양 끝. 앞면이 좁아도 WIDE만큼은 보인다
-          x0 = def.WIDE ? Math.min(0, origin.x / unit - def.WIDE) : 0,
-          x1 = def.WIDE ? Math.max(W, origin.x / unit + def.WIDE) : W;
-        const put = (m, x, y, sx, sy) => {
-          m.position.set(x, y, -D / 2 - 0.02);
-          m.scale.set(sx, sy, D);
-        };
-        put(rim[0], x0 + t / 2, -H / 2, t, H);
-        put(rim[1], x1 - t / 2, -H / 2, t, H);
-        put(rim[2], (x0 + x1) / 2, -t / 2, x1 - x0, t);
-        put(rim[3], (x0 + x1) / 2, -H + t / 2, x1 - x0, t);
-        edge[0].set(new THREE.Vector3(1, 0, 0), -x0 - 0.02);
-        edge[1].set(new THREE.Vector3(-1, 0, 0), x1 - 0.02);
-        edge[2].set(new THREE.Vector3(0, -1, 0), -0.02);
-        edge[3].set(new THREE.Vector3(0, 1, 0), H - 0.02);
-        if (set.env) ((lone.envMap = set.env), (lone.needsUpdate = false));
+        lone.color.setScalar(MOON ? 0.4 : 1);
+        boarding.color.setRGB(0.3, 0.17, 0.095).multiplyScalar(MOON ? 0.4 : 1);
+        crate(false);
       },
       // pose는 sheet.js의 lay, near는 주인공에게 다가간 정도, shot은 다가갔을 때 화면 가운데에 둘 자리(방의 자리)
       look(pose, near, shot, lift = 0) {
+        if (wideOpen !== isBack(pose)) crate(!wideOpen);
         const cx = view.w / 2 + (origin.x - shot.x * unit - view.w / 2) * near,
           cy = view.h / 2 + (origin.y - shot.y * unit - view.h / 2) * near;
         page.position.set(-cx / unit, cy / unit + lift, 0);
