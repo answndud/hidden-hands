@@ -1360,6 +1360,9 @@ try {
       await run(page, 1.5);
       s = await state();
       ok(`${name}: 다시 켜면 아침의 첫 화면이다`, s.at === 0 && !s.dark && !s.off && (await page.locator('#clock').textContent()) === '오전 9:00');
+      ok(`${name}: 다시 켠 아침에는 "무인"이 누워 있다`, await page.evaluate(() => document.querySelector('.rising') && app.page().actor.heap));
+      await run(page, 16);
+      ok(`${name}: 앞에서 보고만 있어도 "무인"이 다 선다`, await page.evaluate(() => !document.querySelector('.rising') && !app.page().actor.heap));
       await page.evaluate(() => (app.go(4), app.step(1 / 60)));
       const lying = await page.evaluate(async () => { const { REST } = await import('/src/scene/price-letters.js'); return [...document.querySelectorAll('.hangul [data-stroke]')].filter(e => { const m = new DOMMatrix(getComputedStyle(e).transform); if (e.dataset.stroke === 'zero') return Math.abs(Math.atan2(m.b, m.a) - REST) > 0.002; // 0은 처음부터 조금 기울어 있다
  return Math.abs(m.b) > 0.002 || Math.abs(m.e) + Math.abs(m.f) > 2; }).length; }); // prettier-ignore
@@ -1446,10 +1449,105 @@ try {
     await page.evaluate(() => { for (let i = 0; i < 6000 && !app.page().actor.done; i++) app.step(1 / 60); }); // prettier-ignore
     ok('WebGL이 없어도 끄면 글자가 내려앉는다', (await tilts()) === 4 && (await page.locator('#off').textContent()) === '다시 켜기', await tilts()); // prettier-ignore
     await page.locator('#off').click();
-    ok('WebGL이 없어도 다시 켜면 바로 선다', (await tilts()) === 0 && (await page.evaluate(() => app.go.at())) === 0, await tilts());
+    ok('WebGL이 없어도 다시 켜면 첫 화면이다', (await tilts()) === 0 && (await page.evaluate(() => app.go.at())) === 0, await tilts());
+    await page.evaluate(() => { for (let i = 0; i < 1000; i++) app.step(1 / 60); }); // prettier-ignore
+    ok('WebGL이 없어도 "무인"이 다시 선다', await page.evaluate(() => !document.querySelector('.rising, .shut') && Math.abs(new DOMMatrix(getComputedStyle(document.querySelector('.opening [data-stroke=i], .opening .word i')).transform).b) < 0.002)); // prettier-ignore
   }, { before: page => page.addInitScript(() => (HTMLCanvasElement.prototype.getContext = (get => function (kind, ...rest) { return /webgl/.test(kind) ? null : get.call(this, kind, ...rest); })(HTMLCanvasElement.prototype.getContext))) }); // prettier-ignore
 
   // 진짜 빠르기로: 열자마자 뒤집고 눌러 본다. 준비하는 동안에도 멈추면 안 된다
+  // 파란 것은 모두 만질 수 있고, 만질 수 있는 것은 모두 키보드로 닿고 이름이 있다
+  await visit('만질 것', { viewport: { width: 1280, height: 800 } }, async page => {
+    const found = await page.evaluate(() => {
+      const blue = c => { const m = c.match(/rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?/); return m && +m[3] > 170 && +m[1] < 90 && m[4] !== '0'; }, // prettier-ignore
+        list = [];
+      for (const { section } of app.pages) {
+        for (const e of section.querySelectorAll('*'))
+          for (const p of [null, '::before', '::after']) {
+            const s = getComputedStyle(e, p);
+            if (p && s.content === 'none') continue;
+            const colors = [s.backgroundColor, ...(s.backgroundImage.match(/rgba?\([^)]*\)/g) ?? []), ...['Top', 'Left'].filter(k => parseFloat(s[`border${k}Width`])).map(k => s[`border${k}Color`])]; // prettier-ignore
+            // 깜박이는 막대는 글을 치는 칸 위에 있다
+            if (colors.some(blue) && !e.closest('.keep, label, .hold, .human, .slab.now'))
+              list.push(`만질 수 없는 파랑 ${e.id || e.className || e.tagName}`);
+          }
+        for (const e of section.querySelectorAll('button, a, input, [role=slider]')) {
+          if (!e.matches('.keep')) list.push(`규칙 밖의 단추 ${e.id}`);
+          if (e.tabIndex !== 0) list.push(`키보드로 못 가는 ${e.id}`);
+        }
+      }
+      return list;
+    });
+    ok('만질 것: 파란 것만, 파란 것은 모두 만질 수 있다', !found.length, found.join());
+    const read = await page.locator('main').ariaSnapshot(),
+      names = ['heading "아무도 없습니다."', 'button "지금 시작하기"', 'heading "가게가 스스로 움직입니다."', 'button "주문 넣기"', 'slider "오늘의 막대', 'heading "직접 써 보세요."', 'textbox "새길 말', 'slider "자동화 수준"', 'checkbox "저는 로봇이 아닙니다"', 'heading "요금은 단순합니다."', 'button "사람 늘리기"', 'button "사람 줄이기"', 'switch "연간 결제', 'heading "끄셔도 됩니다."', 'button "끄기"', 'link "채용"'], // prettier-ignore
+      missing = names.filter(n => !read.includes(n));
+    ok('만질 것: 화면 읽기 도구에 제목과 단추의 이름이 읽힌다', !missing.length, missing.join());
+  });
+
+  // 모두 떠난 뒤의 가게: 네 장면의 글자가 누워 있고, 눌리지도 뒤집히지도 않는다
+  for (const [name, viewport] of [
+    ['떠난 뒤 가로', { width: 1440, height: 900 }],
+    ['떠난 뒤 세로', { width: 390, height: 844 }],
+    ['떠난 뒤 눕힌', { width: 844, height: 390 }],
+  ])
+    await visit(name, { viewport }, async page => {
+      const close = () => page.evaluate(() => { document.querySelector('#off').click(); for (let i = 0; i < 9000 && !app.page().actor.done; i++) app.step(1 / 60); app.step(1 / 60); }); // prettier-ignore
+      await close();
+      for (const [i, scene] of ['무인', '1204', '친 말', '0'].entries()) {
+        await page.evaluate(i => (app.go(i), app.step(1 / 60)), i);
+        await page.waitForTimeout(900);
+        const look = () => page.evaluate(() => {
+            const { section } = app.page(),
+              strokes = [...section.querySelectorAll('[data-stroke], .word i')];
+            return {
+              lying: strokes.filter(e => Math.abs(new DOMMatrix(getComputedStyle(e).transform).b) > 0.03).length,
+              out: strokes.map(e => [e, e.getBoundingClientRect()]).filter(([e, r]) => getComputedStyle(e).visibility !== 'hidden' && e.dataset.stroke !== 'zero' && /* 0은 모서리가 둥글어 네모로 재면 넘친다. 진짜 끝은 fallen.js가 잰다 */ r.width && (r.left < 0 || r.right > innerWidth + 1 || r.top < 0 || r.bottom > innerHeight + 1)).length,
+              open: [...section.querySelectorAll('button, input, [role=slider]')].filter(e => !e.disabled && e.getAttribute('aria-disabled') !== 'true').length,
+              pose: strokes.map(e => e.style.transform).join(),
+            };
+          }), // prettier-ignore
+          before = await look(),
+          corner = await page.locator('#corner').isVisible(),
+          { hit, focus } = await page.evaluate(() => {
+            // 화면을 촘촘히 눌러 본다. 손이 닿는 것은 채용, 소리, 장면을 옮기는 점뿐이다
+            const hit = new Set();
+            for (let x = 8; x < innerWidth; x += 24) for (let y = 8; y < innerHeight; y += 24) { const e = document.elementFromPoint(x, y)?.closest('button, a, input, label, [role=slider]'); if (e && !e.closest('#scenes, header')) hit.add(e.id || e.className || e.tagName); } // prettier-ignore
+            const focus = [...app.page().section.querySelectorAll('*')].filter(e => (e.focus(), document.activeElement === e)).length;
+            return { hit: [...hit], focus };
+          });
+        ok(`${name}: ${scene}이 누워 있다`, before.lying >= 1 && !before.out, JSON.stringify({ ...before, pose: '' }));
+        ok(`${name}: ${scene}에는 누를 것이 없다`, !before.open && !focus && hit.every(id => id === 'sound'), `${before.open} ${focus} ${hit}`);
+        ok(`${name}: ${scene}에는 모서리가 없다`, !corner);
+        await page.mouse.click(viewport.width * 0.35, viewport.height * 0.6);
+        await page.keyboard.press('Enter');
+        await page.keyboard.type('k');
+        await page.evaluate(() => { app.flip.goal = 1; for (let i = 0; i < 180; i++) app.step(1 / 60); }); // prettier-ignore
+        const after = await look();
+        ok(`${name}: ${scene}은 건드려도 그대로고 뒤집히지 않는다`, after.pose === before.pose && (await page.evaluate(() => !app.flip.k)));
+        ok(`${name}: ${scene}에서도 시계가 멈춰 있다`, (await page.locator('#clock').textContent()) === '오후 9:40', await page.locator('#clock').textContent()); // prettier-ignore
+      }
+      // 화면의 크기가 바뀌어도 누워 있다
+      await page.setViewportSize({ width: viewport.height, height: viewport.width });
+      await page.waitForTimeout(700);
+      ok(`${name}: 화면을 돌려도 누워 있다`, await page.evaluate(() => [...document.querySelectorAll('.price [data-stroke]')].some(e => Math.abs(new DOMMatrix(getComputedStyle(e).transform).b) > 0.03))); // prettier-ignore
+      await page.setViewportSize(viewport);
+      await page.waitForTimeout(700);
+      // 뒤집을 수 있는 것은 마지막 방뿐이다. 거기서 다른 장면으로 가면 앞면으로 돌아온 뒤에 옮긴다
+      await page.evaluate(() => { app.go(4); app.step(1 / 60); app.flip.goal = 1; for (let i = 0; i < 240; i++) app.step(1 / 60); }); // prettier-ignore
+      ok(`${name}: 마지막 방은 뒤집힌다`, await page.evaluate(() => app.flip.k === 1));
+      await page.evaluate(() => { app.go(2); for (let i = 0; i < 240; i++) app.step(1 / 60); }); // prettier-ignore
+      ok(`${name}: 뒤에서 옮기면 앞면으로 돌아온다`, await page.evaluate(() => !app.flip.k && app.go.at() === 2));
+      // 뒤에서 다시 켜면 뒤에서 아침을 맞는다
+      await page.evaluate(() => { app.go(4); app.step(1 / 60); app.flip.goal = 1; for (let i = 0; i < 240; i++) app.step(1 / 60); document.querySelector('#off').click(); for (let i = 0; i < 200; i++) app.step(1 / 60); }); // prettier-ignore
+      const dawn = await page.evaluate(() => ({ at: app.go.at(), k: app.flip.k, heap: app.page().actor.heap, state: app.page().actor.state, shut: document.documentElement.classList.contains('shut') })); // prettier-ignore
+      ok(`${name}: 뒤에서 다시 켜면 사다리를 타고 내려온다`, !dawn.at && dawn.k === 1 && dawn.heap && !dawn.shut && ['come', 'rope'].includes(dawn.state), JSON.stringify(dawn)); // prettier-ignore
+      const calls = [];
+      for (let i = 0; i < 4; i++) calls.push((await run(page, 3)).calls);
+      ok(`${name}: 세우는 동안에도 그리는 명령이 250번 이하다`, Math.max(...calls) <= 250, calls.join());
+      const back = await page.evaluate(() => [...document.querySelectorAll('.keep')].filter(e => e.disabled || e.getAttribute('aria-disabled') === 'true').length); // prettier-ignore
+      ok(`${name}: 다시 켜면 모두 다시 눌린다`, !back, back);
+    }, { query: '?still#5' }); // prettier-ignore
+
   // 하루를 처음부터 끝까지, 키보드만으로. 많이 건드린 사람과 한 번도 건드리지 않은 사람이 같은 결말을 본다
   const ends = [];
   for (const busy of [false, true]) {

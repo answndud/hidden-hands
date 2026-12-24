@@ -44,7 +44,8 @@ export function createSlack() {
     slack.cancel();
     list = cast
       .filter(
-        ({ body, state, hands }) => !['gone', 'come'].includes(state) && !body.hop && body.to.grip < 0.5 && !hands?.some(h => h.k > 0.1),
+        ({ body, state, hands }) =>
+          !['gone', 'come', 'rope', 'under'].includes(state) && !body.hop && body.to.grip < 0.5 && !hands?.some(h => h.k > 0.1),
       )
       .map((who, i) => {
         const { body } = who,

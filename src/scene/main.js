@@ -43,6 +43,7 @@ let stage = null,
   moved = -1e4, // 마지막으로 화면을 옮긴 때
   coasting = false, // 화면을 넘긴 그 손짓의 관성이 아직 남아 있다
   linger = 0, // 이 화면에 머문 시간
+  morning = false, // 다시 켰다. 다음 장면은 이튿날 아침이다
   time = null, // 시계: { now, from, to, k }. 화면을 옮기면 그 사이의 시간이 흘러간다
   tilt = { x: 0, y: 0 }, // 커서를 따라 시점이 조금 움직인다
   aim = { x: 0, y: 0 },
@@ -52,7 +53,7 @@ const behind = () => isBack(pose),
   zoomed = () => (visualViewport?.scale ?? 1) > 1.05, // 확대해서 보는 중에는 미는 손짓이 화면을 넘기지 않는다
   edge = createEdge(),
   slack = createSlack(),
-  link = { behind, canvas, now: null }; // 화면들이 함께 보는 것
+  link = { behind, canvas, now: null, shut: false }; // 화면들이 함께 보는 것
 // 뒷면에서 비치는 부품을 누른 것. 손가락은 화면을 넘기려고 쓸었을 수도 있으므로, 제자리에서 뗐을 때만 누른 것으로 친다
 link.tap = (e, act) => {
   if (e.pointerType !== 'touch') return act();
@@ -87,7 +88,8 @@ function show(page) {
   const i = at();
   track.style.setProperty('--at', i);
   linger = 0;
-  tick(page);
+  if (!link.shut) tick(page, morning); // 문을 닫은 뒤에는 시계를 돌릴 사람도 없다
+  morning = false;
   root.classList.toggle('big', !!page.big);
   canvas.setAttribute('aria-label', page.scene);
   pages.forEach((p, k) => (p.section.inert = k !== i));
@@ -119,16 +121,32 @@ function pass(dt) {
   time.now = time.from + (time.to - time.from) * ease(time.k);
   hour.textContent = $('clock').textContent = read(time.now);
 }
+// 가게 문을 닫거나 연다. 닫으면 마지막 장면 말고는 글자가 모두 누워 있고, 눌리지도 뒤집히지도 않는다
+const resting = page => link.shut && page !== pages.at(-1);
+link.close = on => {
+  link.shut = on;
+  root.classList.toggle('shut', on);
+  for (const page of pages) {
+    if (!page.lie) continue;
+    page.lie(on);
+    for (const el of page.section.querySelectorAll('.keep')) {
+      if ('disabled' in el) el.disabled = on;
+      else (el.setAttribute('aria-disabled', on), on ? el.removeAttribute('tabindex') : (el.tabIndex = 0));
+    }
+  }
+};
 // 다시 켠다. 밤이 지나고 새 아침이 온다. 단추가 있는 자리가 같아서, 화면을 옮기지 않고 불만 켜면 첫 화면이다
 function wake() {
   if (swap || (flip.k > 0 && flip.k < 1)) return false;
+  link.close(false);
+  morning = true;
   if (flip.k === 1) return go(0);
   root.classList.add('jump', 'dawn');
   show(pages[0]);
-  tick(pages[0], true);
   void track.offsetWidth;
   root.classList.remove('jump');
   for (const page of pages) (page.renew(), page.paint()); // 어제의 글자가 남아 보이지 않게 바로 그린다
+  canvas.setAttribute('aria-label', pages[0].scene);
   moved = performance.now();
   setTimeout(() => root.classList.remove('dawn'), 1800);
   return true;
@@ -138,6 +156,8 @@ function go(to) {
   if (to < 0 || to >= pages.length || busy() || to === at()) return false;
   want = null;
   moved = performance.now();
+  // 문을 닫은 뒤에는 뒤에 아무도 없다. 앞면으로 돌아와서 옮긴다
+  if (flip.k === 1 && resting(pages[to])) return ((flip.goal = 0), (want = to), true);
   if (flip.k === 1) swap = { to, t: 0, way: Math.sign(to - at()), lift: 0 };
   else show(pages[to]);
   if (location.hash) history.replaceState(null, '', location.pathname + location.search); // 다시 열면 아침부터다
@@ -198,7 +218,9 @@ addEventListener('touchmove', e => {
 function measure(list = pages, sized = true) {
   const before = main.style.transform,
     was = at();
+  const { shut } = link;
   root.classList.add('jump');
+  if (shut) link.close(false); // 선 자리에서 잰다
   main.style.transform = 'none';
   if (sized) stage?.size(innerWidth, innerHeight);
   list.forEach(page => {
@@ -233,6 +255,7 @@ function measure(list = pages, sized = true) {
   track.style.setProperty('--at', was);
   root.classList.toggle('big', !!pages[was].big);
   main.style.transform = before;
+  if (shut) link.close(true);
   void track.offsetWidth;
   root.classList.remove('jump');
 }
@@ -303,10 +326,11 @@ function step(dt) {
     visits++;
     page.flipped();
   }
-  for (let left = dt; left > 1e-6; left -= STEP) (slack.busy ? slack : page).step(Math.min(STEP, left));
+  if (resting(page)) flip.goal = 0;
+  else for (let left = dt; left > 1e-6; left -= STEP) (slack.busy ? slack : page).step(Math.min(STEP, left));
   for (const { kind, x } of slack.sounds) sound.play(kind, { x });
   slack.sounds.length = 0;
-  page.paint();
+  if (!resting(page)) page.paint();
   sound.hear(page, behind());
   pass(dt);
   hint(dt, settled);

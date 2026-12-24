@@ -6,10 +6,12 @@
 //   sigh  받친 채로 한숨             pant  받친 채로 헐떡인다         chalk 막대를 괴어 놓고, 판에 몇 번 눌렸는지 적는다
 //   found 처음 뒤집혔다. 들켰다
 //   come  404에서 길을 찾아 온 날. 천장에서 사다리를 타고 미끄러져 내려와, 가방을 내려놓고 뛰어간다
-import { clamp } from '../util.js';
+//   다시 켠 아침에는 글자가 누워 있다. come → rope(줄에 매달려 ㅣ와 ㅇ을 세운다) → under(바닥의 획을 ㅁ째 들어 올린다) → push
+import { clamp, ease } from '../util.js';
 import { createBody } from '../worker/body.js';
 import { glide, hands, tremble } from '../worker/moves.js';
-import { createSway, UNDER } from './letters.js';
+import { between, FALLEN } from './fallen.js';
+import { createSway, LAYOUTS, UNDER } from './letters.js';
 import { BAG, BOARD, PAST } from './opening.js';
 
 const LIP = 0.3, // 단추의 뒤가 종이에서 나온 두께
@@ -19,6 +21,29 @@ const LIP = 0.3, // 단추의 뒤가 종이에서 나온 두께
 const LADDER = { x: 5.62, z: 1.75 }, // 천장으로 이어지는 사다리(opening.js)
   TOP = 5.2, // 천장의 구멍
   WAIT = 0.9; // 화면이 밝아질 때까지
+export const ROPE = { x: -4.1, z: 1.02 }; // 다시 켠 아침에만 내려와 있는 줄
+const GRAB = -3.94, // 줄을 당기려고 선 자리
+  BEAT = 0.72, // 한 번 매달려 당기는 시간
+  // 몇 번째 당김에 무엇이 얼마나 서는가. ㅣ는 무거워서 세 번 만에 선다
+  PULLS = [{ i: 0.34 }, { i: 0.7 }, { i: 1 }, { ieung: 0.6, nieun: 1 }, { ieung: 1 }],
+  LOWEND = -2.3, // 바닥에 닿은 쪽 끝. 여기부터 들어야 획이 반듯해진다
+  // 획을 들어 올리는 차례: [시각, 들린 정도]. 두 번은 조금 내려앉았다가 다시 든다
+  RAISE = [
+    [0.75, 0],
+    [1.25, 0.34],
+    [1.55, 0.27],
+    [2.15, 0.7],
+    [2.5, 0.64],
+    [3.15, 1],
+  ];
+const along = (list, t) => {
+  if (t <= list[0][0]) return list[0][1];
+  for (let i = 1; i < list.length; i++) {
+    const [[a, p], [b, q]] = [list[i - 1], list[i]];
+    if (t < b) return p + (q - p) * ease((t - a) / (b - a));
+  }
+  return list.at(-1)[1];
+};
 export const faceAt = depth => LIP + depth * TRAVEL;
 
 const at = (...p) => hands(...p),
@@ -59,7 +84,7 @@ const // 받치고 선 자리(z)
 // 처음 들켰을 때의 차례(초). 0은 종이가 옆으로 선 순간이고, 0.6초쯤 뒤에 다 돌아온다
 export const FOUND = { notice: 1.5, stare: 3.1, up: 4.3, peek: 6.1, over: 7.4 };
 
-export function createHero() {
+export function createHero(kind = 'wide') {
   const body = createBody(LIFT.sit, BUILD);
   body.z = SEAT;
   body.tip = 0;
@@ -80,6 +105,13 @@ export function createHero() {
     sway: createSway(), // 큰 글자의 획마다 흔들리고 처진 정도. 앞면도 이대로 움직인다
     // 다른 탭에 가면 손을 놓고, 획 밑에 앉아 헬멧으로 받친 채 존다(slack.js)
     nap: { z: SEAT, pose: t => ({ ...LIFT.sit, nod: 0.5 + Math.sin(t * 2) * 0.09, roll: 0.05 }) },
+    kind, // 구도
+    heap: false, // 다시 켠 아침이라 글자가 누워 있다
+    risen: { i: 0, ieung: 0, nieun: 0, bar: 0 }, // 저마다 일으켜 세운 정도
+    rope: 0, // 줄을 당긴 길이
+    slung: 1, // 줄이 천장 위로 걷힌 정도
+    // 누워 있던 획이 지금 어디까지 왔는가. ㅁ과 다리는 파란 획과 함께 선다
+    lying: id => between(FALLEN.opening[hero.kind][id], hero.heap ? (hero.risen[id] ?? hero.risen.bar) : 1),
     bag: null, // 메고 있거나 던지는 중인 가방: { x, y, z, turn, tilt }. 없으면 제자리에 놓여 있다
   };
   let clock = 0,
@@ -95,7 +127,9 @@ export function createHero() {
     fall = 0, // 사다리를 내려오는 빠르기
     before = 0, // 어느 자세에서 쉬고 있었는가
     wedge = 0; // 막대를 괴려는가
-  const grips = [0, 0]; // 두 손이 획의 밑에 닿은 정도
+  const grips = [0, 0], // 두 손이 획의 밑에 닿은 정도
+    held = [{ k: 0 }, { k: 0 }]; // 줄이나 바닥의 획을 쥔 손
+  hero.hands = held;
 
   const enter = state => {
     hero.state = state;
@@ -105,6 +139,15 @@ export function createHero() {
     body.slip = 0;
     body.stride = 0.17;
   };
+  const settled = {},
+    // 줄이나 바닥의 획을 쥔다
+    grab = (i, x, y, z, dt, open = false) => {
+      const h = held[i],
+        f = h.k > 0.9 ? 1 : Math.min(1, dt * 26);
+      if (h.k < 0.05) Object.assign(h, { x, y, z });
+      for (const [key, to] of [['x', x], ['y', y], ['z', z]]) h[key] += (to - h[key]) * f; // prettier-ignore
+      Object.assign(h, { k: Math.min(1, h.k + dt * 9), open, palm: 0, used: true });
+    };
   const wants = [0, 0];
   // 획의 밑을 받친다. 한 손만 받칠 수도 있다
   const lift = (left = 1, right = 1) => ((wants[0] = left), (wants[1] = right)),
@@ -403,7 +446,116 @@ export function createHero() {
       hero.bag = null;
       done = heaves = before = 0;
       aim = HALF;
-      enter('run');
+      enter(hero.heap ? 'rope' : 'run');
+    },
+    // 줄로 달려가 온몸으로 매달린다. 한 번 당길 때마다 벽 너머의 획이 조금씩 일어선다
+    rope(t, dt) {
+      const far = Math.hypot(body.x - GRAB, body.z - ROPE.z);
+      if (!done && far > 0.1) {
+        body.stride = 0.115;
+        body.set({ ...POSES.run, turn: Math.atan2(GRAB - body.x, ROPE.z - body.z) });
+        glide(body, 'x', GRAB, dt, 9, 3.3);
+        glide(body, 'z', Math.abs(body.x - GRAB) > 1.2 ? 1.5 : ROPE.z, dt, 9, 1.8);
+        before = t;
+        return;
+      }
+      done = 1;
+      glide(body, 'x', GRAB, dt);
+      glide(body, 'z', ROPE.z, dt);
+      const s = t - before - 0.25,
+        n = Math.floor(s / BEAT),
+        k = clamp((s - n * BEAT) / BEAT, 0, 1);
+      body.stride = 0.16;
+      // 다 세웠다. 고개를 들어 한 번 보고, 줄을 놓고 돌아간다
+      if (n >= PULLS.length) {
+        const rest = s - PULLS.length * BEAT;
+        body.set({ ...POSES.stand, turn: -Math.PI / 2 - 0.35, nod: -0.4, lean: -0.05 });
+        if (rest > 0.55) enter('under');
+        return;
+      }
+      if (s < 0) {
+        body.set({ ...POSES.stand, turn: -Math.PI / 2, y: 0.33, nod: -0.5 });
+        for (const i of [0, 1]) grab(i, ROPE.x, 0.79 - i * 0.09, ROPE.z, dt);
+        return;
+      }
+      // 높이 잡고(0~.3) 몸무게로 끌어내린다(.3~1)
+      const pull = ease(clamp((k - 0.28) / 0.62, 0, 1)),
+        was = n ? PULLS[n - 1] : {};
+      hero.rope = (n + pull) * 0.42;
+      for (const [id, to] of Object.entries(PULLS[n]))
+        hero.risen[id] = Math.max(hero.risen[id], (was[id] ?? 0) + (to - (was[id] ?? 0)) * pull);
+      for (const i of [0, 1])
+        grab(
+          i,
+          ROPE.x + (i ? 0.012 : -0.012),
+          0.79 - i * 0.09 - (k < 0.28 ? 0.42 * (1 - ease(k / 0.28)) * (n ? 1 : 0) : pull * 0.42),
+          ROPE.z,
+          dt,
+        );
+      body.set({
+        ...POSES.stand,
+        turn: -Math.PI / 2,
+        y: 0.335 - pull * 0.13,
+        lean: 0.02 - pull * 0.3,
+        nod: -0.5 + pull * 0.35,
+        wide: 0.11,
+        ahead: 0.02 + pull * 0.09,
+        shrug: 0.03 - pull * 0.02,
+      });
+      if (k > 0.28 && heaves <= n) {
+        heaves = n + 1;
+        hero.sounds.push({ event: 'pull', who: hero });
+      }
+      // 제자리에 닿으면 툭
+      for (const id of ['i', 'ieung'])
+        if (hero.risen[id] > 0.995 && !settled[id]) {
+          settled[id] = true;
+          hero.sway.jolt(id);
+          hero.sounds.push({ event: 'set', who: hero });
+        }
+    },
+    // 바닥에 누운 파란 획의 낮은 쪽 끝을 쥐고, 세 번 만에 ㅁ까지 들어 올린다. 그다음은 늘 하던 일이다
+    under(t, dt) {
+      const face = faceAt(hero.depth);
+      if (!done || done === 1) {
+        const far = Math.hypot(body.x - LOWEND, body.z - face - 0.36);
+        body.stride = 0.115;
+        body.set({ ...POSES.run, turn: Math.atan2(LOWEND - body.x, face + 0.36 - body.z) });
+        glide(body, 'x', LOWEND, dt, 9, 2.8);
+        glide(body, 'z', Math.abs(body.x - LOWEND) > 0.7 ? 1.4 : face + 0.36, dt, 9, 1.8);
+        before = t;
+        if (far < 0.1) ((done = 2), (heaves = 0));
+        return;
+      }
+      const s = t - before,
+        up = along(RAISE, s),
+        low = 1 - up,
+        strain = s > 0.75 && s < 3.15 ? 1 : 0,
+        { coil, heave } = LIFT;
+      hero.risen.bar = up;
+      hero.shake = strain * 0.7;
+      glide(body, 'x', LOWEND, dt);
+      glide(body, 'z', face + 0.32 + low * 0.04, dt);
+      body.set({ ...heave, y: coil.y + 0.03 - low * 0.125, lean: 0.3 + low * 0.7, nod: 0.05 + low * 0.3 - strain * 0.12, look: 0, ahead: -0.12 - low * 0.06, wide: 0.13, shrug: 0.03 + tremble(clock, 0.006 * strain) }); // prettier-ignore
+      // 손이 놓인 자리의 획의 밑변
+      const { x, y, tilt } = hero.sway.strokes.bar,
+        { h } = LAYOUTS[hero.kind].strokes.bar;
+      for (const i of [0, 1]) {
+        const at = body.x + (i ? 0.15 : -0.15),
+          u = -at - x;
+        grab(i, at, Math.max(0.05, UNDER + h / 2 + y - (h / 2) * Math.cos(tilt) - u * Math.sin(tilt)), face + 0.01, dt, up > 0.25);
+      }
+      const beat = [0.8, 1.6, 2.55].filter(v => s > v).length;
+      if (heaves < beat) {
+        heaves = beat;
+        hero.sounds.push({ event: 'raise', who: hero });
+      }
+      if (s < 3.3) return;
+      hero.heap = false;
+      done = heaves = before = 0;
+      aim = HALF;
+      hero.sway.kick(0.3, side);
+      enter('push');
     },
     // 앉아 있다가 들켰다: 정적 → 고개만 돌려 이쪽을 본다 → 벌떡 → 열심히 버티는 척 → 흘끔 → 한숨
     found(t, dt) {
@@ -443,6 +595,7 @@ export function createHero() {
       hero.presses++;
       hero.tired = Math.min(1, hero.tired + 0.13);
       calm = 0;
+      if (hero.heap) return void hero.sway.kick(0.5, side); // 세우는 일은 끊기지 않는다
       aim = HALF;
       done = 0;
       heaves = 0;
@@ -475,8 +628,10 @@ export function createHero() {
     enter('found');
   };
   // 출근한다. 받칠 사람이 없어 단추는 밀려 나와 있다
-  hero.arrive = () => {
+  hero.arrive = (heap = false) => {
     met = true;
+    hero.heap = heap;
+    if (heap) hero.slung = 0;
     body.up = TOP;
     fall = 0;
     hero.depth = aim = HALF;
@@ -501,9 +656,17 @@ export function createHero() {
     speed += (w * w * (to - hero.depth) - 1.5 * w * speed) * dt;
     hero.depth = clamp(hero.depth + speed * dt, 0, 1.07);
     wants[0] = wants[1] = 0;
+    for (const h of held) h.used = false;
     play[hero.state](hero.t, dt);
     hero.prop += clamp(wedge - hero.prop, -dt * 5, dt * 3.4);
-    hero.sway.step(dt, clamp(hero.depth * 1.4, 0, 1), side);
+    hero.sway.step(dt, hero.heap ? 0 : clamp(hero.depth * 1.4, 0, 1), side);
+    if (hero.heap)
+      for (const [id, s] of Object.entries(hero.sway.strokes)) {
+        const lay = hero.lying(id);
+        for (const key of ['x', 'y', 'tilt']) s[key] += lay[key];
+      }
+    // 놓은 줄은 천장 위로 걷힌다
+    if (hero.slung < 1 && (!hero.heap || hero.state === 'under')) hero.slung = Math.min(1, hero.slung + dt * 0.9);
     body.tip *= Math.exp(-dt * 2);
     // 가까운 쪽으로 돈다
     const spin = body.to.turn - body.now.turn;
@@ -523,8 +686,14 @@ export function createHero() {
       const facing = Math.cos(body.now.turn) < 0 ? -1 : 1;
       wants.forEach((k, i) => (grips[i] += clamp(k - grips[i], -dt * 9, dt * 6)));
       body.hands = grips.map((k, i) =>
-        k > 0.02 ? { x: body.x * 0.5 + (i ? -1 : 1) * facing * 0.26, y: UNDER + bar.y, z: face - 0.01, k, open: true, palm: facing } : null,
+        k > 0.02 && held[i].k < 0.05
+          ? { x: body.x * 0.5 + (i ? -1 : 1) * facing * 0.26, y: UNDER + bar.y, z: face - 0.01, k, open: true, palm: facing }
+          : null,
       );
+    }
+    for (const [i, h] of held.entries()) {
+      if (!h.used) h.k = Math.max(0, h.k - dt * 8);
+      if (h.k > 0.02 && body.hands) body.hands[i] = h;
     }
     body.z = Math.min(FAR + 0.3, body.z);
   };

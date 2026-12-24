@@ -1,6 +1,7 @@
 // 두 번째 장면의 앞면: 화면을 채운 "1204". 숫자판과 오늘의 막대는 뒤의 세 사람이 움직이는 값을 그대로 따른다.
 import { clamp } from '../util.js';
 import { createCrew, dials } from './crew.js';
+import { FALLEN, LOW } from './fallen.js';
 import { kindOf } from './letters.js';
 import { count as front } from './letters-front.js';
 import { define } from './product.js';
@@ -137,6 +138,13 @@ export function createProduct(stage) {
       crew = page.actor = createCrew(page.def.kind);
       ordered = 0;
       said.classList.remove('on');
+    },
+    // 불이 꺼진 가게. 줄을 당기는 사람이 없어 오늘의 막대는 바닥까지 내려와 있다
+    lie(on) {
+      front.lie(on ? FALLEN.product[page.def.kind] : null);
+      said.classList.remove('on');
+      high = -1;
+      if (on) bar.style.setProperty('--h', LOW);
     },
     demo(beat) {
       if ([12, 14, 15, 16].includes(beat)) button.click();

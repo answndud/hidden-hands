@@ -51,6 +51,7 @@ export const TALL = 4 / 5, // 너비가 높이의 이만큼보다 좁으면 위�
 // 앞면은 CSS로, 뒷면은 물건의 자리로 옮긴다. 처지고 주저앉는 것도 여기에 적는다
 export function createSway() {
   const list = Object.fromEntries(Object.keys(LAYOUTS.wide.strokes).map(id => [id, { x: 0, y: 0, tilt: 0 }])),
+    from = Object.fromEntries(Object.keys(list).map(id => [id, { x: 0, y: 0, tilt: 0 }])), // 흔들림만 따로 적는다. 누웠다 일어서는 자세는 list에 더해진다
     speed = Object.fromEntries(Object.keys(list).map(id => [id, { x: 0, y: 0, tilt: 0 }])),
     // 받치는 사람이 없는 만큼(0~1) 어디로 가는가
     loose = {
@@ -71,13 +72,18 @@ export function createSway() {
     kick(k, side = 1) {
       for (const id in hit) for (const key in hit[id]) speed[id][key] += hit[id][key] * k * (key === 'tilt' ? side : 1);
     },
+    // 제자리에 닿아 덜컹한다
+    jolt(id) {
+      speed[id].tilt += 0.09;
+      speed[id].y -= 0.25;
+    },
     step(dt, off, side = 1) {
       for (const id in list)
         for (const key of ['x', 'y', 'tilt']) {
           const to = (loose[id]?.[key] ?? 0) * off * (key === 'tilt' ? side : 1),
             w = 21;
-          speed[id][key] += (w * w * (to - list[id][key]) - 0.42 * w * speed[id][key]) * dt;
-          list[id][key] += speed[id][key] * dt;
+          speed[id][key] += (w * w * (to - from[id][key]) - 0.42 * w * speed[id][key]) * dt;
+          list[id][key] = from[id][key] += speed[id][key] * dt;
         }
     },
   };

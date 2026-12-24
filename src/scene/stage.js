@@ -493,7 +493,7 @@ export async function createStage(canvas) {
         const inRoom = r => ({ x: (origin.x - r.left - r.width / 2) / unit, y: (origin.y - r.top - r.height / 2) / unit, w: r.width / unit, h: r.height / unit }); // prettier-ignore
         props.fit?.(
           q => inRoom(find(q)),
-          q => ink(q).map(l => ({ text: l.text, x: (origin.x - l.x) / unit, size: l.size / unit, gap: (parseFloat(l.spacing) || 0) / unit, base: (l.y - l.top - l.h / 2) / unit })), // prettier-ignore
+          q => ink(q).map(l => ({ text: l.text, x: (origin.x - l.x) / unit, size: l.size / unit, gap: (parseFloat(l.spacing) || 0) / unit, base: (l.y - l.top - l.h / 2) / unit, y: (origin.y - l.y) / unit, font: l.font })), // prettier-ignore
         );
         if (now === set) set.show();
       },

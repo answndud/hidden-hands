@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import { fuse } from '../worker/material.js';
 import { createBag } from './bag.js';
 import { createFigure } from './figure.js';
-import { faceAt } from './hero.js';
+import { faceAt, ROPE } from './hero.js';
 import { LAYOUTS } from './letters.js';
 import { BAG } from './opening.js';
-import { crayon, smudge } from './surfaces.js';
+import { crayon, drawn, smudge } from './surfaces.js';
 import { createTally } from './workshop-props.js';
 
 const { h: HIGH, y: LOW } = LAYOUTS.wide.strokes.bar;
@@ -65,6 +65,45 @@ export function createBar({ T, live, join }, { w: WIDE, h: HIGH }, at = [-3.1, -
   return bar;
 }
 
+// 종이에 비친 앞면의 글 한 덩이. 다시 켠 아침에는 앞면의 글이 기울거나 숨으므로, 벽에 찍어 두지 않고 따로 띄운다
+function createGlow(live) {
+  const map = drawn(1024, 512, () => {}, { repeat: false }),
+    m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map })),
+    c = map.image.getContext('2d'),
+    glow = { x: 0, y: 0, a: 1 };
+  live.add(m);
+  glow.write = lines => {
+    const pad = 0.1,
+      right = Math.max(...lines.map(l => l.x)) + pad, // 뒤에서 보면 줄의 첫머리가 오른쪽이다
+      top = Math.max(...lines.map(l => l.y + l.size)) + pad,
+      tall = top - Math.min(...lines.map(l => l.y - l.size * 0.3)) + pad,
+      long = tall * 2,
+      k = 512 / tall;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, 1024, 512);
+    c.setTransform(-1, 0, 0, 1, 1024, 0);
+    c.fillStyle = 'rgb(44 48 62)';
+    for (const l of lines) {
+      c.font = l.font.replace(/[\d.]+px/, `${l.size * k}px`);
+      c.letterSpacing = `${l.gap * k}px`;
+      c.fillText(l.text, (right - l.x) * k, (top - l.y) * k);
+    }
+    map.needsUpdate = true;
+    m.scale.set(long, tall, 1);
+    Object.assign(glow, { x: right - long / 2, y: top - tall / 2 });
+    m.material.opacity = glow.a = 0.5;
+  };
+  // 획의 한가운데(px, py)를 축으로 함께 돈다. show는 보이는 정도
+  glow.pose = (show, { x, y, tilt } = { x: 0, y: 0, tilt: 0 }, px = 0, py = 0) => {
+    const [dx, dy, s, k] = [glow.x - px, glow.y - py, Math.sin(tilt), Math.cos(tilt)];
+    m.position.set(px + dx * k - dy * s - x, py + dx * s + dy * k + y, 0.007);
+    m.rotation.z = tilt;
+    m.material.opacity = 0.5 * show;
+    m.visible = show > 0.01;
+  };
+  return glow;
+}
+
 export async function furnishOpening({ T, M, live, pause, std, join }) {
   const tally = createTally({ M, std });
   M.drawing = std({ map: crayon() });
@@ -105,12 +144,29 @@ export async function furnishOpening({ T, M, live, pause, std, join }) {
     return m;
   });
 
+  // 다시 켠 아침에만 내려와 있는 줄. 마디가 있어 당기는 것이 보인다
+  const line = new THREE.Group(),
+    hemp = own({ color: '#b89a68', map: T.weave, roughness: 1 }),
+    cord = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 9, 8), hemp),
+    knots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.042, 10, 7), hemp, 14);
+  cord.position.y = 4.5;
+  for (let i = 0; i < 14; i++) knots.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, (i + 1) * 0.62, 0));
+  for (const m of [cord, knots]) (line.add(m), (m.castShadow = true), (m.frustumCulled = false));
+  live.add(line);
+  const title = createGlow(live),
+    lead = createGlow(live);
+  let told = 1; // 획 사이의 글은 글자가 다 선 뒤에 배어 나온다
+
   await pause();
   tally(0);
   await pause();
 
   return {
     dolls: [doll],
+    fit(find, ink) {
+      title.write(ink('h1'));
+      lead.write(ink('.lead'));
+    },
     pose(hero, dt, clock) {
       const face = faceAt(hero.depth);
       const { x, y, tilt } = hero.sway.strokes.bar;
@@ -121,6 +177,13 @@ export async function furnishOpening({ T, M, live, pause, std, join }) {
       pole.quaternion.slerpQuaternions(lying.r, wedged.r, hero.prop);
       doll.pose(hero.body, face);
       tally(hero.chalked);
+      line.visible = hero.slung < 1;
+      line.position.set(ROPE.x, hero.slung ** 2 * 9, ROPE.z);
+      knots.position.y = -(hero.rope % 0.62);
+      const { x: mx, y: my, h: mh } = LAYOUTS[hero.kind].strokes.mieum;
+      title.pose(1, hero.lying('mieum'), -mx, my + mh / 2);
+      told += ((hero.heap ? 0 : 1) - told) * Math.min(1, hero.heap ? 1 : dt * 3);
+      lead.pose(told);
       const b = hero.bag;
       bag.position.set(b?.x ?? BAG.x, b?.y ?? 0, b?.z ?? BAG.z);
       bag.rotation.set(b?.tilt ?? 0, b?.turn ?? 0.35, 0, 'YXZ');

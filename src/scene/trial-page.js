@@ -1,10 +1,11 @@
 // 세 번째 장면의 앞면: 방문자가 친 말이 화면만 하게 선다. 글자는 뒤에서 끼운 것만 또렷해지고, ㅇ과 체크 표시는 뒤의 사람들이 잡고 있는 자리를 그대로 따른다.
 import { clamp } from '../util.js';
+import { KNOB, pile } from './fallen.js';
 import { kindOf } from './letters.js';
 import { trial as front } from './letters-front.js';
 import { createGang } from './trial-crew.js';
 import { define } from './trial.js';
-import { LAYOUTS, TICK } from './trial-letters.js';
+import { LAYOUTS, SAMPLE, TICK } from './trial-letters.js';
 import { furnishTrial } from './trial-props.js';
 
 export function createTrial(stage) {
@@ -150,6 +151,28 @@ export function createTrial(stage) {
       gang = page.actor = createGang(page.def.kind);
       text.value = '';
       human.checked = false;
+    },
+    // 불이 꺼진 가게. 적어 둔 말이 그대로 쌓여 있다
+    lie(on) {
+      const { kind, strokes } = page.def,
+        { w, t } = strokes.level,
+        word = letters.map((_, i) => [...(text.value || SAMPLE)][i] ?? ' ');
+      front.lie(on ? pile(kind, strokes, word) : null);
+      said.classList.remove('on');
+      done = false;
+      shown.fill('');
+      if (!on) return;
+      section.style.setProperty('--at-x', (KNOB[kind] + w / 2 - t) / (w - t * 2));
+      level.classList.remove('low');
+      letters.forEach((b, i) => {
+        const plate = b.firstChild,
+          full = !!word[i].trim();
+        plate.firstChild.textContent = word[i];
+        plate.style.transform = '';
+        b.classList.toggle('on', full);
+        b.classList.toggle('set', full);
+        b.classList.remove('now');
+      });
     },
     demo(beat) {
       const words = { 10: '안', 11: '안녕하', 12: '안녕하세요', 20: '반갑습니다', 30: '' };

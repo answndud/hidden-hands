@@ -1,5 +1,6 @@
 // 네 번째 장면의 앞면: 화면만 한 0과 요금판. 0의 기울기와 사람 수, 값은 뒤에서 붙들고 있는 만큼만 맞는다.
 import { clamp } from '../util.js';
+import { FALLEN } from './fallen.js';
 import { kindOf } from './letters.js';
 import { price as front } from './letters-front.js';
 import { define } from './price.js';
@@ -121,6 +122,13 @@ export function createPrice(stage) {
       union = page.actor = createUnion(page.def.kind);
       year = 0;
       term.setAttribute('aria-checked', false);
+    },
+    // 불이 꺼진 가게. 필요한 사람은 정말로 0명이 되었다
+    lie(on) {
+      front.lie(on ? FALLEN.price[page.def.kind] : null);
+      said.classList.remove('on');
+      told = mode = '';
+      if (on) people.textContent = `필요한 사람 ${(number.textContent = '0명')}`;
     },
     demo(beat) {
       if ([4, 12, 18].includes(beat)) term.click();

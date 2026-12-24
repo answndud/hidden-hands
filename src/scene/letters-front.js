@@ -42,9 +42,25 @@ function letters(section, layouts) {
       if (part[id].was !== css) part[id].style.transform = part[id].was = css;
     }
   }
+  // 모두 떠난 뒤의 자세로 눕힌다. 받은 것이 없으면 제자리로 돌려놓는다
+  function lie(poses) {
+    section.classList.toggle('fallen', !!poses);
+    const list = Object.entries(poses ?? Object.fromEntries(Object.keys(part).map(id => [id, [0, 0, 0]])));
+    move(Object.fromEntries(list.map(([id, [x, y, tilt]]) => [id, { x, y, tilt }])));
+  }
+  // 획에 적힌 글이 그 획과 함께 기운다. 획의 한가운데를 축으로 돈다
+  function carry(el, name, id, { x, y, tilt }) {
+    const { strokes, texts } = layouts[kind],
+      { x: cx, y: cy, h } = strokes[id],
+      still = Math.abs(x) + Math.abs(y) + Math.abs(tilt) < 2e-4;
+    el.style.transformOrigin = still ? '' : `calc(${(cx - texts[name].x).toFixed(3)} * var(--b)) calc(100% - ${(cy + h / 2 - texts[name].y).toFixed(3)} * var(--b))`; // prettier-ignore
+    el.style.transform = still
+      ? ''
+      : `translate(calc(${x.toFixed(4)} * var(--b)), calc(${(-y).toFixed(4)} * var(--b))) rotate(${tilt.toFixed(5)}rad)`;
+  }
   place();
   addEventListener('resize', place);
-  return { place, move };
+  return { place, move, lie, carry };
 }
 export const opening = letters(document.querySelector('.opening'), LAYOUTS),
   lost = letters(document.querySelector('.lost'), LOST),

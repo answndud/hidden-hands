@@ -31,12 +31,12 @@ export function createNight(link) {
     // 불이 꺼지고 글자가 다 내려앉을 때까지는 누를 것이 없다
     resting = () => night.off && !night.done;
   function dress() {
-    const here = link.now === page && night.off,
-      now = `${here}${night.off}${night.done}`;
+    const now = `${night.off}${night.done}`;
     if (now !== was) {
       was = now;
-      root.classList.toggle('lights-out', here);
-      open.textContent = here ? '영업 종료' : '영업 중';
+      if (night.off && !link.shut) link.close(true); // 가게가 문을 닫았다. 다른 장면의 글자도 받칠 사람이 없다
+      root.classList.toggle('lights-out', night.off);
+      open.textContent = night.off ? '영업 종료' : '영업 중';
       word.textContent = night.off ? '다시 켜기' : '끄기';
       button.setAttribute('aria-disabled', resting());
       if (night.off) said.textContent = '꺼졌습니다.\n안녕히 가세요.';
@@ -157,9 +157,6 @@ export function createNight(link) {
     letGo() {
       night.on('leave');
       if (fresh) page.renew();
-      root.classList.remove('lights-out');
-      open.textContent = '영업 중';
-      was = '';
     },
     demo(beat) {
       if (beat === 1 && night.off) night.reset();
