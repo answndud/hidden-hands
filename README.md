@@ -12,6 +12,8 @@
 2. 휠, 방향키, 오른쪽의 점으로 화면을 옮깁니다. 뒤집은 채로도 됩니다. 주소 뒤에 `#2`부터 `#5`까지를 붙이면 그 화면부터 열립니다. 그냥 열면 언제나 아침부터입니다.
 3. 뒤에서도 파란 단추와 막대와 손잡이를 만질 수 있습니다. 세 번째 화면에서는 뒤집은 채로 글자를 칠 수 있습니다. 네 번째 화면에서는 요금판과 사람 수를 적은 바퀴를 누를 수 있습니다. 마지막 화면은 끄고 나서 뒤집어 보세요. 뒤집어 볼 때까지 일꾼들이 기다립니다.
 4. 만지고 나서 가만히 두면, 일꾼이 혼자 하는 일을 볼 수 있습니다.
+5. 뒤를 보다가 다른 탭에 갔다 오면, 아무도 안 보는 줄 알고 쉬던 일꾼들을 볼 수 있습니다.
+6. 없는 주소로 들어오면 `404.html`이 열립니다. 뒤집고 바닥이나 파란 문을 눌러 보세요.
 
 ## 실행
 
@@ -32,7 +34,7 @@ npm run test:page     # 실제 화면. Chrome 필요
 npm run test:old      # 고치기 전의 페이지
 ```
 
-방의 물건이나 빛을 바꾸면 `npm run bake -- opening`이나 `-- product`, `-- trial`, `-- price`, `-- night`, `-- moon`(코어 하나로 몇 분, 끝에 `16`을 붙이면 거친 시험판이 30초 안팎), three.js의 새 기능을 쓰면 `npm run vendor`를 다시 실행합니다.
+방의 물건이나 빛을 바꾸면 `npm run bake -- opening`이나 `-- product`, `-- trial`, `-- price`, `-- night`, `-- moon`, `-- lost`(코어 하나로 몇 분, 끝에 `16`을 붙이면 거친 시험판이 30초 안팎), three.js의 새 기능을 쓰면 `npm run vendor`를 다시 실행합니다.
 
 ## 소리
 
@@ -68,6 +70,8 @@ npm run test:old      # 고치기 전의 페이지
 | `src/scene/shell.js` | 방들이 함께 쓰는 벽과 종이의 크기 |
 | `src/scene/shapes.js` | 방을 이루는 조각과 빛 그림의 자리 나누기 |
 | `src/scene/hero.js`, `crew.js`, `trial-crew.js`, `union.js`, `homeward.js` | 장면마다의 연기 |
+| `src/scene/lost.js`, `lost-page.js`, `lost-props.js`, `wanderer.js` | 없는 주소(`404.html`)의 방과 길 잃은 일꾼. 정적 호스팅은 대개 이 파일을 저절로 쓴다 |
+| `src/scene/slack.js` | 다른 탭에 갔다 왔을 때의 연기 |
 | `src/scene/bag.js` | 여러 장면에 나오는 주인공의 가방과 도시락 |
 | `src/scene/troupe.js` | 여럿이 나오는 장면이 함께 쓰는 손과 걸음 |
 | `src/scene/figure.js`, `surfaces.js`, `paper.js` | 나무 인형, 재료의 무늬, 앞면의 글자가 비치는 종이 |

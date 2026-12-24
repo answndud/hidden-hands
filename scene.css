@@ -169,7 +169,8 @@ h1 br {
   font-size: var(--s4);
 }
 #start,
-#off {
+#off,
+#home {
   --in: 0; /* 뒤에서 일꾼이 덜 밀어 넣은 만큼 */
   --rise: calc((1 - var(--in)) * var(--u) * 0.085);
   position: absolute;
@@ -196,10 +197,12 @@ h1 br {
   -webkit-tap-highlight-color: transparent;
 }
 .no-back #start:active,
+#home:active,
 .no-back #off:active {
   --in: 1;
 }
 button:focus-visible,
+#home:focus-visible,
 #today:focus-visible,
 #level:focus-visible {
   outline: 3px solid var(--ink);
@@ -913,6 +916,9 @@ h2 br {
 }
 
 /* 화면을 옮기는 점. 뒤에서도 쓴다 */
+#scenes[hidden] {
+  display: none;
+}
 #scenes {
   position: fixed;
   right: calc(var(--u) * 0.22);
@@ -1122,6 +1128,14 @@ h2 br {
 }
 
 /* 끄는 화면. 첫 화면과 같은 자리에 같은 단추가 있다. 끄면 종이도 함께 꺼진다 */
+#home {
+  text-decoration: none;
+  display: grid;
+  place-items: center;
+}
+.closed::before {
+  background: #b6bcc9;
+}
 .night h2 {
   bottom: calc(33svh + var(--u) * 2.02);
   font-size: var(--s5);

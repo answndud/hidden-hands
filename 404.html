@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<base href="/">
+<script>
+// 없는 주소는 깊이가 제각각이라, 파일을 찾을 뿌리를 먼저 정한다. 하위 폴더에 올렸을 때만 고쳐 쓴다. github.io에서는 첫 마디가 저장소의 이름이다
+{
+  const path = location.pathname, base = document.querySelector('base');
+  if (path.endsWith('/404.html')) base.href = path.slice(0, -8);
+  else if (location.hostname.endsWith('.github.io')) base.href = `/${path.split('/')[1]}/`;
+}
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>404 | 무인</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect y='6' width='32' height='20' rx='6' fill='%231f5eff'/%3E%3C/svg%3E">
+<script type="importmap">{ "imports": { "three": "./vendor/three.js" } }</script>
+<link rel="modulepreload" href="vendor/three.js">
+<link rel="stylesheet" href="scene.css">
+</head>
+<body>
+<canvas id="view" role="img" aria-label="페이지의 뒷면. 달빛이 드는 짓다 만 방에서 나무 인형 일꾼 한 명이 지도를 거꾸로 들고 있습니다"></canvas>
+<main id="front">
+  <header>
+    <p class="brand">무인</p>
+    <p class="state"><span id="clock" data-dry>오전 4:04</span><span class="open closed">영업 전</span><span>근무 인원 <b>0</b>명</span></p>
+  </header>
+  <div id="track">
+    <section class="lost">
+      <h1>길이 <br>없습니다.</h1>
+      <p class="lead">찾으시는 페이지가 없습니다. <br>당연히, 아무도 없습니다.</p>
+      <div class="hold"><a id="home" class="keep" href="./" draggable="false" data-dry><span>처음으로 가기</span></a></div>
+      <p class="said" role="status" data-dry></p>
+    </section>
+  </div>
+</main>
+<nav id="scenes" hidden></nav>
+<p id="hour" aria-hidden="true"></p>
+<button type="button" id="sound" aria-pressed="true" aria-label="소리" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path class="on" d="M15 9.2a4 4 0 0 1 0 5.6M17.5 6.5a8 8 0 0 1 0 11"/><path class="off" d="M15.5 9.5l5 5m0-5l-5 5"/></svg></button>
+<button type="button" id="corner"><span class="label">뒤집지 마세요</span><i aria-hidden="true"></i></button>
+<script type="module" src="src/scene/main.js"></script>
+</body>
+</html>

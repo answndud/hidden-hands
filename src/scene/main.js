@@ -3,11 +3,13 @@ import { createFlip } from '../flip.js';
 import { css, isBack, lay } from '../sheet.js';
 import { clamp, ease } from '../util.js';
 import { createEdge, DEEP } from './edge.js';
+import { createLost } from './lost-page.js';
 import { createNight } from './night-page.js';
 import { createOpening } from './opening-page.js';
 import { readInk } from './paper.js';
 import { createPrice } from './price-page.js';
 import { createProduct } from './product-page.js';
+import { createSlack } from './slack.js';
 import { createSound } from './sound.js';
 import { createStage } from './stage.js';
 import { createTrial } from './trial-page.js';
@@ -29,6 +31,7 @@ const STEP = 1 / 120,
   calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 let stage = null,
+  perf = null,
   pose = lay(0),
   near = 0, // 주인공에게 다가간 정도
   seen = 0, // 뒷면이 다 보인 뒤 지난 시간
@@ -48,6 +51,7 @@ const behind = () => isBack(pose),
   wide = () => innerWidth / innerHeight > 0.8,
   zoomed = () => (visualViewport?.scale ?? 1) > 1.05, // 확대해서 보는 중에는 미는 손짓이 화면을 넘기지 않는다
   edge = createEdge(),
+  slack = createSlack(),
   link = { behind, canvas, now: null }; // 화면들이 함께 보는 것
 // 뒷면에서 비치는 부품을 누른 것. 손가락은 화면을 넘기려고 쓸었을 수도 있으므로, 제자리에서 뗐을 때만 누른 것으로 친다
 link.tap = (e, act) => {
@@ -62,7 +66,10 @@ link.tap = (e, act) => {
   addEventListener('pointerup', end);
   addEventListener('pointercancel', end);
 };
-const pages = [createOpening(link), createProduct(link), createTrial(link), createPrice(link), createNight(link)],
+// 없는 주소(404.html)에는 화면이 하나뿐이다
+const pages = document.querySelector('.lost')
+    ? [createLost(link)]
+    : [createOpening(link), createProduct(link), createTrial(link), createPrice(link), createNight(link)],
   sound = createSound($('sound')),
   live = () => !!link.now.set?.ready, // 지금 화면의 뒷면을 그릴 준비가 되었는가
   at = () => pages.indexOf(link.now),
@@ -76,6 +83,7 @@ function show(page) {
   link.now?.letGo?.();
   link.now = page;
   edge.clear();
+  slack.cancel();
   const i = at();
   track.style.setProperty('--at', i);
   linger = 0;
@@ -205,7 +213,7 @@ function measure(list = pages, sized = true) {
       find = q => page.section.querySelector(q).getBoundingClientRect();
     page.set.fit({
       anchor: page.place,
-      lines: [...open('영업 중'), ...readInk(page.section)],
+      lines: [...open(page.state ?? '영업 중'), ...readInk(page.section)],
       late: [...open('영업 종료'), ...readInk(page.section, '[data-dry], h2, .lead')],
       say: { x: box.left + box.width / 2, y: box.top + said.offsetTop + size * 0.6, size, font: `${style.fontWeight} ${size}px ${style.fontFamily}` }, // prettier-ignore
       find,
@@ -284,7 +292,9 @@ function step(dt) {
     visits++;
     page.flipped();
   }
-  for (let left = dt; left > 1e-6; left -= STEP) page.step(Math.min(STEP, left));
+  for (let left = dt; left > 1e-6; left -= STEP) (slack.busy ? slack : page).step(Math.min(STEP, left));
+  for (const { kind, x } of slack.sounds) sound.play(kind, { x });
+  slack.sounds.length = 0;
   page.paint();
   sound.hear(page, behind());
   pass(dt);
@@ -360,7 +370,7 @@ function settle(left = null) {
 // 창을 좁히거나 넓히면 화면의 양 끝을 붙들던 두 사람이 떠밀리고, 방 안의 사람들도 휘청한다
 function squeeze(far, side) {
   if (!live() || swap || near < 0.9 || matchMedia('(pointer: coarse)').matches) return;
-  if (link.now.empty?.()) return; // 모두 집에 갔다. 막을 사람이 없다
+  if (link.now.alone || link.now.empty?.()) return; // 모두 집에 갔다. 막을 사람이 없다
   edge.on(far, side);
   for (const { body, state } of link.now.cast())
     if (state !== 'gone') body.speed.roll = clamp(body.speed.roll + side * far * 0.012, -2.2, 2.2);
@@ -371,6 +381,25 @@ function squeeze(far, side) {
   now.addEventListener('change', () => (measure(), dense()), { once: true });
 })();
 
+/* ---------- 다른 탭에 갔다 오기 ---------- */
+// 뒤를 보다가 떠나면 모두 퍼져 쉰다. 떠나는 순간에 자세를 바꿔 두므로, 돌아온 첫 장면부터 쉬는 모습이다
+const title = document.title;
+let left = 0; // 떠난 때
+function away() {
+  left = performance.now();
+  if (!live() || swap || perf || near < 0.9 || flip.goal !== 1 || link.now.empty?.()) return;
+  if (!slack.start(link.now.cast())) return;
+  document.title = '(쉬는 중) 무인';
+  link.now.set.pose(link.now.actor, 0);
+  draw();
+}
+function home() {
+  document.title = title;
+  if (performance.now() - left < 1200) slack.cancel();
+}
+document.addEventListener('visibilitychange', () => (document.hidden ? away() : home()));
+for (const name of ['pointerdown', 'keydown']) addEventListener(name, slack.hurry, { passive: true });
+
 /* ---------- 시작 ---------- */
 if (still) root.classList.add('still');
 show(pages[clamp((parseInt(location.hash.slice(1), 10) || 1) - 1, 0, pages.length - 1)]);
@@ -378,7 +407,6 @@ addEventListener('hashchange', () => ask(clamp((parseInt(location.hash.slice(1),
 for (const page of pages) page.paint();
 measure();
 root.classList.add('ready');
-let perf = null;
 if (!still) {
   let before = performance.now(),
     was = 0,
@@ -416,7 +444,7 @@ try {
   await build(link.now);
   root.classList.add('first');
   for (const page of pages) if (!page.set) await build(page);
-  await stage.guard();
+  if (!link.now.alone) await stage.guard();
 } catch (error) {
   // WebGL이 안 되는 기기: 앞면은 그대로 쓴다. 몇 장만 준비되었으면 중간에 막히므로 아예 접는다
   console.warn('뒷면을 그릴 수 없습니다', error);
@@ -430,6 +458,22 @@ canvas.addEventListener('webglcontextrestored', () => {
   history.replaceState(null, '', `${location.pathname}${location.search}#${at() + 1}`);
   location.reload();
 });
-window.app = { edge, pages, page: () => link.now, go, flip, stage, step, draw, label, live, sound, sheet: () => ({ pose, near }) };
+window.app = {
+  edge,
+  slack,
+  away,
+  home,
+  pages,
+  page: () => link.now,
+  go,
+  flip,
+  stage,
+  step,
+  draw,
+  label,
+  live,
+  sound,
+  sheet: () => ({ pose, near }),
+};
 root.classList.add('loaded');
 if (!still) sound.load().catch(error => console.warn('소리를 틀 수 없습니다', error));

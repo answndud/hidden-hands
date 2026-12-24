@@ -17,7 +17,9 @@ const server = createServer(async (request, response) => {
     const data = await readFile(file);
     response.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' }).end(data);
   } catch {
-    response.writeHead(404).end();
+    // 실제 서버처럼, 없는 주소에는 404.html을 준다
+    const page = !extname(file) && (await readFile(join(ROOT, '404.html')));
+    response.writeHead(404, page ? { 'content-type': TYPES['.html'] } : {}).end(page || '');
   }
 });
 await new Promise(done => server.listen(0, '127.0.0.1', done));
@@ -46,6 +48,7 @@ async function visit(name, options, test, { query = '?still', before } = {}) {
     'console',
     m =>
       m.type() === 'error' &&
+      !(name.startsWith('없는 주소') && /status of 404/.test(m.text()) && !extname(new URL(m.location().url).pathname)) &&
       !(name === '뒷면이 없을 때' && /creating WebGL context/.test(m.text())) &&
       ok(`${name}: 콘솔 ${m.text().slice(0, 300)}`, false),
   );
@@ -1021,6 +1024,74 @@ try {
       }
       ok(`${name}: 다섯 화면의 글과 단추가 화면 안에 있다`, !out.length, out.join());
     }); }
+
+  /* 다른 탭에 갔다 오기 */
+  await visit('탭', { viewport: { width: 1280, height: 720 } }, async page => {
+    await page.locator('#corner').click();
+    await run(page, 16);
+    const out = await page.evaluate(() => {
+      const run = s => { for (let t = 0; t < s; t += 1 / 60) app.step(1 / 60); },
+        { hero } = { hero: app.page().actor },
+        was = hero.state,
+        list = {};
+      app.away();
+      list.title = document.title;
+      list.busy = app.slack.busy;
+      run(0.8);
+      list.nod = hero.body.now.nod;
+      run(2.6);
+      app.home();
+      list.after = !app.slack.busy && hero.state !== undefined && document.title.startsWith('무인');
+      list.same = hero.state === was;
+      app.away();
+      app.home();
+      list.brief = !app.slack.busy;
+      app.flip.goal = 0;
+      run(3);
+      app.away();
+      list.front = !app.slack.busy;
+      return list;
+    }); // prettier-ignore
+    ok('탭: 떠나면 제목이 바뀌고 모두 쉰다', out.busy && out.title.includes('쉬는 중') && out.nod > 0.4, JSON.stringify(out));
+    ok('탭: 들키고 나면 하던 일로 돌아온다', out.after && out.same);
+    ok('탭: 금방 돌아오면 아무 일도 없고, 앞면만 볼 때는 쉬지 않는다', out.brief && out.front);
+  });
+
+  /* 없는 주소 */
+  for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+    [844, 390],
+  ]) {
+    // prettier-ignore
+    const name = `없는 주소 ${width}×${height}`;
+    await visit(name, { viewport: { width, height } }, async page => {
+      const out = await page.evaluate(() => [...document.querySelectorAll('h1, .lead, .state, #home, #corner')].filter(e => (r => r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1)(e.getBoundingClientRect())).map(e => e.id || e.className || e.tagName)); // prettier-ignore
+      ok(`${name}: 글과 단추가 화면 안에 있다`, !out.length, out.join());
+      await page.locator('#corner').click();
+      let now = await run(page, 9);
+      ok(`${name}: 일꾼이 화면 안에 있다`, now.head[0] > 0 && now.head[0] < width && now.head[1] > 0 && now.foot[1] < height, `${now.head} ${now.foot}`); // prettier-ignore
+      ok(`${name}: 그리는 명령이 250번 이하다`, now.calls <= 250, now.calls);
+      const floor = await page.evaluate(() => app.page().set.project(app.page().actor.body.x + 0.7, 0, 2.6));
+      await page.mouse.click(...floor);
+      now = await run(page, 0.4);
+      ok(`${name}: 바닥을 누르면 따라간다`, now.state === 'follow', now.state);
+      const got = await page.evaluate(() => { const b = app.page().actor.body.x; for (let i = 0; i < 180 && app.page().actor.state === 'follow'; i++) app.step(1 / 60); return [app.page().actor.body.z, app.page().actor.body.x - b]; }); // prettier-ignore
+      ok(`${name}: 누른 자리에 선다`, Math.abs(got[0] - 2.6) < 0.2, got.map(v => v.toFixed(2)).join());
+      await run(page, 3);
+      await page.mouse.click(...(await page.evaluate(() => app.page().set.project(Math.max(-1, Math.min(1, app.page().actor.body.x)), 0.5, 0.3)))); // prettier-ignore
+      now = await run(page, 0.3);
+      ok(`${name}: 뒤에서 파란 문을 누르면 열린다`, now.state === 'door', now.state);
+      await page.evaluate(() => { for (let i = 0; i < 480; i++) app.step(1 / 60); }).catch(() => {}); // prettier-ignore
+      await page.waitForURL(site);
+      ok(`${name}: 일꾼이 나가면 처음으로 간다`, (await page.locator('#start').count()) === 1);
+    }, { query: '없는/길?still' }); // prettier-ignore
+  }
+  await visit('없는 주소 앞면', { viewport: { width: 1280, height: 720 } }, async page => {
+    await page.locator('#home').click();
+    await page.waitForURL(site);
+    ok('없는 주소 앞면: 누르면 바로 처음으로 간다', (await page.locator('#start').count()) === 1);
+  }, { query: '없는/길/더/깊이?still' }); // prettier-ignore
 
   await visit(
     '재생',
