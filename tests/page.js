@@ -1305,7 +1305,7 @@ try {
       now = await run(page, 0.3);
       ok(`${name}: 뒤에서 파란 문을 누르면 열린다`, now.state === 'door', now.state);
       await page.evaluate(() => { for (let i = 0; i < 480; i++) app.step(1 / 60); }).catch(() => {}); // prettier-ignore
-      await page.waitForURL(`${site}**`);
+      await page.waitForURL(site); // 없는 주소도 이 주소로 시작하므로, 꼭 첫 화면의 주소가 될 때까지 기다린다
       await page.waitForFunction(() => window.app?.flip.k === 1);
       const come = await page.evaluate(() => [app.page().actor.state, document.documentElement.classList.contains('coming'), location.hash]); // prettier-ignore
       ok(`${name}: 일꾼을 따라가면 첫 장면의 뒷면에서 출근한다`, come[0] === 'come' && !come[1] && !come[2], come.join());
