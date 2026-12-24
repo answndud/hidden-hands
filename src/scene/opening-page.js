@@ -40,7 +40,7 @@ export function createOpening(stage) {
       'heave!': ['hold', 1.2],
       'shut!': ['push', 0.55],
       sigh: ['sigh', 1, 0.35],
-      pant: ['sigh', 0.8],
+      pant: ['sigh', 0.6],
       sit: ['cloth'],
       lean: ['cloth', 0.7],
       found: ['gasp'],

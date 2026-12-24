@@ -54,7 +54,7 @@ export function createTrial(stage) {
       pat: ['cloth', 1.2],
       raised: ['cloth'],
       fall: ['gasp'],
-      pant: ['sigh'],
+      pant: ['sigh', 0.6],
       heave: ['hold', 0.8],
       ride: ['hold', 0.7],
       'clack!': ['tap', 0.7],

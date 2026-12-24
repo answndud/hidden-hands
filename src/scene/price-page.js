@@ -49,7 +49,7 @@ export function createPrice(stage) {
     voices: {
       grab: ['metal', 0.35],
       lift: ['hold'],
-      pant: ['sigh', 0.8, 0.3],
+      pant: ['sigh', 0.6, 0.3],
       sit: ['cloth', 0.7],
       haul: ['hold', 0.8],
       spent: ['sigh'],

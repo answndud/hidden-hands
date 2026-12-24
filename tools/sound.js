@@ -158,7 +158,11 @@ for (const [kind, k] of Object.entries(KINDS)) {
     let now = air.length;
     at = [];
     for (const t of found.filter(t => best.includes(t))) {
-      const piece = fade(even(t), 110, Math.min(RATE * 0.12, Math.round(t.piece.length * 0.4)));
+      const piece = fade(
+        even(t),
+        Math.round((k.soft ?? 0.0025) * RATE),
+        Math.round(Math.min(RATE * (k.soft ? 0.5 : 0.12), t.piece.length * (k.soft ? 0.55 : 0.4))),
+      );
       at.push([+(now / RATE).toFixed(4), +(piece.length / RATE).toFixed(4)]);
       parts.push(piece, air);
       now += piece.length + air.length;
