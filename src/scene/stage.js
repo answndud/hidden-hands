@@ -212,6 +212,7 @@ export async function createStage(canvas) {
       paper: std({ map: paper, emissive: new THREE.Color(...LIGHT.paper), emissiveMap: paper }),
       floor: skin('#ad8a68', g2),
       beam: skin('#7b5b41', g1),
+      blue: skin('#1f5eff', chips),
       plank: skin('#b8936a', g1),
       wall: skin('#8f7860', g2),
       dark: skin('#57483b', g2),

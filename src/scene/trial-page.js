@@ -1,54 +1,84 @@
-// 세 번째 장면의 앞면: 직접 써 보는 자리. 글자는 뒤에서 끼운 것만 또렷해지고, 손잡이와 체크 표시는 뒤의 사람들이 잡고 있는 자리를 그대로 따른다.
+// 세 번째 장면의 앞면: 방문자가 친 말이 화면만 하게 선다. 글자는 뒤에서 끼운 것만 또렷해지고, ㅇ과 체크 표시는 뒤의 사람들이 잡고 있는 자리를 그대로 따른다.
 import { clamp } from '../util.js';
+import { kindOf } from './letters.js';
+import { trial as front } from './letters-front.js';
 import { createGang } from './trial-crew.js';
-import * as def from './trial.js';
+import { define } from './trial.js';
+import { LAYOUTS, TICK } from './trial-letters.js';
 import { furnishTrial } from './trial-props.js';
-
-const HINT = [...'여기에 적어 보세요'];
 
 export function createTrial(stage) {
   const section = document.querySelector('.trial'),
-    bench = section.querySelector('.bench'),
     text = section.querySelector('#text'),
     level = section.querySelector('#level'),
     human = section.querySelector('#human'),
-    amount = section.querySelector('.amount b'),
+    box = section.querySelector('.human'),
+    tick = section.querySelector('polyline'),
+    amount = section.querySelector('.amount'),
     said = section.querySelector('.said'),
-    { CELLS, CHECK, TRACK } = def,
-    letters = Array.from({ length: CELLS.count }, () => section.querySelector('.letters').appendChild(document.createElement('b'))),
-    shown = letters.map(() => '');
-  let gang = createGang(),
-    place = null,
+    letters = [...section.querySelectorAll('.letters b')],
+    shown = letters.map(() => ''),
+    // 구도마다 방이 따로 있다. 지금 것만 짓고, 화면을 돌리면 그때 다른 것을 짓는다
+    defs = { wide: define('wide'), tall: define('tall') },
+    sets = {},
+    first = kindOf(innerWidth, innerHeight),
+    asked = new Set([first]);
+  let gang = createGang(first),
+    place = null, // 방의 원점과 길이 1의 px
     hold = null,
     timer = 0,
     told = -1,
     done = false,
     looked = 0; // 체크 표시를 비추는 남은 시간
   const page = {
-    def,
+    big: true, // 글자가 화면만 하다. 머리글과 점이 자리를 비켜 준다
+    def: defs[first],
+    // 화면에 맞는 구도를 고른다. 아직 짓지 않은 방이면 true
+    choose() {
+      const kind = front.place();
+      if (page.def === defs[kind]) return false;
+      page.def = defs[kind];
+      page.set = sets[kind];
+      gang.fit(kind);
+      page.paint();
+      return !asked.has(kind) && !!asked.add(kind);
+    },
+    keep(set) {
+      sets[set.def.kind] = set;
+      page.set = sets[page.def.kind];
+    },
     furnish: furnishTrial,
     section,
     actor: gang,
     clock: '오후 2:30',
     scene:
-      '페이지의 뒷면. 오후의 볕이 옆으로 드는 작업장에서 나무 인형 네 명이 일합니다. 한 명이 글자를 던지면 한 명이 받아 끼우고, 한 명은 손잡이가 달린 수레를 밀고, 한 명은 체크 표시를 들고 있습니다',
+      '페이지의 뒷면. 오후의 볕이 옆으로 드는 작업장에서 나무 인형 네 명이 일합니다. 한 명이 제 키의 세 배나 되는 글자판을 던지면 한 명이 받아 끼우고, 한 명은 커다란 바퀴를 실은 수레를 밀고, 한 명은 체크 표시를 장대로 들고 있습니다',
     anchor() {
-      const r = bench.getBoundingClientRect(),
-        unit = r.width / 9.6;
-      place = { left: r.left, top: r.top, width: r.width, height: r.height, unit, x: r.left + r.width / 2, y: r.bottom + unit * 0.72 };
-      return { x: place.x, y: place.y, unit };
+      const r = box.getBoundingClientRect(),
+        { x, y, w } = LAYOUTS[kindOf(innerWidth, innerHeight)].strokes.human,
+        { scale } = page.def.place.CHECK,
+        unit = r.width / w;
+      place = { unit, x: r.left + r.width / 2 - x * unit, y: r.bottom + y * unit };
+      // 체크 표시의 획
+      tick.setAttribute('points', TICK.points.map(p => `${p[0] * scale * unit},${-p[1] * scale * unit}`).join(' '));
+      tick.setAttribute('stroke-width', TICK.thick * scale * unit);
+      return { ...place };
     },
-    spot: () => place,
-    frame: wide => {
+    // 다가갔을 때 화면 가운데에 둘 자리와 주인공이 차지할 높이
+    frame(wide) {
       const { x, up } = gang.hero.body,
-        high = up / def.DECK.y;
-      return wide
-        ? { x: clamp(-0.1 + x * 0.32, -1.15, 0.8), y: 1.3 + high * 0.24, tall: 0.192 }
-        : hold
-          ? { x: clamp(gang.cart, -1, 3.2), y: 1.3, tall: 0.14 }
-          : looked > 0
-            ? { x: CHECK.x - 0.5, y: 1.3, tall: 0.14 } // 방금 누른 체크 표시
-            : { x: clamp(x - 0.3, -2.7, 3), y: 1.25 + high * 0.6, tall: 0.14 };
+        { CHECK, DECK, PILE, base } = page.def.place,
+        tall = page.def.kind === 'tall',
+        [left, right] = tall ? [-2.4, 2.8] : [-3.4, 4.6];
+      if (looked > 0) return { x: CHECK.x + (tall ? 0 : 1.2), y: CHECK.y + 0.2, tall: wide ? 0.15 : 0.13 }; // 방금 누른 체크 표시
+      if (hold) return { x: clamp(gang.cart, left, right), y: base + 2.2, tall: wide ? 0.15 : 0.13 };
+      const high = (up - base) / (DECK.y - base),
+        fell = ['fall', 'lie'].includes(gang.porter.state) ? 0.5 : 0; // 떨어진 이도 함께 비춘다
+      return {
+        x: clamp(x + (PILE.x - x) * fell, left, right),
+        y: wide ? base + 2.35 + high * 1.5 : up + 0.9 - high * 0.6,
+        tall: wide ? 0.14 : 0.12,
+      };
     },
     flipped: () => gang.flipped(),
     step(dt) {
@@ -81,34 +111,43 @@ export function createTrial(stage) {
     cast: () => [gang.hero, gang.porter, gang.pusher, gang.holder],
     hum: () => 0.85,
     paint() {
-      const blank = !gang.cells.some(c => c.want);
-      let ready = !blank;
+      const { TRACK, CHECK } = page.def.place,
+        list = [...text.value],
+        now = Math.min(gang.sample ? letters.length - 1 : list.length, letters.length - 1);
+      let ready = !gang.sample && gang.cells.some(c => c.want);
       letters.forEach((b, i) => {
-        const { ch, set, tilt } = gang.shown(i),
-          key = `${ch}${set}${tilt.toFixed(2)}${blank}`;
+        const { ch, on, set, tilt, sag } = gang.shown(i),
+          full = list.length >= letters.length,
+          key = `${ch}${on}${set}${tilt.toFixed(3)}${sag.toFixed(3)}${i === now}${full}`;
         if (ch.trim() && !(set && Math.abs(tilt) < 0.05)) ready = false;
         if (key === shown[i]) return;
         shown[i] = key;
-        b.textContent = blank ? (HINT[i] ?? '') : ch;
-        b.className = blank ? 'hint' : set ? 'set' : '';
-        b.style.transform = tilt ? `rotate(${tilt.toFixed(3)}rad)` : '';
+        const plate = b.firstChild;
+        if (plate.textContent !== ch) plate.firstChild.textContent = ch;
+        b.classList.toggle('on', on);
+        b.classList.toggle('set', set);
+        b.classList.toggle('now', i === now);
+        b.classList.toggle('full', i === now && full);
+        plate.style.transform = tilt || sag ? `translateY(calc(${sag.toFixed(4)} * var(--b))) rotate(${tilt.toFixed(4)}rad)` : '';
       });
       if (ready !== done) {
         done = ready;
         if (ready) said.textContent = '기계가 정확하게 새겼습니다.';
         said.classList.toggle('on', ready);
       }
-      const value = Math.round(gang.value);
-      section.style.setProperty('--at-x', ((gang.cart - TRACK.zero) / (TRACK.full - TRACK.zero)).toFixed(4));
+      const at = (gang.cart - TRACK.zero) / (TRACK.full - TRACK.zero),
+        value = Math.round(gang.value);
+      section.style.setProperty('--at-x', at.toFixed(4));
+      level.classList.toggle('low', at < 0.5); // 이름이 ㅇ에 가리지 않게 빈 쪽으로 옮긴다
       if (value !== told) {
-        amount.textContent = told = value;
+        amount.textContent = `${(told = value)}%`;
         level.setAttribute('aria-valuenow', value);
       }
       section.style.setProperty('--sink', (CHECK.y - gang.plate).toFixed(4));
     },
     near: () => gang.near,
     renew() {
-      gang = page.actor = createGang();
+      gang = page.actor = createGang(page.def.kind);
       text.value = '';
       human.checked = false;
     },
@@ -122,11 +161,11 @@ export function createTrial(stage) {
     },
   };
 
-  /* 적기. 칸은 열 개다. 한글은 다 조합한 다음에 자른다 */
+  /* 적기. 칸은 다섯 개다. 한글은 다 조합한 다음에 자른다 */
   const send = () => gang.on('text', text.value),
     trim = () => {
       const list = [...text.value];
-      if (list.length > CELLS.count) text.value = list.slice(0, CELLS.count).join('');
+      if (list.length > letters.length) text.value = list.slice(0, letters.length).join('');
       send();
     };
   text.addEventListener('input', e => (e.isComposing ? send() : trim()));
@@ -150,13 +189,19 @@ export function createTrial(stage) {
   /* 손잡이. 앞면에서도 뒷면에서도, 키보드로도 된다 */
   const spotOf = e => (stage.now !== page ? null : stage.behind() ? page.set?.at(e) : { x: e.clientX, y: e.clientY }),
     room = p => ({ x: (place.x - p.x) / place.unit, y: (place.y - p.y) / place.unit }),
-    amountAt = x => ((x - TRACK.zero) / (TRACK.full - TRACK.zero)) * 100,
-    onLine = (r, more = 0) => Math.abs(r.y - TRACK.y) < 0.3 + more && r.x < TRACK.zero + 0.3 && r.x > TRACK.full - 0.3,
-    onKnob = (r, more = 0) => onLine(r, more) && Math.abs(r.x - gang.cart) < 0.28 + more,
-    // 뒤에서는 수레의 몸통을 잡아도 된다
-    onCart = r => r.y > -0.05 && r.y < 1.4 && Math.abs(r.x - gang.cart) < 0.36,
-    onText = r => Math.abs(r.y - CELLS.y) < 0.42 && r.x < CELLS.first + 0.4 && r.x > CELLS.first - CELLS.gap * CELLS.count + 0.2,
-    onCheck = r => Math.abs(r.x - CHECK.x) < 0.36 && Math.abs(r.y - CHECK.y) < 0.36;
+    amountAt = x => {
+      const { zero, full } = page.def.place.TRACK;
+      return ((x - zero) / (full - zero)) * 100;
+    },
+    // ㅇ을 잡았는가. 뒤에서는 수레의 몸통을 잡아도 된다
+    onKnob = (r, more = 0) => {
+      const { TRACK } = page.def.place,
+        { t } = LAYOUTS[page.def.kind].strokes.level;
+      return Math.hypot(r.x - gang.cart, r.y - TRACK.y) < t + more || (stage.behind() && r.y > TRACK.base && r.y < TRACK.y && Math.abs(r.x - gang.cart) < 0.7); // prettier-ignore
+    },
+    inside = ({ x, y, w, h }, r) => Math.abs(r.x + x) < w / 2 && r.y > y && r.y < y + h,
+    onText = r => inside(LAYOUTS[page.def.kind].row, r),
+    onCheck = r => inside(LAYOUTS[page.def.kind].strokes.human, r);
   addEventListener('pointerdown', e => {
     if (e.button || stage.now !== page) return;
     const back = stage.behind() && e.target === stage.canvas;
@@ -166,15 +211,12 @@ export function createTrial(stage) {
     const r = room(p);
     if (back && onText(r)) return stage.tap(e, () => text.focus({ preventScroll: true }));
     if (back && onCheck(r)) return stage.tap(e, () => human.click());
-    const line = onLine(r, 0.1);
-    if (back && !line && !onCart(r)) return;
+    const on = onKnob(r, 0.1);
+    if (!on) return; // 검은 ㅡ는 만질 수 없다. 만지는 것은 파란 ㅇ뿐이다
     e.preventDefault();
-    // 손잡이 바깥의 줄을 누르면 그리로 부른다
-    const on = onKnob(r, 0.1) || (back && onCart(r));
-    hold = { id: e.pointerId, off: on ? r.x - gang.cart : 0 };
+    hold = { id: e.pointerId, off: r.x - gang.cart };
     gang.on('near');
     gang.on('grab');
-    if (!on) gang.on('drag', amountAt(r.x));
     document.documentElement.classList.add('grabbing');
   });
   addEventListener('pointermove', e => {
@@ -188,11 +230,7 @@ export function createTrial(stage) {
     if (e.pointerType === 'touch') return;
     const close = !!r && onKnob(r, gang.near ? 0.3 : 0.12);
     if (close !== gang.near) gang.on(close ? 'near' : 'leave');
-    const hot =
-      stage.behind() &&
-      r &&
-      e.target === stage.canvas &&
-      (onText(r) ? 'text' : onCheck(r) ? 'pointer' : onLine(r) || onCart(r) ? 'grab' : '');
+    const hot = stage.behind() && r && e.target === stage.canvas && (onText(r) ? 'text' : onCheck(r) ? 'pointer' : onKnob(r) ? 'grab' : '');
     stage.canvas.style.cursor = hot || '';
   });
   const drop = e => {

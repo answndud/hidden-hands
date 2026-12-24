@@ -1,17 +1,17 @@
-// 세 번째 장면에서 움직이는 것들: 활자, 수레와 손잡이, 장대에 단 체크 표시, 네 사람.
+// 세 번째 장면에서 움직이는 것들: 키의 세 배나 되는 글자판, 커다란 ㅇ을 실은 수레, 장대에 단 체크 표시, 네 사람.
 import * as THREE from 'three';
 import { fuse } from '../worker/material.js';
 import { createBag, createBundle } from './bag.js';
 import { createFigure } from './figure.js';
 import { drawn } from './surfaces.js';
-import { CELLS, CHECK, TRACK } from './trial.js';
+import { LAYOUTS, TICK } from './trial-letters.js';
 
-const GRID = 8, // 활자 그림 한 장에 담는 글자: 8 × 8
-  MOST = 60, // 한꺼번에 그리는 활자
-  SIDE = 0.45, // 활자의 크기
-  THICK = 0.1;
+const MOST = 14, // 한꺼번에 그리는 글자판과 글자 그림
+  THICK = 0.06;
 
-export async function furnishTrial({ T, live, own, join, pause }) {
+export async function furnishTrial({ T, def, live, own, join, pause }) {
+  const { CELLS, CHECK, LADDER, PILE, TRACK, base } = def.place,
+    { level } = LAYOUTS[def.kind].strokes;
   const blue = own({ color: '#1f5eff', map: T.chips, roughness: 0.42 }),
     wood = own({ color: '#a98058', map: T.g1, bumpMap: T.g1, bumpScale: 1.2, roughness: 0.65 }),
     dark = own({ color: '#5f4433', map: T.g1, bumpMap: T.g1, bumpScale: 1.4, roughness: 0.65 }),
@@ -39,182 +39,249 @@ export async function furnishTrial({ T, live, own, join, pause }) {
   };
   const lathe = (points, around = 28) => new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), around); // prettier-ignore
 
-  /* ---------- 활자. 몇 개든 한 번에 그린다 ---------- */
+  /* ---------- 글자판. 앞은 검은 판에 흰 글자, 뒤는 널에 먹으로 비쳐 쓴 글자다 ---------- */
   await pause();
-  const S = 1024 / GRID,
-    slots = new Map(), // 글자마다 그림의 몇 번째 칸인가
-    sheet = drawn(1024, 1024, (c, w) => {
-      c.fillStyle = '#f1e7d2';
-      c.fillRect(0, 0, w, w);
-    }, { repeat: false }), // prettier-ignore
-    ink = sheet.image.getContext('2d');
-  const carve = (slot, ch) => {
-    const x = (slot % GRID) * S,
-      y = Math.floor(slot / GRID) * S;
-    ink.save();
-    ink.beginPath();
-    ink.rect(x, y, S, S);
-    ink.clip();
-    ink.fillStyle = '#f1e7d2';
-    ink.fillRect(x, y, S, S);
-    ink.globalAlpha = 0.45;
-    ink.drawImage(T.g1.image, (slot * 97) % 300, (slot * 53) % 300, 260, 260, x, y, S, S);
-    ink.globalAlpha = 1;
-    // 앞면에서 바로 읽히는 글자이므로 뒤에서는 좌우가 바뀐다
-    ink.translate(x + S / 2, y + S / 2);
-    ink.scale(-1, 1);
-    ink.textAlign = 'center';
-    ink.textBaseline = 'middle';
-    ink.font = `800 ${S * 0.72}px Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif`;
-    ink.fillStyle = 'rgb(255 255 255 / 0.8)';
-    ink.fillText(ch, 1.5, 6);
-    ink.fillStyle = '#1b1e28';
-    ink.fillText(ch, 0, 4);
-    ink.restore();
-    sheet.needsUpdate = true;
+  const [w, h] = [CELLS.w - 0.06, CELLS.h - 0.06],
+    PX = Math.round(Math.min(448, 400 / Math.max(w / h, 1)) / h), // 길이 1의 점 수
+    [cw, ch] = [Math.round(w * PX), Math.round(h * PX)],
+    { stretch } = LAYOUTS[def.kind],
+    size = LAYOUTS[def.kind].size * PX,
+    face = async text => {
+      await document.fonts?.load("900 40px 'Pretendard Black'", text).catch(() => {});
+    };
+  await face('아무말');
+  // 그림 한 장의 왼쪽 반은 뒤, 오른쪽 반은 앞이다
+  const sheets = Array.from({ length: MOST }, () => {
+      const map = drawn(cw * 2, ch, () => {}, { repeat: false });
+      return { map, ch: null, used: 0, material: own({ map, roughness: 0.6 }) };
+    }),
+    write = (c, text, x, color) => {
+      c.font = `900 ${size}px 'Pretendard Black', Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif`;
+      c.textAlign = 'center';
+      c.textBaseline = 'alphabetic';
+      const { fontBoundingBoxAscent: up, fontBoundingBoxDescent: down } = c.measureText('가');
+      c.fillStyle = color;
+      c.save();
+      c.translate(x, ch / 2);
+      c.scale(1, stretch);
+      c.fillText(text, 0, (up - down) / 2);
+      c.restore();
+    },
+    carve = (sheet, text) => {
+      const c = sheet.map.image.getContext('2d'),
+        k = text.codePointAt(0) % 7;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      // 뒤: 세로 널 넉 장
+      for (let i = 0; i < 4; i++) {
+        c.fillStyle = ['#c69c6d', '#b98c5f', '#cda679', '#bd9366'][(i + k) % 4];
+        c.fillRect((i * cw) / 4, 0, cw / 4 + 1, ch);
+      }
+      c.globalAlpha = 0.5;
+      c.globalCompositeOperation = 'multiply';
+      c.drawImage(T.g1.image, k * 24, 0, 340, 760, 0, 0, cw, ch);
+      c.globalCompositeOperation = 'source-over';
+      c.globalAlpha = 1;
+      c.save();
+      c.beginPath();
+      c.rect(0, 0, cw, ch);
+      c.clip();
+      c.translate(cw, 0);
+      c.scale(-1, 1);
+      write(c, text, cw / 2, '#1b1a1c');
+      c.restore();
+      c.globalAlpha = 0.16;
+      c.drawImage(T.g1.image, 60, 0, 340, 760, 0, 0, cw, ch);
+      c.globalAlpha = 0.75;
+      c.fillStyle = '#3a271a';
+      for (let i = 1; i < 4; i++) c.fillRect((i * cw) / 4 - 1, 0, 2, ch);
+      c.globalAlpha = 1;
+      // 앞
+      c.save();
+      c.beginPath();
+      c.rect(cw, 0, cw, ch);
+      c.clip();
+      c.fillStyle = '#15171d';
+      c.fillRect(cw, 0, cw, ch);
+      write(c, text, cw * 1.5, '#f2efe8');
+      c.globalAlpha = 0.13;
+      c.drawImage(T.g1.image, cw, 0, cw, ch);
+      c.restore();
+      sheet.ch = text;
+      sheet.map.needsUpdate = true;
+    };
+  let turn = 0;
+  // 자리가 모자라면 가장 오래 쓰지 않은 그림을 지우고 새로 쓴다
+  const sheetOf = text => {
+    let sheet = sheets.find(s => s.ch === text);
+    if (!sheet) carve((sheet = sheets.reduce((a, b) => (b.used < a.used ? b : a))), text);
+    sheet.used = turn;
+    return sheet;
   };
-  carve(0, '');
-  // 자리가 모자라면 지금 쓰지 않는 글자를 지우고 새긴다
-  const slotOf = (ch, tiles) => {
-    let slot = slots.get(ch);
-    if (slot !== undefined) return slot;
-    slot = slots.size + 1;
-    if (slot >= GRID * GRID) {
-      const [old] = [...slots].find(([c]) => !tiles.some(t => t.ch === c));
-      slot = slots.get(old);
-      slots.delete(old);
-    }
-    slots.set(ch, slot);
-    carve(slot, ch);
-    return slot;
-  };
-  const shape = new THREE.Shape(),
-    [h, r] = [SIDE / 2 - 0.012, 0.045];
-  shape.moveTo(-h + r, -h);
-  shape.lineTo(h - r, -h);
-  shape.quadraticCurveTo(h, -h, h, -h + r);
-  shape.lineTo(h, h - r);
-  shape.quadraticCurveTo(h, h, h - r, h);
-  shape.lineTo(-h + r, h);
-  shape.quadraticCurveTo(-h, h, -h, h - r);
-  shape.lineTo(-h, -h + r);
-  shape.quadraticCurveTo(-h, -h, -h + r, -h);
-  const body = new THREE.ExtrudeGeometry(shape, { depth: THICK - 0.024, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2, curveSegments: 4 }); // prettier-ignore
-  body.translate(0, 0, -(THICK - 0.024) / 2);
+  const plate = new THREE.BoxGeometry(w, h, THICK);
   {
-    // 넓은 면에는 글자를, 옆면에는 칸의 빈 귀퉁이를 입힌다
-    const { position: p, normal: n, uv } = body.attributes;
+    const { uv, normal: n } = plate.attributes;
     for (let i = 0; i < uv.count; i++) {
-      const flat = Math.abs(n.getZ(i)) > 0.9,
-        side = Math.sign(n.getZ(i)) || 1;
-      uv.setXY(
-        i,
-        flat ? 0.5 + (p.getX(i) / SIDE) * 0.94 * side : 0.05,
-        flat ? 0.5 + (p.getY(i) / SIDE) * 0.94 : 0.05 + (p.getY(i) + h) * 0.05,
-      );
+      const z = n.getZ(i);
+      uv.setXY(i, z > 0.5 ? uv.getX(i) / 2 : z < -0.5 ? 0.5 + uv.getX(i) / 2 : 0.505, Math.abs(z) > 0.5 ? uv.getY(i) : 0.01);
     }
   }
-  const slot = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 2), 2);
-  body.setAttribute('slot', slot);
+  // 뒤에 덧댄 띠장과 못. 글자판마다 한 벌이고 한 번에 그린다
+  const back = new THREE.Group(),
+    deep = THICK / 2 + 0.022;
+  for (const k of [-1, 1]) {
+    block(w - 0.02, 0.11, 0.045, dark, 0, k * (h / 2 - 0.07), deep, back);
+    block(0.09, h - 0.24, 0.045, dark, k * (w / 2 - 0.055), 0, deep, back);
+    for (const x of [-0.36, -0.12, 0.12, 0.36])
+      add(new THREE.SphereGeometry(0.02, 8, 5), brass, x * w, k * (h / 2 - 0.07), deep + 0.024, back);
+  }
+  fuse(back);
+  const slats = back.children.map(m => {
+      const i = new THREE.InstancedMesh(m.geometry, m.material, MOST);
+      i.castShadow = i.receiveShadow = true;
+      i.frustumCulled = false;
+      live.add(i);
+      return i;
+    }),
+    plates = Array.from({ length: MOST }, () => {
+      const m = add(plate, sheets[0].material);
+      m.name = 'plate';
+      m.rotation.order = 'YXZ';
+      return m;
+    });
+  live.remove(back);
+
   // 주인공의 가방. 점심에 남긴 도시락이 들어 있다
   const bag = createBag(live, own({ color: '#8a7a55', map: T.weave, roughness: 1 }), dark);
-  bag.position.set(-0.5, 0, 1.75);
+  bag.position.set((LADDER.x + PILE.x) / 2 - 0.1, base, 2.95);
   createBundle(bag, own({ color: '#b84a3c', map: T.cloth, roughness: 0.9 })).position.set(0.01, 0.12, 0);
 
-  const type = own({ map: sheet, roughness: 0.62 });
-  type.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 slot;')
-      .replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv = (uv + slot) / ${GRID}.0;`);
-  };
-  type.customProgramCacheKey = () => 'type';
-  const pieces = new THREE.InstancedMesh(body, type, MOST),
-    one = new THREE.Object3D();
-  one.rotation.order = 'YXZ';
-  pieces.castShadow = pieces.receiveShadow = true;
-  pieces.frustumCulled = false;
-  pieces.count = 1; // 처음부터 한 번 그려 두어, 첫 글자를 칠 때 멈추지 않는다
-  one.position.set(0, -4, -3);
-  one.updateMatrix();
-  pieces.setMatrixAt(0, one.matrix);
-  live.add(pieces);
-
-  /* ---------- 수레 ---------- */
+  /* ---------- 수레. 굴림대 둘 위에 ㅇ이 얹혀 있어, 밀면 저도 함께 구른다 ---------- */
   await pause();
   const cart = group(),
-    bed = group(cart);
-  for (const z of [-0.19, 0, 0.19]) block(0.56, 0.045, 0.18, wood, -0.08, 0.2, z, bed);
-  for (const x of [-0.3, 0.14]) block(0.05, 0.06, 0.56, dark, x, 0.155, 0, bed);
-  // 무거워 보이는 쇠추를 쌓았다
-  for (const [r0, y, tall] of [[0.2, 0.225, 0.11], [0.165, 0.34, 0.1], [0.125, 0.445, 0.09]]) add(lathe([[0, 0], [r0 - 0.012, 0], [r0, 0.012], [r0, tall - 0.012], [r0 - 0.012, tall], [0, tall]], 30), iron, -0.12, y, 0.02, bed); // prettier-ignore
-  add(new THREE.TorusGeometry(0.045, 0.014, 8, 18), iron, -0.12, 0.575, 0.02, bed);
-  // 손잡이 틀: 일꾼은 가로대를 잡는다
-  for (const z of [-0.21, 0.21]) {
-    const leg = block(0.035, 0.36, 0.035, dark, 0.175, 0.36, z, bed);
-    leg.rotation.z = -0.13;
+    bed = group(cart),
+    ring = group(cart),
+    R = level.t,
+    HOLE = level.s,
+    WHERE = 0.46 - TRACK.z, // ㅇ의 두께 한가운데. 수레에서 잰 z
+    axis = TRACK.y - base;
+  for (const z of [-0.19, 0, 0.19]) block(1.5, 0.05, 0.18, wood, 0, 0.23, z, bed);
+  for (const x of [-0.62, 0.62]) block(0.07, 0.07, 0.62, dark, x, 0.17, 0, bed);
+  // 굴림대와 그것을 받치는 팔
+  for (const s of [-1, 1]) {
+    const a = 0.42,
+      x = s * Math.sin(a) * (R + 0.07),
+      y = axis - Math.cos(a) * (R + 0.07),
+      roll = new THREE.CylinderGeometry(0.07, 0.07, 0.3, 16);
+    roll.rotateX(Math.PI / 2);
+    add(roll, iron, x, y, WHERE, bed);
+    block(0.08, 0.08, 0.7, dark, x, y - 0.12, WHERE + 0.3, bed);
+    block(0.08, Math.max(0.05, y - 0.38), 0.08, dark, x, (y + 0.12) / 2, -0.1, bed);
+    // 넘어가지 않게 뒤에서 붙드는 기둥
+    const post = block(0.075, axis + 0.05, 0.075, dark, s * 0.6, 0.25 + (axis + 0.05) / 2, -0.24, bed);
+    post.rotation.z = s * 0.1;
   }
-  const grip = new THREE.CylinderGeometry(0.019, 0.019, 0.5, 12);
+  block(1.3, 0.09, 0.06, dark, 0, axis + 0.18, -0.29, bed);
+  // 미는 손잡이
+  for (const z of [-0.21, 0.21]) block(0.04, 0.4, 0.04, dark, 0.2, 0.36, z, bed);
+  const grip = new THREE.CylinderGeometry(0.02, 0.02, 0.52, 12);
   grip.rotateX(Math.PI / 2);
   add(grip, wood, 0.2, 0.5, 0, bed);
-  // 종이의 틈으로 나가는 파란 손잡이. 앞면에서 보이는 것은 이것뿐이다
-  block(0.055, 0.98, 0.055, dark, 0, 0.69, -0.23, bed);
-  const arm = new THREE.CylinderGeometry(0.03, 0.03, 0.32, 14);
-  arm.rotateX(Math.PI / 2);
-  add(arm, iron, 0, TRACK.y, -0.37, bed);
-  const knob = lathe(
-    [
-      [0, 0],
-      [0.15, 0],
-      [0.17, 0.02],
-      [0.17, 0.045],
-      [0.15, 0.07],
-      [0, 0.075],
-    ],
-    36,
-  );
-  knob.rotateX(Math.PI / 2);
-  add(knob, blue, 0, TRACK.y, -0.55, bed);
   fuse(bed);
-  const wheels = [-0.26, 0.11].map(x => {
-    const w = group(cart),
+  // ㅇ: 부채꼴 널을 돌려 붙이고 파란 테를 둘렀다
+  {
+    const hoop = (points, material) => {
+        const g = lathe(points, 72);
+        g.rotateX(Math.PI / 2);
+        return add(g, material, 0, 0, 0, ring);
+      },
+      D = 0.09,
+      n = 12,
+      mid = (R + HOLE) / 2,
+      seg = (R - HOLE) / 2 - 0.05;
+    for (const [out, q] of [[R, R - 0.05], [HOLE + 0.05, HOLE]]) hoop([[out, -D], [q, -D], [q, D - 0.01], [q + 0.01, D], [out - 0.01, D], [out, D - 0.01], [out, -D]], blue); // prettier-ignore
+    hoop(
+      [
+        [HOLE + 0.02, -D + 0.005],
+        [R - 0.02, -D + 0.005],
+      ],
+      blue,
+    ); // 앞에서 보이는 면
+    hoop(
+      [
+        [R - 0.02, 0],
+        [HOLE + 0.02, 0],
+      ],
+      dark,
+    );
+    for (let i = 0; i < n; i++) {
+      const a = ((i + 0.5) * Math.PI * 2) / n,
+        c = (i * Math.PI * 2) / n;
+      for (const r of [mid + seg / 2, mid - seg / 2]) {
+        const m = block(2 * r * Math.tan(Math.PI / n) - 0.012, seg - 0.012, 0.05, wood, 0, 0, 0, ring);
+        m.position.set(Math.cos(a) * r, Math.sin(a) * r, D - 0.035);
+        m.rotation.z = a - Math.PI / 2;
+      }
+      if (i % 2) continue;
+      const m = block(0.12, R - HOLE - 0.12, 0.045, dark, 0, 0, 0, ring);
+      m.position.set(Math.cos(c) * mid, Math.sin(c) * mid, D + 0.01);
+      m.rotation.z = c - Math.PI / 2;
+      for (const r of [HOLE + 0.17, mid, R - 0.17]) add(new THREE.SphereGeometry(0.024, 9, 6), brass, Math.cos(c) * r, Math.sin(c) * r, D + 0.034, ring); // prettier-ignore
+    }
+    fuse(ring);
+    ring.name = 'ring';
+    ring.position.set(0, axis, WHERE);
+  }
+  const wheels = [-0.5, 0.5].map(x => {
+    const wheel = group(cart),
       g = lathe([[0, -0.022], [0.075, -0.022], [0.082, -0.03], [0.1, -0.03], [0.1, 0.03], [0.082, 0.03], [0.075, 0.022], [0, 0.022]], 22); // prettier-ignore
     g.rotateX(Math.PI / 2);
     for (const z of [-0.2, 0.2]) {
-      add(g.clone(), iron, 0, 0, z, w);
+      add(g.clone(), iron, 0, 0, z, wheel);
       for (const a of [0, 1, 2, 3])
-        add(new THREE.SphereGeometry(0.013, 8, 6), brass, Math.cos(a * 1.571) * 0.05, Math.sin(a * 1.571) * 0.05, z + 0.024, w);
+        add(new THREE.SphereGeometry(0.013, 8, 6), brass, Math.cos(a * 1.571) * 0.05, Math.sin(a * 1.571) * 0.05, z + 0.024, wheel);
     }
-    w.position.set(x, 0.135, 0);
-    return fuse(w);
+    wheel.position.set(x, 0.135, 0);
+    return fuse(wheel);
   });
-  cart.position.z = TRACK.z;
+  cart.position.set(0, base, TRACK.z);
 
   /* ---------- 장대에 단 체크 표시 ---------- */
   await pause();
   const mast = group(),
-    face = own({
-      color: '#ffffff',
-      roughness: 0.5,
-      map: drawn(256, 256, (c, w) => {
-        c.fillStyle = '#1f5eff';
-        c.fillRect(0, 0, w, w);
-        c.strokeStyle = '#ffffff';
-        c.lineWidth = 30;
-        c.lineCap = c.lineJoin = 'round';
-        c.beginPath();
-        c.moveTo(w * 0.75, w * 0.53);
-        c.lineTo(w * 0.57, w * 0.7);
-        c.lineTo(w * 0.26, w * 0.32);
-        c.stroke();
-      }, { repeat: false }),
-    }); // prettier-ignore
-  add(new THREE.BoxGeometry(CHECK.size, CHECK.size, 0.035), face, 0, 0, 0.075, mast);
-  block(CHECK.size + 0.05, 0.035, 0.05, wood, 0, -CHECK.size / 2 - 0.012, 0.075, mast);
-  const elbow = new THREE.CylinderGeometry(0.017, 0.017, CHECK.z - 0.07, 10);
-  elbow.rotateX(Math.PI / 2);
-  add(elbow, iron, 0, -CHECK.size / 2 - 0.03, CHECK.z / 2 + 0.035, mast);
-  add(new THREE.CylinderGeometry(0.019, 0.019, 0.5, 12), wood, 0, -CHECK.size / 2 - 0.28, CHECK.z, mast);
+    K = CHECK.scale,
+    AT = 0.39; // 표시가 오르내리는 z. ㅁ의 아래 획 바로 뒤다
+  {
+    // 꺾인 띠. 뒤에서는 좌우가 바뀐다
+    const [a, b, c] = TICK.points.map(([x, y]) => new THREE.Vector2(-x * K, y * K)),
+      half = (TICK.thick * K) / 2,
+      side = (p, q) => new THREE.Vector2(-(q.y - p.y), q.x - p.x).normalize(),
+      [m, n] = [side(a, b), side(b, c)],
+      bend = m.clone().add(n).normalize(),
+      reach = half / bend.dot(m),
+      to = (p, v, k) => p.clone().addScaledVector(v, k),
+      outline = k => new THREE.Shape([to(a, m, half - k), to(b, bend, reach - k), to(c, n, half - k), to(c, n, k - half), to(b, bend, k - reach), to(a, m, k - half)]); // prettier-ignore
+    add(new THREE.ExtrudeGeometry(outline(0.012), { depth: 0.06, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2 }), blue, 0, 0, AT - 0.05, mast); // prettier-ignore
+    // 등에 댄 널과 못
+    for (const [p, q] of [
+      [a, b],
+      [b, c],
+    ]) {
+      const long = p.distanceTo(q) - 0.02,
+        g = block(long, half * 1.15, 0.03, wood, (p.x + q.x) / 2, (p.y + q.y) / 2, AT + 0.035, mast);
+      g.rotation.z = Math.atan2(q.y - p.y, q.x - p.x);
+      for (const t of [0.16, 0.84])
+        add(new THREE.SphereGeometry(0.02, 8, 5), brass, p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, AT + 0.052, mast);
+    }
+    const low = b.y,
+      arm = new THREE.CylinderGeometry(0.024, 0.024, CHECK.z - AT, 10);
+    arm.rotateX(Math.PI / 2);
+    add(arm, iron, 0, low, (CHECK.z + AT) / 2, mast);
+    block(Math.abs(b.x) + 0.1, 0.06, 0.05, dark, b.x / 2, low, AT + 0.06, mast);
+    const long = CHECK.pole + low + 0.4;
+    add(new THREE.CylinderGeometry(0.024, 0.024, long, 12), wood, 0, low - long / 2 + 0.03, CHECK.z, mast);
+  }
   fuse(mast);
+  mast.name = 'tick';
 
   /* ---------- 네 사람 ---------- */
   await pause();
@@ -230,23 +297,24 @@ export async function furnishTrial({ T, live, own, join, pause }) {
   function pose(gang) {
     [gang.hero, gang.porter, gang.pusher, gang.holder].forEach((who, i) => dolls[i].pose(who.body, 0));
     const { tiles } = gang;
-    pieces.count = Math.max(1, Math.min(MOST, tiles.length));
-    for (let i = 0; i < Math.min(MOST, tiles.length); i++) {
-      const t = tiles[i],
-        k = slotOf(t.ch, tiles);
-      slot.setXY(i, k % GRID, GRID - 1 - Math.floor(k / GRID));
-      one.position.set(t.x, t.y, t.z);
-      // 바닥에 누운 활자가 서로 겹쳐 깜빡이지 않게 조금씩 띄운다
-      if (t.state === 'floor') one.position.y += (i % 9) * 0.004;
-      one.rotation.set(t.rx, 0, t.rz);
-      one.updateMatrix();
-      pieces.setMatrixAt(i, one.matrix);
-    }
-    if (tiles.length) pieces.instanceMatrix.needsUpdate = slot.needsUpdate = true;
+    turn++;
+    plates.forEach((m, i) => {
+      const t = tiles[i];
+      m.visible = !!t;
+      if (!t) return;
+      m.material = sheetOf(t.ch).material;
+      m.position.set(t.x, t.y, t.z);
+      m.rotation.set(t.rx, 0, t.rz);
+      m.updateMatrix();
+      for (const s of slats) s.setMatrixAt(i, m.matrix);
+    });
+    for (const s of slats) ((s.count = Math.min(MOST, tiles.length)), (s.visible = s.count > 0), (s.instanceMatrix.needsUpdate = true));
     cart.position.x = gang.cart;
-    for (const w of wheels) w.rotation.z = -gang.cart / 0.1;
-    const jolt = gang.shake * 0.01;
-    bed.position.y = Math.min(0.03, Math.abs(gang.speed) * 0.004) * Math.abs(Math.sin(gang.cart * 21)) + jolt;
+    for (const wheel of wheels) wheel.rotation.z = -gang.cart / 0.1;
+    ring.rotation.z = -gang.cart / R;
+    const jolt = Math.min(0.03, Math.abs(gang.speed) * 0.004) * Math.abs(Math.sin(gang.cart * 21)) + gang.shake * 0.01;
+    bed.position.y = jolt;
+    ring.position.y = axis + jolt;
     mast.position.set(CHECK.x, gang.plate, 0);
   }
   return { dolls, pose };

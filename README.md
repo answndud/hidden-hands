@@ -10,7 +10,7 @@
 
 1. 오른쪽 아래의 들뜬 모서리를 누르거나 끌면 뒤집힙니다. Esc나 "못 본 걸로 하기"로 돌아옵니다.
 2. 휠, 방향키, 오른쪽의 점으로 화면을 옮깁니다. 뒤집은 채로도 됩니다. 주소 뒤에 `#2`부터 `#5`까지를 붙이면 그 화면부터 열립니다. 그냥 열면 언제나 아침부터입니다.
-3. 뒤에서도 파란 단추와 막대와 손잡이를 만질 수 있습니다. 세 번째 화면에서는 뒤집은 채로 글자를 칠 수 있습니다. 네 번째 화면에서는 요금판과 사람 수를 적은 바퀴를 누를 수 있습니다. 마지막 화면은 끄고 나서 뒤집어 보세요. 모두 나가고 나면 글자가 내려앉고, 포개진 파란 획이 "다시 켜기"가 됩니다.
+3. 뒤에서도 파란 단추와 막대와 ㅇ을 만질 수 있습니다. 세 번째 화면에서는 뒤집은 채로 글자를 칠 수 있습니다. 네 번째 화면에서는 요금판과 사람 수를 적은 바퀴를 누를 수 있습니다. 마지막 화면은 끄고 나서 뒤집어 보세요. 모두 나가고 나면 글자가 내려앉고, 포개진 파란 획이 "다시 켜기"가 됩니다.
 4. 만지고 나서 가만히 두면, 일꾼이 혼자 하는 일을 볼 수 있습니다.
 5. 뒤를 보다가 다른 탭에 갔다 오면, 아무도 안 보는 줄 알고 쉬던 일꾼들을 볼 수 있습니다.
 6. 앞면 위쪽의 "채용"을 누르거나 없는 주소로 들어오면 `404.html`이 열립니다. 뒤에서 문을 열어 주면 그 일꾼이 첫 장면으로 출근합니다. 뒤집고 바닥이나 파란 문을 눌러 보세요.
@@ -35,7 +35,7 @@ npm run test:built    # 올릴 파일을 모아, Cloudflare Pages처럼 내보�
 npm run test:old      # 고치기 전의 페이지
 ```
 
-방의 물건이나 빛을 바꾸면 `npm run bake -- opening`이나 `-- stack`(세로 화면의 첫 방), `-- product`, `-- countstack`(세로 화면의 둘째 방), `-- trial`, `-- price`, `-- night`, `-- moon`(불을 끄고 글자가 내려앉은 뒤), `-- nightstack`, `-- moonstack`(세로 화면의 밤), `-- lost`(코어 하나로 몇 분, 끝에 `16`을 붙이면 거친 시험판이 30초 안팎), three.js의 새 기능을 쓰면 `npm run vendor`를 다시 실행합니다.
+방의 물건이나 빛을 바꾸면 `npm run bake -- opening`이나 `-- stack`(세로 화면의 첫 방), `-- product`, `-- countstack`(세로 화면의 둘째 방), `-- trial`, `-- typestack`(세로 화면의 셋째 방), `-- price`, `-- night`, `-- moon`(불을 끄고 글자가 내려앉은 뒤), `-- nightstack`, `-- moonstack`(세로 화면의 밤), `-- lost`(코어 하나로 몇 분, 끝에 `16`을 붙이면 거친 시험판이 30초 안팎), three.js의 새 기능을 쓰면 `npm run vendor`를 다시 실행합니다.
 
 ## 올리기
 
@@ -82,7 +82,8 @@ npm run test:old      # 고치기 전의 페이지
 | `src/scene/letters.js`, `letters-front.js` | 큰 글자 "무인"의 획마다 자리와 크기, 흔들림. 앞면의 HTML과 뒷면의 방이 함께 읽는다 |
 | `src/scene/off-letters.js` | 큰 글자 "끔"의 획마다 자리와 크기, 모두 나간 뒤 내려앉는 움직임 |
 | `src/scene/product-letters.js` | 큰 글자 "1204"의 숫자판, 막대, 단추의 자리와 크기 |
-| `src/scene/opening.js`, `product.js`, `trial.js`, `price.js`, `off.js` | 장면마다의 방과 빛. `stack.js`와 `countstack.js`는 세로 화면에서 위아래로 쌓은 첫 방과 둘째 방. `night.js`, `moon.js`, `nightstack.js`, `moonstack.js`는 `off.js`의 방을 등불과 달빛으로 구울 때 쓰는 이름 |
+| `src/scene/trial-letters.js` | 방문자가 친 말을 세우는 글자판, ㅡ와 ㅇ, ㅁ의 자리와 크기, 뒤에서 사람이 서는 자리 |
+| `src/scene/opening.js`, `product.js`, `trial.js`, `price.js`, `off.js` | 장면마다의 방과 빛. `stack.js`와 `countstack.js`는 세로 화면에서 위아래로 쌓은 첫 방과 둘째 방, `typestack.js`는 셋째 방. `night.js`, `moon.js`, `nightstack.js`, `moonstack.js`는 `off.js`의 방을 등불과 달빛으로 구울 때 쓰는 이름 |
 | `src/scene/timber.js` | 큰 글자의 뒤를 나무로 짓는 법. "무인"과 "끔"이 함께 쓴다 |
 | `src/scene/*-page.js`, `*-props.js` | 장면마다의 앞면과, 뒷면에서 움직이는 물건 |
 | `src/scene/shell.js` | 방들이 함께 쓰는 벽과 종이의 크기 |
@@ -107,4 +108,4 @@ npm run test:old      # 고치기 전의 페이지
 ## 출처
 
 - [three.js](https://threejs.org): MIT 라이선스 ([전문](vendor/three-LICENSE))
-- [Pretendard](https://github.com/orioncactus/pretendard) 1.3.9의 가장 굵은 글꼴(`vendor/Pretendard-Black.woff2`, 800KB): SIL Open Font License 1.1 ([전문](vendor/Pretendard-LICENSE)). 큰 글자 "1204"에 쓴다
+- [Pretendard](https://github.com/orioncactus/pretendard) 1.3.9의 가장 굵은 글꼴(`vendor/Pretendard-Black.woff2`, 800KB): SIL Open Font License 1.1 ([전문](vendor/Pretendard-LICENSE)). 큰 글자 "1204"와 방문자가 친 말에 쓴다

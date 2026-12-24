@@ -2,6 +2,7 @@
 import { kindOf, LAYOUTS } from './letters.js';
 import { LAYOUTS as OFF } from './off-letters.js';
 import { LAYOUTS as COUNT } from './product-letters.js';
+import { LAYOUTS as TRIAL } from './trial-letters.js';
 
 const set = (el, values) => {
   for (const [name, v] of Object.entries(values)) el.style.setProperty(`--${name}`, v);
@@ -17,8 +18,9 @@ function letters(section, layouts) {
     const now = kindOf(innerWidth, innerHeight);
     if (now === kind) return now;
     kind = now;
-    const { strokes, texts, size = 0 } = layouts[kind];
-    set(section, { size });
+    const { strokes, texts, size = 0, stretch = 1, row } = layouts[kind];
+    set(section, { size, stretch });
+    if (row) set(section, { 'row-x': row.x - row.w / 2, 'row-y': row.y, 'row-w': row.w, 'row-h': row.h }); // 글을 치는 자리
     for (const [id, s] of Object.entries(strokes)) {
       const el = (part[id] ??=
         section.querySelector(`[data-stroke="${id}"]`) ?? (id === 'bar' ? hold : word.appendChild(document.createElement('i'))));
@@ -44,4 +46,5 @@ function letters(section, layouts) {
 }
 export const opening = letters(document.querySelector('.opening'), LAYOUTS),
   off = letters(document.querySelector('.night'), OFF),
-  count = letters(document.querySelector('.product'), COUNT);
+  count = letters(document.querySelector('.product'), COUNT),
+  trial = letters(document.querySelector('.trial'), TRIAL);

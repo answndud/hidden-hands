@@ -50,16 +50,16 @@ export function timber({ r, box, lathe }, { left, right, deep }, vary) {
     },
     F = 0.035, // 앞판의 두께
     // 앞판 한 장: 검게 칠한 테두리 안에 각목으로 틀을 짜고 가새를 댔다. rims는 테두리가 있는 변
-    flat = (x0, x1, y0, y1, rims = 'lrdu', brace = true) => {
+    flat = (x0, x1, y0, y1, rims = 'lrdu', brace = true, paint = 'ink') => {
       const [w, h, cx, cy] = [x1 - x0, y1 - y0, (x0 + x1) / 2, (y0 + y1) / 2],
         E = 0.05,
         up = h > w;
       box('ply', [w, h, F], [cx, cy, F / 2 + 0.002], { skip: 'lrdub', round: 0, tint: vary(0.12), density: 0.7 });
       const rim = (material, sx, sy, x, y) => box(material, [sx, sy, DEEP], [x, y, DEEP / 2], { skip: 'b', round: 0.012, density: 0.8 });
-      if (rims.includes('l')) rim('ink', E, h, x0 + E / 2, cy);
-      if (rims.includes('r')) rim('ink', E, h, x1 - E / 2, cy);
-      if (rims.includes('d')) rim('ink', w, E, cx, y0 + E / 2);
-      if (rims.includes('u')) rim('ink', w, E, cx, y1 - E / 2);
+      if (rims.includes('l')) rim(paint, E, h, x0 + E / 2, cy);
+      if (rims.includes('r')) rim(paint, E, h, x1 - E / 2, cy);
+      if (rims.includes('d')) rim(paint, w, E, cx, y0 + E / 2);
+      if (rims.includes('u')) rim(paint, w, E, cx, y1 - E / 2);
       // 긴 쪽으로 두 줄, 그 사이를 가로지르는 살
       const B = 0.11,
         z = 0.14,
@@ -79,15 +79,15 @@ export function timber({ r, box, lathe }, { left, right, deep }, vary) {
       }
     };
   // ㅁ: 네 토막을 이어 붙인 큰 틀
-  const frame = stroke => {
+  const frame = (stroke, paint = 'ink') => {
     const { t, s: st } = stroke,
       [x0, x1, y0, y1] = span(stroke);
-    flat(x0, x1, y0, y0 + t, 'lrd');
-    flat(x0, x1, y1 - t, y1, 'lru');
-    flat(x0, x0 + st, y0 + t, y1 - t, 'lr');
-    flat(x1 - st, x1, y0 + t, y1 - t, 'lr');
+    flat(x0, x1, y0, y0 + t, 'lrd', true, paint);
+    flat(x0, x1, y1 - t, y1, 'lru', true, paint);
+    flat(x0, x0 + st, y0 + t, y1 - t, 'lr', true, paint);
+    flat(x1 - st, x1, y0 + t, y1 - t, 'lr', true, paint);
     // 구멍의 위아래 테두리
-    for (const y of [y0 + t - 0.025, y1 - t + 0.025]) box('ink', [x1 - x0 - st * 2, 0.05, DEEP], [(x0 + x1) / 2, y, DEEP / 2], { skip: 'b', round: 0.012 }); // prettier-ignore
+    for (const y of [y0 + t - 0.025, y1 - t + 0.025]) box(paint, [x1 - x0 - st * 2, 0.05, DEEP], [(x0 + x1) / 2, y, DEEP / 2], { skip: 'b', round: 0.012 }); // prettier-ignore
     // 귀를 붙든 쇠붙이
     for (const x of [x0 + st / 2, x1 - st / 2])
       for (const y of [y0 + t, y1 - t]) {

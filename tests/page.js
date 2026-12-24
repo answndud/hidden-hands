@@ -320,6 +320,126 @@ try {
       ok(`${name}: 획과 글이 겹치거나 잘리지 않는다`, !got.bad.length, got.bad.join());
     }, { query: '?still#2' }); // prettier-ignore
 
+  // 셋째 화면의 글자판, ㅇ, 체크 표시. 처질 때, 다 적었을 때, 끌 때, 들고 있을 때 앞뒤가 같은 자세인가
+  for (const [name, viewport] of [
+    ['친 말 1440', { width: 1440, height: 900 }],
+    ['친 말 390', { width: 390, height: 844 }],
+    ['친 말 844', { width: 844, height: 390 }],
+  ])
+    await visit(name, { viewport }, async page => {
+      const got = await page.evaluate(async () => {
+        const { lay } = await import('/src/sheet.js'),
+          now = app.page(),
+          gang = () => now.actor,
+          text = document.querySelector('#text'),
+          out = [],
+          bad = new Set(),
+          sizes = new Set(),
+          main = document.querySelector('#front'),
+          until = (f, most = 30) => { for (let i = 0; i < most * 60 && !f(); i++) app.step(1 / 60); return !!f(); }, // prettier-ignore
+          put = v => ((text.value = v), text.dispatchEvent(new Event('input'))),
+          box = e => {
+            const g = document.createRange();
+            g.selectNodeContents(e);
+            const { left, right, top, bottom } = (e.dataset.stroke ? e : g).getBoundingClientRect(),
+              thin = e.dataset.stroke ? 0 : (bottom - top) * 0.12;
+            return { q: e.dataset.stroke ?? (e.className || e.textContent), left, right, top: top + thin, bottom: bottom - thin };
+          };
+        const look = (when, reached) => {
+          now.paint();
+          const was = main.style.transform;
+          document.documentElement.classList.add('jump');
+          main.style.transform = 'none';
+          now.set.show();
+          now.set.look(lay(1, { yaw: 0, pitch: 0, scale: 1, width: innerWidth }), 0, { x: 0, y: 0 });
+          now.set.pose(gang(), 0);
+          const { CELLS, CHECK, TRACK } = now.def.place,
+            gap = (e, x, y) => {
+              const r = e.getBoundingClientRect(),
+                [a, b] = now.set.project(x, y, 0);
+              return Math.hypot(r.left + r.width / 2 - innerWidth + a, r.top + r.height / 2 - b);
+            },
+            plates = [];
+          now.set.room.traverse(m => m.name === 'plate' && m.visible && m.position.z < 0.2 && plates.push(m));
+          let far = 0,
+            turn = 0,
+            wrong = '';
+          document.querySelectorAll('.trial .slab').forEach((b, i) => {
+            const m = plates.find(p => Math.abs(p.position.x - CELLS.first + i * CELLS.gap) < 0.4 && Math.abs(p.position.y - CELLS.y) < 0.2);
+            if (!!m !== b.classList.contains('on')) wrong += i;
+            if (!m) return;
+            const css = new DOMMatrix(getComputedStyle(b.firstChild).transform);
+            far = Math.max(far, gap(b.firstChild, m.position.x, m.position.y));
+            // 뒤에서 왼쪽으로 돈 것은 앞에서 오른쪽으로 돈 것이다
+            turn = Math.max(turn, (Math.abs(Math.atan2(css.b, css.a) - m.rotation.z) * 180) / Math.PI);
+          });
+          const cart = now.set.room.getObjectByName('ring').parent.position.x,
+            tick = now.set.room.getObjectByName('tick').position,
+            lift = document.querySelector('.human svg').getBoundingClientRect(),
+            [a, b] = now.set.project(tick.x, tick.y, 0);
+          far = Math.max(far, gap(document.querySelector('#level i'), cart, TRACK.y) - (0.07 * now.place.unit), Math.hypot(lift.left - innerWidth + a, lift.top - b)); // prettier-ignore
+          if (!gang().checked && gang().plate <= CHECK.rest + 0.01) {
+            const [seen, hole] = ['.human polyline', '.human i'].map(q => document.querySelector(q).getBoundingClientRect());
+            if (seen.top < hole.bottom - 1) wrong += '체크';
+          }
+          // 글과 획이 겹치거나 잘리지 않는다. 처진 판만 제 칸을 벗어난다
+          const list = [...document.querySelectorAll('.trial :is(h2, .lead, .said.on), .trial [data-stroke]')].map(box),
+            ring = document.querySelector('#level i').getBoundingClientRect(),
+            label = box(document.querySelector('#level > span'));
+          list.push({ q: 'ring', left: ring.left, right: ring.right, top: ring.top, bottom: ring.bottom + now.place.unit * 0.08 });
+          list.forEach((a, i) => {
+            if (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight) bad.add(`${when} ${a.q} 잘림`);
+            for (const b of list.slice(i + 1)) if (`${a.q}${b.q}` !== 'levelring' && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) bad.add(`${when} ${a.q}/${b.q}`); // prettier-ignore
+          });
+          if (label.left < ring.right && ring.left < label.right) bad.add(`${when} 이름/ㅇ`);
+          const [say, upper] = [document.querySelector('.human span'), document.querySelector('.human')].map(e => e.getBoundingClientRect());
+          if (say.right > upper.right) bad.add(`${when} 로봇 글 잘림`);
+          for (const e of document.querySelectorAll('.state, .trial :is(h2, .lead, .said, .amount, .slab i, .human span, #level > span), #corner .label')) sizes.add(getComputedStyle(e).fontSize); // prettier-ignore
+          main.style.transform = was;
+          document.documentElement.classList.remove('jump');
+          out.push([when, reached, far, turn, wrong]);
+        };
+        look('처음', gang().sample);
+        look('글자 하나가 처질 때', until(() => gang().cells.some((_, i) => gang().shown(i).sag > 0.06)));
+        until(() => gang().hero.state === 'fix');
+        look('바로잡은 뒤', until(() => gang().cells.every((_, i) => !gang().shown(i).tilt)));
+        put('안녕하세요');
+        look('뽑고 끼우는 도중', until(() => gang().cells.some(c => c.tile?.ch === '안' || c.tile?.ch === '녕')));
+        look('다 적었을 때', until(() => document.querySelector('.trial .said.on')));
+        const seen = [...document.querySelectorAll('.trial .slab')].map(b => b.textContent).join('');
+        for (const n of ['near', 'grab']) gang().on(n);
+        for (const v of [100, 50, 0]) (gang().on('drag', v), look(`${v}%`, until(() => Math.abs(gang().value - v) < 1, 4)));
+        gang().on('drop');
+        document.querySelector('#human').click();
+        look('체크를 들었을 때', until(() => gang().plate > now.def.place.CHECK.y - 0.06));
+        look('오래 들어 처졌을 때', until(() => gang().plate < now.def.place.CHECK.y - 0.2, 40));
+        document.querySelector('#human').click();
+        look('내렸을 때', until(() => gang().plate < now.def.place.CHECK.rest + 0.01));
+        return { out, bad: [...bad], seen, sizes: [...sizes] };
+      });
+      for (const [when, reached, far, turn, wrong] of got.out)
+        ok(`${name}: ${when}, 앞뒤의 글자판과 ㅇ, 체크가 같은 자세다`, reached && far <= 3 && turn < 0.5 && !wrong, `${far.toFixed(1)}px ${turn.toFixed(2)}도 ${wrong}`); // prettier-ignore
+      ok(`${name}: 획과 글이 겹치거나 잘리지 않는다`, !got.bad.length, got.bad.join());
+      ok(`${name}: 친 말이 그대로 선다`, got.seen === '안녕하세요', got.seen);
+      ok(`${name}: 글자 크기가 여섯 단계를 넘지 않는다`, got.sizes.length <= 6, got.sizes.join());
+      // 화면을 돌려도 앞뒤가 맞고, 적은 말이 남는다
+      if (name !== '친 말 390') return;
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.waitForFunction(() => app.page().def.kind === 'wide' && app.page().set?.ready, null, { timeout: 60000 });
+      const after = await page.evaluate(async () => {
+        const { lay } = await import('/src/sheet.js'),
+          now = app.page();
+        for (let i = 0; i < 1200; i++) app.step(1 / 60);
+        now.set.show();
+        now.set.look(lay(1, { yaw: 0, pitch: 0, scale: 1, width: innerWidth }), 0, { x: 0, y: 0 });
+        const r = document.querySelector('.human').getBoundingClientRect(),
+          { x, y, h } = now.def.strokes.human,
+          [a, b] = now.set.project(-x, y + h / 2, 0);
+        return [Math.hypot(innerWidth - a - r.left - r.width / 2, b - r.top - r.height / 2), [...document.querySelectorAll('.trial .slab.set')].map(e => e.textContent).join('')]; // prettier-ignore
+      });
+      ok('친 말: 휴대폰을 돌려도 앞뒤가 겹치고 적은 말이 남는다', after[0] <= 3 && after[1] === '안녕하세요', after.join());
+    }, { query: '?still#3' }); // prettier-ignore
+
   // 마지막 화면의 큰 글자. 처졌을 때, 내려놓았을 때, 내려앉는 도중과 끝까지 앞뒤가 같은 자세인가
   for (const [name, viewport] of [
     ['끔 1440', { width: 1440, height: 900 }],
@@ -443,7 +563,7 @@ try {
             for (const [id, { x, y, h }] of Object.entries(def.strokes)) pair(id, `[data-stroke="${id}"]`, -x, y + (id === 'today' ? actor.bar : h) / 2, 0); // prettier-ignore
           }
           if (i === 2) {
-            pair('손잡이', '#level i', actor.cart, def.TRACK.y ?? 1.12, 0.05);
+            for (const [id, { x, y, h }] of Object.entries(def.strokes)) pair(id, `[data-stroke="${id}"]`, -x, y + h / 2, 0);
           }
           if (i === 3) {
             const { WHEEL: W, PLANS, BOARD } = def;
@@ -575,7 +695,7 @@ try {
     const parts = [
       ['끄기(앞)', 4, 0, '#off', () => app.pages[4].actor.hero.state === 'sink'],
       ['끄기(뒤)', 4, 1, '#off', () => app.pages[4].actor.hero.state === 'sink'],
-      ['글자 칸(뒤)', 2, 1, '.letters', () => document.activeElement.id === 'text'],
+      ['글자 칸(뒤)', 2, 1, '#text', () => document.activeElement.id === 'text'],
       ['사람 바퀴(뒤)', 3, 1, '.people', () => app.pages[3].actor.count > 0.05 || !!app.pages[3].actor.kick],
     ];
     for (const [name, i, back, q, pressed] of parts)
@@ -668,9 +788,9 @@ try {
       const early = app.pages.indexOf(app.page()) === 4;
       for (let i = 0; i < 90 && !app.page().actor.done; i++) run(1);
       document.querySelector('#off').click();
-      return [wrote && early, app.pages.indexOf(app.page()), text.value, document.querySelector('.letters .set')?.textContent ?? '', document.querySelectorAll('.said.on').length]; // prettier-ignore
+      return [wrote && early, app.pages.indexOf(app.page()), text.value, [...document.querySelectorAll('.letters .slab')].map(b => b.textContent).join('|'), document.querySelectorAll('.said.on').length]; // prettier-ignore
     }); // prettier-ignore
-    ok('새 아침: 어제 적은 것이 남지 않는다', left.join() === 'true,0,,,0', left.join());
+    ok('새 아침: 어제 적은 것이 남지 않는다', left.join() === 'true,0,,아|무| |말|,0', left.join());
   });
   // 뒤집거나 방을 옮기는 중에 만져도 꼬이지 않는다
   await visit('도중', { viewport: { width: 960, height: 600 } }, async page => {
@@ -755,13 +875,12 @@ try {
               if (r.left < card.left - 1 || r.right > card.right + 1 || r.top < card.top - 1 || r.bottom > card.bottom + 1) bad.push(e.id || e.className || e.textContent); // prettier-ignore
             }
           };
-        for (const i of [2, 3]) {
+        for (const i of [3]) {
           app.go(i);
           const { section } = app.page(),
             all = q => [...section.querySelectorAll(q)].filter(e => e.getClientRects().length),
             card = box(section.querySelector('.bench'), '::before');
-          if (i === 2) inside(card, all('.name, .note, .line, .amount, #level, .human label'));
-          else {
+          {
             inside(card, all('.need, .people, .unit, #more, #less'));
             for (const plan of all('.plan')) inside(plan.getBoundingClientRect(), plan.querySelectorAll('p'));
           }
@@ -886,15 +1005,6 @@ try {
     ['체험 세로', { width: 390, height: 844 }, 75],
   ])
     await visit(name, { viewport }, async page => {
-      const inside = await page.evaluate(() => ['.trial h2', '.trial .lead', '.line', '#level', '.human', '.amount'].filter(q => { const r = document.querySelector(q).getBoundingClientRect(); return r.left < 0 || r.right > innerWidth + 1 || r.top < 0 || r.bottom > innerHeight + 1; })); // prettier-ignore
-      ok(`${name}: 글과 부품이 화면 안에 있다`, !inside.length, inside.join());
-      const crowd = await page.evaluate(() => {
-        const list = [...document.querySelectorAll('.trial h2, .trial .lead, .bench .name, .bench .note, .amount, .human span, .line')].map(e => [e.className || e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.width); // prettier-ignore
-        return list.flatMap(([a, p], i) => list.slice(i + 1).filter(([, q]) => p.left < q.right && q.left < p.right && p.top < q.bottom - 3 && q.top < p.bottom - 3).map(([b]) => `${a}/${b}`)); // prettier-ignore
-      });
-      ok(`${name}: 글이 서로 겹치지 않는다`, !crowd.length, crowd.join());
-      const sizes = await page.evaluate(() => new Set([...document.querySelectorAll('.brand, .state span, .trial h2, .trial .lead, .trial .said, .bench p, .letters b, .human span, #corner .label')].map(e => getComputedStyle(e).fontSize).filter(s => parseFloat(s))).size); // prettier-ignore
-      ok(`${name}: 글자 크기가 여섯 단계를 넘지 않는다`, sizes <= 6, sizes);
       const line = () => page.evaluate(() => [...document.querySelectorAll('.letters b')].map(b => (b.classList.contains('set') ? b.textContent : '_')).join(''));
 
       // 어디를 잡지 않고 쳐도 들어간다
@@ -902,12 +1012,18 @@ try {
       await page.keyboard.type('i');
       ok(`${name}: 바로 쳐도 입력창에 들어간다`, (await page.locator('#text').inputValue()) === 'hi');
       await run(page, 6);
-      ok(`${name}: 앞면에는 뒤에서 끼운 글자가 보인다`, (await line()) === 'hi________', await line());
+      ok(`${name}: 앞면에는 뒤에서 끼운 글자가 보인다`, (await line()) === 'hi___', await line());
 
-      const box = await page.locator('#level').boundingBox();
-      await page.mouse.move(box.x + box.width * 0.7, box.y + box.height / 2);
+      // 다섯 자까지만 받는다
+      await page.keyboard.type('gh!!');
+      ok(`${name}: 다섯 자까지만 적힌다`, (await page.locator('#text').inputValue()) === 'high!');
+      for (let i = 0; i < 3; i++) await page.keyboard.press('Backspace');
+      const track = await page.locator('#level').boundingBox(),
+        ring = (await page.locator('#level i').boundingBox()).width,
+        spot = v => [track.x + ring / 2 + (track.width - ring) * v, track.y + track.height / 2];
+      await page.mouse.move(...spot(0.7));
       await page.mouse.down();
-      await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2, { steps: 4 });
+      await page.mouse.move(...spot(0.3), { steps: 4 });
       let now = await run(page, 0.8);
       await page.mouse.up();
       const value = () => page.evaluate(() => +document.querySelector('#level').getAttribute('aria-valuenow'));
@@ -919,7 +1035,7 @@ try {
       await page.waitForFunction(() => app.page().actor.drag === null, null, { timeout: 3000 });
       await page.locator('.human label').click();
       await run(page, 1);
-      ok(`${name}: 체크하면 뒤에서 표시를 들어 올린다`, await page.evaluate(() => app.page().actor.checked && app.page().actor.plate > 1.1));
+      ok(`${name}: 체크하면 뒤에서 표시를 들어 올린다`, await page.evaluate(() => app.page().actor.checked && app.page().actor.plate > app.page().def.place.CHECK.y - 0.3));
 
       await page.locator('#text').focus();
       await page.evaluate(() => (app.flip.goal = 1));
@@ -931,24 +1047,30 @@ try {
       await page.keyboard.type('!');
       await run(page, 5);
       const at = (x, y, z) => page.evaluate(p => app.page().set.project(...p), [x, y, z]);
-      await page.mouse.click(...(await at(await page.evaluate(() => app.page().actor.cart), 1.12, 0.1)));
-      ok(`${name}: 뒤에서 친 글자가 끼워진다`, (await page.locator('#text').inputValue()) === 'hi!' && (await line()) === 'hi!_______', await line());
-      const cart = await page.evaluate(() => app.page().actor.cart),
-        way = cart > 1 ? -0.8 : 0.8;
-      await page.mouse.move(...(await at(cart, 1.12, 0.1)));
+      ok(`${name}: 뒤에서 친 글자가 끼워진다`, (await page.locator('#text').inputValue()) === 'hi!' && (await line()) === 'hi!__', await line());
+      // 수레가 카메라에 들어온 자리에서 ㅇ의 파란 테 안쪽을 잡는다
+      const hold = await page.evaluate(() => {
+          const { TRACK } = app.page().def.place;
+          for (let i = 0; i < 1200 && app.page().actor.hero.state !== 'rest'; i++) app.step(1 / 60);
+          for (let i = 0; i < 120; i++) app.step(1 / 60);
+          app.draw(true);
+          return [app.page().actor.cart, TRACK.y, (TRACK.zero - TRACK.full) * 0.15];
+        }),
+        grip = [hold[0] + 0.8, hold[1] - 0.2, 0.1];
+      await page.mouse.move(...(await at(...grip)));
       await page.mouse.down();
       const from = await value();
-      await page.mouse.move(...(await at(cart + way, 1.12, 0.1)), { steps: 4 });
+      await page.mouse.move(...(await at(grip[0] + hold[2], grip[1], 0.1)), { steps: 4 });
       await run(page, 0.6);
       await page.mouse.up();
       ok(`${name}: 뒤에서도 손잡이를 끈다`, Math.abs(Math.abs((await value()) - from) - 15) < 4, `${from} → ${await value()}`);
       await page.locator('#human').focus();
       await page.keyboard.press('Space');
       await run(page, 1);
-      ok(`${name}: 뒤집힌 채 키보드로 체크를 푼다`, await page.evaluate(() => !app.page().actor.checked && app.page().actor.plate < 0.9));
+      ok(`${name}: 뒤집힌 채 키보드로 체크를 푼다`, await page.evaluate(() => !app.page().actor.checked && app.page().actor.plate < app.page().def.place.CHECK.rest + 0.1));
       await page.keyboard.press('Escape');
       await run(page, 2.5);
-      ok(`${name}: 돌아와도 글자가 남아 있다`, (await line()) === 'hi!_______', await line());
+      ok(`${name}: 돌아와도 글자가 남아 있다`, (await line()) === 'hi!__', await line());
     }, { query: '?still#3' }); // prettier-ignore
 
   for (const [name, viewport, least] of [
@@ -1246,7 +1368,7 @@ try {
       };
       for (const [name, i, act] of [
         ['주문을 넣으면', 1, () => page.locator('#order').click()],
-        ['글자를 치면', 2, () => page.locator('.line input').pressSequentially('hey', { delay: 90 })],
+        ['글자를 치면', 2, () => page.locator('#text').pressSequentially('hey', { delay: 90 })],
         ['요금을 바꾸면', 3, () => page.locator('#term').click()],
         ['사람을 늘리면', 3, () => page.locator('#more').click()],
       ]) {
