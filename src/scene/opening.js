@@ -38,7 +38,8 @@ export const name = 'opening',
     return y > WINDOW.y0 && y < WINDOW.y1 && z > WINDOW.z0 && z < WINDOW.z1 ? t : 0;
   };
 
-export function buildRoom() {
+// 밤의 방은 같은 방이다. 왼쪽 벽에 문이 열려 있고, 떼어 가고 들고 갈 것은 night-props.js가 따로 놓는다
+export function buildRoom(door = null) {
   const s = createShapes(7),
     { r, box, lathe, tube, put } = s,
     { left, right, top, deep } = ROOM,
@@ -88,7 +89,14 @@ export function buildRoom() {
       }
     };
   const xl = left - 0.06;
-  side(xl, 0, W.y0, 0, deep);
+  if (door) {
+    side(xl, 0, door.y, 0, door.z0);
+    side(xl, 0, door.y, door.z1, deep);
+    side(xl, door.y, W.y0, 0, deep);
+    for (const z of [door.z0, door.z1]) box('beam', [0.2, door.y, 0.1], [left - 0.02, door.y / 2, z], { skip: 'd' });
+    box('beam', [0.2, 0.1, door.z1 - door.z0 + 0.1], [left - 0.02, door.y, (door.z0 + door.z1) / 2]);
+    box('plank', [0.5, 0.06, door.z1 - door.z0], [left - 0.12, -0.02, (door.z0 + door.z1) / 2], { tint: 0.8 });
+  } else side(xl, 0, W.y0, 0, deep);
   side(xl, W.y1, top, 0, deep);
   side(xl, W.y0, W.y1, 0, W.z0);
   side(xl, W.y0, W.y1, W.z1, deep);
@@ -131,16 +139,17 @@ export function buildRoom() {
   );
   tube('enamel', t => [bx + 0.366 + Math.sin(t * Math.PI) * 0.045, 0.665 + t * 0.065, bz + 0.18], 0.009, { along: 10, length: 0.2 });
   // 보자기로 싼 도시락
-  lathe('cloth', [[0, 0], [0.19, 0.005], [0.235, 0.05], [0.235, 0.15], [0.19, 0.205], [0.08, 0.235], [0.045, 0.255], [0.04, 0.275]], [bx - 0.42, 0.635, bz + 0.02], { squash: 0.74, density: 1.3 }); // prettier-ignore
-  for (const k of [-1, 1])
+  if (!door) lathe('cloth', [[0, 0], [0.19, 0.005], [0.235, 0.05], [0.235, 0.15], [0.19, 0.205], [0.08, 0.235], [0.045, 0.255], [0.04, 0.275]], [bx - 0.42, 0.635, bz + 0.02], { squash: 0.74, density: 1.3 }); // prettier-ignore
+  for (const k of door ? [] : [-1, 1])
     tube('cloth', t => [bx - 0.42 + k * (0.01 + t * 0.15), 0.9 + Math.sin(t * 2.6) * 0.055, bz + 0.02 + t * 0.03], t => 0.012 + Math.sin(t * 3) * 0.032, { along: 12, length: 0.25, density: 1.2 }); // prettier-ignore
-  box('drawing', [DRAWING.w, DRAWING.h, 0.006], [DRAWING.x, DRAWING.y, 0.05], {
-    rot: [-0.05, 0, 0.045],
-    skip: 'lrdub',
-    fit: true,
-    round: 0,
-    density: 1.6,
-  });
+  if (!door)
+    box('drawing', [DRAWING.w, DRAWING.h, 0.006], [DRAWING.x, DRAWING.y, 0.05], {
+      rot: [-0.05, 0, 0.045],
+      skip: 'lrdub',
+      fit: true,
+      round: 0,
+      density: 1.6,
+    });
   // 바닥의 연장통과 자루
   box('red', [0.62, 0.22, 0.3], [bx - 0.4, 0.33, bz + 0.02], { round: 0.02 });
   tube('iron', t => [bx - 0.62 + t * 0.44, 0.44 + Math.sin(t * Math.PI) * 0.08, bz + 0.02], 0.012, { along: 12, length: 0.5 });
@@ -168,7 +177,7 @@ export function buildRoom() {
   crate(-5.45, 0, 0.75, 1.02, 0.06);
   crate(-5.5, 1.06, 0.7, 0.72, -0.2);
   crate(-4.55, 0, 0.62, 0.62, -0.12);
-  for (const [x, y, z, a] of [[-5.5, 0.15, 2.1, 0.3], [-4.95, 0.15, 1.85, -0.35], [-5.28, 0.41, 1.98, 1.3]]) sack(x, y, z, a); // prettier-ignore
+  for (const [x, y, z, a] of door ? [] : [[-5.5, 0.15, 2.1, 0.3], [-4.95, 0.15, 1.85, -0.35], [-5.28, 0.41, 1.98, 1.3]]) sack(x, y, z, a); // prettier-ignore
   // 이 용수철이 끊어져서 사람이 대신 민다
   const spring = (from, turns, rad, gap, end) => t => {
     const a = t * turns * Math.PI * 2;
@@ -230,8 +239,8 @@ export function buildRoom() {
   tube('iron', t => [lx, ly + 0.26 + t * 2.4, lz], 0.01, { along: 2, length: 2 });
 
   /* 앞: 화면 아래를 걸치는 물건들이 깊이를 만든다 */
-  lathe('plank', [[0, 0], [0.33, 0], [0.4, 0.25], [0.42, 0.5], [0.4, 0.75], [0.33, 1.0], [0.3, 1.0], [0.29, 0.93], [0, 0.93]], [-5.0, 0, 3.45], { tint: 0.75 }); // prettier-ignore
-  for (const y of [0.16, 0.82])
+  if (!door) lathe('plank', [[0, 0], [0.33, 0], [0.4, 0.25], [0.42, 0.5], [0.4, 0.75], [0.33, 1.0], [0.3, 1.0], [0.29, 0.93], [0, 0.93]], [-5.0, 0, 3.45], { tint: 0.75 }); // prettier-ignore
+  for (const y of door ? [] : [0.16, 0.82])
     lathe(
       'iron',
       [

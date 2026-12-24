@@ -39,16 +39,17 @@ export function createBundle(to, cloth) {
   }
   return g;
 }
-export function createBag(to, canvas, dark) {
+// up이면 손에 들어 끈이 위로 선다
+export function createBag(to, canvas, dark, up = false) {
   const g = new THREE.Group();
   to.add(g);
   put(tray(0.36, 0.2, 0.17), canvas, 0, 0, 0, g);
   const flap = put(new THREE.BoxGeometry(0.35, 0.012, 0.18), canvas, 0, 0.27, -0.13, g);
   flap.rotation.x = -1.0;
   for (const k of [-1, 1]) put(new THREE.BoxGeometry(0.03, 0.12, 0.012), dark, k * 0.1, 0.13, 0.093, g);
-  const strap = new THREE.CatmullRomCurve3([[-0.17, 0.17, 0], [-0.24, 0.07, 0.07], [-0.2, 0.012, 0.2], [0.02, 0.012, 0.27], [0.21, 0.012, 0.19], [0.24, 0.07, 0.06], [0.17, 0.17, 0]].map(p => new THREE.Vector3(...p))); // prettier-ignore
+  const strap = new THREE.CatmullRomCurve3((up ? [[-0.17, 0.17, 0], [-0.13, 0.28, 0], [0, 0.34, 0], [0.13, 0.28, 0], [0.17, 0.17, 0]] : [[-0.17, 0.17, 0], [-0.24, 0.07, 0.07], [-0.2, 0.012, 0.2], [0.02, 0.012, 0.27], [0.21, 0.012, 0.19], [0.24, 0.07, 0.06], [0.17, 0.17, 0]]).map(p => new THREE.Vector3(...p))); // prettier-ignore
   put(new THREE.TubeGeometry(strap, 50, 0.013, 6), dark, 0, 0, 0, g);
   fuse(g);
-  g.rotation.y = 0.35;
+  if (!up) g.rotation.y = 0.35;
   return g;
 }

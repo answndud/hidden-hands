@@ -17,7 +17,7 @@ const FONT = "Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic'
   TURN = (Math.PI * 2) / WHEEL.rows;
 
 // 크레용으로 그린 팻말. 글은 쓰지 않는다
-const PICTURES = [
+export const PICTURES = [
   // 달과 별: 해가 졌다
   c => {
     c.fillStyle = '#f0b429';

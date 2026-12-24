@@ -7,11 +7,8 @@ import { faceAt } from './hero.js';
 import { BUTTON, PAST } from './opening.js';
 import { crayon, drawn, smudge } from './surfaces.js';
 
-export async function furnishOpening({ T, M, live, pause, std, join }) {
-  const slate = drawn(1024, 640, () => {}, { repeat: false });
-  M.drawing = std({ map: crayon() });
-  M.slate = std({ map: slate });
-  /* ---------- 단추의 뒤 ---------- */
+// 단추의 뒤. 밤에도 같은 단추다
+export function createBack({ T, live, join }) {
   const box = new THREE.Group(),
     blue = new THREE.MeshStandardMaterial({ color: '#1f5eff', map: T.chips, roughness: 0.42 }),
     batten = new THREE.MeshStandardMaterial({ color: '#5f4433', map: T.g1, bumpMap: T.g1, bumpScale: 1.4, roughness: 0.65 }),
@@ -86,19 +83,12 @@ export async function furnishOpening({ T, M, live, pause, std, join }) {
     box.position.y = BUTTON.y;
   }
   live.add(box);
-
-  await pause();
-  const doll = await createFigure(pause);
-  live.add(doll.group);
-  join(doll.materials);
-  // 잔에서 오르는 김
-  const steam = [0, 1, 2].map(() => {
-    const m = smudge('#ffffff', 0, 0.12, 0.2, { polygonOffset: false });
-    live.add(m);
-    return m;
-  });
-
-  /* ---------- 판에 적힌 횟수 ---------- */
+  return box;
+}
+// 판에 적힌 횟수
+export function createTally({ M, std }) {
+  const slate = drawn(1024, 640, () => {}, { repeat: false });
+  M.slate = std({ map: slate });
   let written = -1;
   function tally(count) {
     if (count === written) return;
@@ -140,6 +130,25 @@ export async function furnishOpening({ T, M, live, pause, std, join }) {
     }
     slate.needsUpdate = true;
   }
+  return tally;
+}
+
+export async function furnishOpening({ T, M, live, pause, std, join }) {
+  const tally = createTally({ M, std });
+  M.drawing = std({ map: crayon() });
+  const box = createBack({ T, live, join });
+
+  await pause();
+  const doll = await createFigure(pause);
+  live.add(doll.group);
+  join(doll.materials);
+  // 잔에서 오르는 김
+  const steam = [0, 1, 2].map(() => {
+    const m = smudge('#ffffff', 0, 0.12, 0.2, { polygonOffset: false });
+    live.add(m);
+    return m;
+  });
+
   await pause();
   tally(0);
   await pause();

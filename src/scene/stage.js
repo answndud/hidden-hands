@@ -84,23 +84,35 @@ export async function createStage(canvas) {
     room.rotation.y = Math.PI;
     room.visible = false;
     page.add(room);
-    const image = await fetch(new URL(`../../light/${def.name}.png`, import.meta.url))
-        .then(r => (r.ok ? r.blob() : Promise.reject(new Error('빛 그림을 받지 못했습니다'))))
-        .then(b => createImageBitmap(b, { colorSpaceConversion: 'none' })),
-      baked = new THREE.Texture(image);
-    baked.colorSpace = THREE.SRGBColorSpace;
-    baked.channel = 1;
-    baked.flipY = false;
-    baked.generateMipmaps = false;
-    baked.minFilter = THREE.LinearFilter;
-    baked.needsUpdate = true;
+    const load = async name => {
+      const image = await fetch(new URL(`../../light/${name}.png`, import.meta.url))
+          .then(r => (r.ok ? r.blob() : Promise.reject(new Error('빛 그림을 받지 못했습니다'))))
+          .then(b => createImageBitmap(b, { colorSpaceConversion: 'none' })),
+        baked = new THREE.Texture(image);
+      baked.colorSpace = THREE.SRGBColorSpace;
+      baked.channel = 1;
+      baked.flipY = false;
+      baked.generateMipmaps = false;
+      baked.minFilter = THREE.LinearFilter;
+      baked.needsUpdate = true;
+      return baked;
+    };
+    const { BULB, MOON } = def, // 밤의 방에는 해 대신 등이 있고, 끄면 달빛이 든다
+      baked = await load(def.name),
+      dark = MOON && (await load(MOON.name));
     // 빛을 이미 구워 두었으므로 방은 가장 가벼운 재료로 그린다. 반짝이는 쇠붙이만 둘레를 비춘다
     const lit = { vertexColors: true, lightMap: baked, lightMapIntensity: RANGE * Math.PI },
-      std = o => new THREE.MeshLambertMaterial({ ...lit, ...o }),
+      baking = [], // 구운 빛을 입은 재료
+      std = o => {
+        const m = new THREE.MeshLambertMaterial({ ...lit, ...o });
+        baking.push(m);
+        return m;
+      },
       skin = (color, map, o) => std({ color, map, ...o }),
       shiny = o => {
         const m = new THREE.MeshStandardMaterial({ ...lit, ...o });
         metal.push(m);
+        baking.push(m);
         return m;
       },
       paper = drawn(3072, Math.round((3072 * (PAPER.up + PAPER.down)) / (PAPER.x * 2)), () => {}, { repeat: false }),
@@ -156,8 +168,8 @@ export async function createStage(canvas) {
     room.add(still, live);
     await pause();
 
-    /* 해 */
-    const sun = new THREE.DirectionalLight(new THREE.Color(...LIGHT.sun), Math.PI);
+    /* 해. 밤에는 같은 빛 하나가 등이 되었다가 달이 된다. 빛의 수가 바뀌면 셰이더를 모두 다시 만들어야 한다 */
+    const sun = BULB ? new THREE.SpotLight(0xffffff, Math.PI) : new THREE.DirectionalLight(new THREE.Color(...LIGHT.sun), Math.PI);
     sun.castShadow = true;
     sun.shadow.mapSize.set(SHADOW, SHADOW);
     sun.shadow.radius = 3.5;
@@ -170,7 +182,7 @@ export async function createStage(canvas) {
       .add(sun.target.position);
     const { SPAN = 5.6 } = def,
       [far, high] = Array.isArray(SPAN) ? SPAN : [SPAN, Math.max(5.2, SPAN)]; // 그림자를 재는 너비와 높이의 반
-    Object.assign(sun.shadow.camera, { left: -far, right: far, top: high, bottom: -high, near: 1, far: 30 });
+    if (!BULB) Object.assign(sun.shadow.camera, { left: -far, right: far, top: high, bottom: -high, near: 1, far: 30 });
     if (def.SPAN) sun.shadow.normalBias = 0.05;
     // 보이지 않고 그림자만 지는 가리개
     if (def.SHADE) {
@@ -186,6 +198,39 @@ export async function createStage(canvas) {
       room.add(shade);
     }
     room.add(sun, sun.target);
+    let night = null; // 지금 등이 켜져 있는가
+    // lamp와 moon은 등과 달의 밝기. 등이 완전히 꺼진 뒤에 달로 바꾼다
+    function shine({ lamp, moon }) {
+      const on = lamp > 0,
+        k = on ? lamp : moon / MOON.GAIN,
+        from = on ? LIGHT : MOON.LIGHT;
+      if (night !== on) {
+        night = on;
+        sun.angle = on ? BULB.angle : Math.atan(def.SPAN / 14);
+        sun.penumbra = on ? BULB.soft : 0.05;
+        sun.decay = on ? 2 : 0;
+        sun.shadow.camera.near = on ? 0.25 : 5;
+        sun.shadow.camera.far = on ? 12 : 26;
+        sun.shadow.bias = on ? -0.002 : -0.0006;
+        sun.shadow.normalBias = on ? 0.02 : 0.05;
+        if (on) (sun.position.set(...BULB.at), sun.target.position.set(...BULB.aim));
+        else
+          (sun.target.position.set(...def.AIM),
+            sun.position
+              .set(...MOON.SUN)
+              .multiplyScalar(14)
+              .add(sun.target.position));
+        for (const m of baking) m.lightMap = on ? baked : dark;
+        if (set?.moonEnv) for (const m of [...movable, ...metal]) m.envMap = on ? set.env : set.moonEnv;
+      }
+      sun.color.setRGB(...from.sun.map(c => c * k));
+      for (const m of baking) m.lightMapIntensity = RANGE * Math.PI * k;
+      for (const m of [...movable, ...metal]) m.envMapIntensity = (metal.includes(m) ? 1.1 : 1.15) * k;
+      M.paper.emissive.setRGB(...from.paper.map(c => c * k));
+      M.bulb.emissive.setRGB(3 * lamp, 2.3 * lamp, 1.3 * lamp);
+      beam.opacity = def.BEAM.opacity * moon;
+      dots.material.opacity = on ? 0.3 * lamp : 0.6 * moon;
+    }
 
     /* 창으로 든 볕에 뜬 먼지와 빛줄기. pane(u, v)는 창의 한 점 */
     const air = new THREE.Group(),
@@ -262,10 +307,11 @@ export async function createStage(canvas) {
     room.traverse(m => m.material && (m.material.clippingPlanes = cut));
 
     /* 자리 */
-    let unit = 90,
+    let set = null,
+      unit = 90,
       origin = { x: 0, y: 0 }, // 방의 원점이 앞면의 어디인가(px)
       clock = 0;
-    const set = {
+    set = {
       room,
       props,
       // anchor: 방의 원점이 놓일 앞면의 자리와 길이 1의 px
@@ -286,21 +332,24 @@ export async function createStage(canvas) {
         camera.fov = (2 * Math.atan(h / 2 / EYE) * 180) / Math.PI;
         camera.aspect = w / h;
         camera.near = 300 / unit;
-        camera.far = (EYE * 2.6) / unit;
+        camera.far = (EYE * 3.6) / unit;
         camera.position.z = EYE / unit;
         camera.updateProjectionMatrix();
         camera.updateMatrixWorld();
-        const [W, H, t, D] = [w / unit, h / unit, 0.14, ROOM.deep + 0.1];
+        const [W, H, t, D] = [w / unit, h / unit, 0.14, ROOM.deep + 0.1],
+          // 방의 양 끝. 앞면이 좁아도 WIDE만큼은 보인다
+          x0 = def.WIDE ? Math.min(0, origin.x / unit - def.WIDE) : 0,
+          x1 = def.WIDE ? Math.max(W, origin.x / unit + def.WIDE) : W;
         const put = (m, x, y, sx, sy) => {
           m.position.set(x, y, -D / 2 - 0.02);
           m.scale.set(sx, sy, D);
         };
-        put(rim[0], t / 2, -H / 2, t, H);
-        put(rim[1], W - t / 2, -H / 2, t, H);
-        put(rim[2], W / 2, -t / 2, W, t);
-        put(rim[3], W / 2, -H + t / 2, W, t);
-        edge[0].set(new THREE.Vector3(1, 0, 0), -0.02);
-        edge[1].set(new THREE.Vector3(-1, 0, 0), W - 0.02);
+        put(rim[0], x0 + t / 2, -H / 2, t, H);
+        put(rim[1], x1 - t / 2, -H / 2, t, H);
+        put(rim[2], (x0 + x1) / 2, -t / 2, x1 - x0, t);
+        put(rim[3], (x0 + x1) / 2, -H + t / 2, x1 - x0, t);
+        edge[0].set(new THREE.Vector3(1, 0, 0), -x0 - 0.02);
+        edge[1].set(new THREE.Vector3(-1, 0, 0), x1 - 0.02);
         edge[2].set(new THREE.Vector3(0, -1, 0), -0.02);
         edge[3].set(new THREE.Vector3(0, 1, 0), H - 0.02);
         if (set.env) ((lone.envMap = set.env), (lone.needsUpdate = false));
@@ -338,6 +387,7 @@ export async function createStage(canvas) {
       pose(actor, dt) {
         clock += dt;
         props.pose(actor, dt, clock);
+        if (BULB) shine(actor);
         for (let i = 0; i < MOTES; i++) {
           const [a, b, c, p, v] = motes[i],
             t = ((a + clock * 0.006 * v) % 1) * def.BEAM.far * 0.86,
@@ -370,7 +420,7 @@ export async function createStage(canvas) {
         await renderer.compileAsync(flat, eye, flat);
         await pause();
         const maps = new Set(Object.values(M).flatMap(m => [m.map, m.bumpMap, m.emissiveMap]).filter(Boolean)); // prettier-ignore
-        for (const t of [...maps, baked]) {
+        for (const t of [...maps, baked, dark].filter(Boolean)) {
           renderer.initTexture(t);
           await pause();
         }
@@ -385,6 +435,11 @@ export async function createStage(canvas) {
         await pause();
         const baker = new THREE.PMREMGenerator(renderer);
         set.env = baker.fromScene(flat, 0.02, 0.05, 40, { size: 128, position: new THREE.Vector3(...def.HEART) }).texture;
+        if (BULB) {
+          shine({ lamp: 0, moon: MOON.GAIN });
+          set.moonEnv = baker.fromScene(flat, 0.02, 0.05, 40, { size: 128, position: new THREE.Vector3(...def.HEART) }).texture;
+          shine({ lamp: 1, moon: 0 });
+        }
         baker.dispose();
         back();
         room.traverse(m => m.material && (m.material.clippingPlanes = cut));

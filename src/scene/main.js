@@ -2,6 +2,7 @@
 import { createFlip } from '../flip.js';
 import { css, isBack, lay } from '../sheet.js';
 import { clamp, ease } from '../util.js';
+import { createNight } from './night-page.js';
 import { createOpening } from './opening-page.js';
 import { readInk } from './paper.js';
 import { createPrice } from './price-page.js';
@@ -33,11 +34,11 @@ let stage = null,
   moved = -1e4, // 마지막으로 화면을 옮긴 때
   tilt = { x: 0, y: 0 }, // 커서를 따라 시점이 조금 움직인다
   aim = { x: 0, y: 0 },
-  shot = { x: 0, y: 1 };
+  shot = { x: 0, y: 1, tall: 0, yaw: 0 }; // 카메라가 향한 자리, 주인공의 크기, 더 돌아본 각도
 const behind = () => isBack(pose),
   wide = () => innerWidth / innerHeight > 0.8,
   link = { behind, canvas, now: null }; // 화면들이 함께 보는 것
-const pages = [createOpening(link), createProduct(link), createTrial(link), createPrice(link)],
+const pages = [createOpening(link), createProduct(link), createTrial(link), createPrice(link), createNight(link)],
   live = () => !!link.now.set?.ready, // 지금 화면의 뒷면을 그릴 준비가 되었는가
   at = () => pages.indexOf(link.now),
   flip = createFlip(corner, { quick: () => calm.matches, last: () => at() === pages.length - 1 && performance.now() - moved > 1100 });
@@ -63,6 +64,7 @@ function go(to) {
   return true;
 }
 go.at = at;
+Object.assign(link, { flip, go, pages, able: () => !root.classList.contains('no-back') });
 go.next = () => go((at() + 1) % pages.length);
 dots.forEach((d, i) => d.addEventListener('click', () => go(i)));
 
@@ -130,7 +132,7 @@ function step(dt) {
         next.set.show();
         near = 0.35;
         const f = next.frame(wide());
-        shot = { x: f.x, y: f.y };
+        shot = { x: f.x, y: f.y, tall: f.tall, yaw: f.yaw ?? 0 };
         next.flipped();
       }
     }
@@ -149,16 +151,19 @@ function step(dt) {
 
   // 멀어지면 전체, 다가가면 주인공이 화면 높이의 18%
   const frame = page.frame(wide()),
-    far = wide() ? 0.8 : 0.84,
-    close = clamp((innerHeight * frame.tall) / page.place.unit, 1, 3.4),
+    follow = 1 - Math.exp(-dt * 1.8),
+    snap = flip.k < 0.5 || !shot.tall ? 1 : follow;
+  shot.tall += (frame.tall - shot.tall) * snap;
+  shot.yaw += ((frame.yaw ?? 0) - shot.yaw) * snap;
+  const far = wide() ? 0.8 : 0.84,
+    close = clamp((innerHeight * shot.tall) / page.place.unit, 0.3, 3.4),
     scale = 1 / (1 / far + (1 / close - 1 / far) * k);
   tilt.x += (aim.x - tilt.x) * Math.min(1, dt * 2.5);
   tilt.y += (aim.y - tilt.y) * Math.min(1, dt * 2.5);
-  pose = lay(flip.k, { yaw: 17 - k * 8, pitch: 8 - k * 3, scale, width: innerWidth });
+  pose = lay(flip.k, { yaw: 17 - k * 8 + shot.yaw * k, pitch: 8 - k * 3, scale, width: innerWidth });
   pose.turn += tilt.x * 2.6 * k;
   pose.tilt += tilt.y * 1.4 * k;
   // 주인공이 멀리 가면 카메라도 조금 따라간다
-  const follow = 1 - Math.exp(-dt * 1.8);
   shot.x += (frame.x - shot.x) * follow;
   shot.y += (frame.y - shot.y) * (flip.k < 0.5 ? 1 : follow);
 

@@ -9,7 +9,7 @@ import { ALBEDO, ATLAS, RANGE } from '../src/scene/shell.js';
 if (getPriority() < 19) setPriority(19); // 다른 일에 지장이 없게 맨 뒤로 물러난다
 const scene = isMainThread ? process.argv[2] : workerData.scene;
 if (!/^[a-z]+$/.test(scene ?? '')) throw new Error('어느 장면을 구울지 적어 주세요: npm run bake -- opening');
-const { buildRoom, LIGHT, ROOM, sky, SUN } = await import(`../src/scene/${scene}.js`),
+const { buildRoom, BULB, LIGHT, ROOM, sky, SUN } = await import(`../src/scene/${scene}.js`),
   { patches, height, piles } = buildRoom(),
   N = ATLAS * height;
 
@@ -296,6 +296,21 @@ if (isMainThread) {
           ),
           [nx, ny, nz] = m,
           [ox, oy, oz] = p.map((c, k) => c + m[k] * 0.006);
+        if (kind === 'sun' && BULB) {
+          // 밤에는 해 대신 등이 비춘다. 멀수록 어둡고, 갓의 가장자리에서 흐려진다
+          const to = BULB.at.map((c, k) => c - [ox, oy, oz][k]),
+            far = Math.hypot(...to),
+            way = to.map(c => c / far),
+            cos = nx * way[0] + ny * way[1] + nz * way[2],
+            axis = BULB.aim.map((c, k) => c - BULB.at[k]),
+            slant = -axis.reduce((s, c, k) => s + c * way[k], 0) / Math.hypot(...axis),
+            rim = Math.cos(BULB.angle),
+            k = Math.min(1, Math.max(0, (slant - rim) / (Math.cos(BULB.angle * (1 - BULB.soft)) - rim)));
+          let sum = 0;
+          if (cos > 0 && k > 0) for (let j = 0; j < 4; j++) sum += trace(ox, oy, oz, way[0] + (rnd() - 0.5) * 0.02, way[1] + (rnd() - 0.5) * 0.02, way[2] + (rnd() - 0.5) * 0.02, far - 0.05, true) ? 0 : 0.25; // prettier-ignore
+          S[at] = (sum * Math.max(0, cos) * k * k * (3 - 2 * k)) / Math.max(0.3, far * far);
+          continue;
+        }
         if (kind === 'sun') {
           let sum = 0;
           const cos = nx * SUN[0] + ny * SUN[1] + nz * SUN[2];

@@ -379,6 +379,51 @@ try {
       ok(`${name}: Esc로 돌아온다`, now.k === 0);
     }, { query: '?still#4' }); // prettier-ignore
 
+  /* ---------- 마지막 화면 ---------- */
+  for (const [name, viewport, least] of [
+    ['결말 가로', { width: 1440, height: 900 }, 125],
+    ['결말 세로', { width: 390, height: 844 }, 80],
+  ])
+    await visit(name, { viewport }, async page => {
+      const button = page.locator('#off'),
+        state = () => page.evaluate(() => ({ at: app.go.at(), hero: app.pages[4].actor.hero.state, off: app.pages[4].actor.off, k: app.flip.k, dark: document.documentElement.classList.contains('lights-out') })); // prettier-ignore
+      const inside = await page.evaluate(() => ['.night h2', '.night .lead', '#off'].filter(q => { const r = document.querySelector(q).getBoundingClientRect(); return r.left < 0 || r.right > innerWidth + 1 || r.top < 0 || r.bottom > innerHeight + 1; })); // prettier-ignore
+      ok(`${name}: 글과 단추가 화면 안에 있다`, !inside.length, inside.join());
+      const sizes = await page.evaluate(() => new Set([...document.querySelectorAll('.brand, .state span, .night h2, .night .lead, .night .said, #off, #corner .label')].map(e => getComputedStyle(e).fontSize).filter(s => parseFloat(s))).size); // prettier-ignore
+      ok(`${name}: 글자 크기가 여섯 단계를 넘지 않는다`, sizes <= 6, sizes);
+      await page.evaluate(() => (app.flip.goal = 1));
+      let now = await run(page, 7);
+      const tall = now.foot[1] - now.head[1];
+      ok(`${name}: 뒤집으면 주인공이 크게 보인다`, now.k === 1 && tall >= least, `${tall.toFixed(0)}px`);
+      ok(`${name}: 한 장에 그리는 명령이 250번 이하다`, now.calls <= 250, now.calls);
+      await button.focus();
+      await page.keyboard.press('Enter');
+      await run(page, 5);
+      let s = await state();
+      ok(`${name}: 뒤집힌 채 키보드로 끈다`, s.off && s.dark, s.hero);
+      // 이야기 도중에 눌러도 끊기지 않는다
+      await page.keyboard.press('Enter');
+      await run(page, 1);
+      s = await state();
+      ok(`${name}: 이야기 도중에 눌러도 끊기지 않는다`, s.at === 4 && s.off, s.hero);
+      const until = state => page.evaluate(state => { for (let i = 0; i < 6000 && app.page().actor.hero.state !== state; i++) app.step(1 / 60); app.draw(true); }, state); // prettier-ignore
+      await until('gone');
+      now = await run(page, 6);
+      const ends = await page.evaluate(() => { const { set } = app.page(); return [set.project(-6.2, 0, 2)[0], set.project(5.9, 0, 2)[0]]; }); // prettier-ignore
+      ok(`${name}: 카메라가 물러나 방의 양 끝이 보인다`, ends[0] > 0 && ends[1] < viewport.width, ends.map(Math.round).join());
+      // 카메라의 끝보다 멀어지면 방이 통째로 사라진다
+      const lit = await page.evaluate(() => { app.draw(true); const c = document.createElement('canvas'); c.width = c.height = 60; const x = c.getContext('2d'); x.drawImage(document.querySelector('#view'), 0, 0, 60, 60); return x.getImageData(0, 0, 60, 60).data.filter((v, i) => i % 4 === 2 && v > 60).length; }); // prettier-ignore
+      ok(`${name}: 물러난 방이 화면에 보인다`, lit > 60, lit);
+      await run(page, 12);
+      s = await state();
+      ok(`${name}: 다 보고 나면 앞면으로 돌아오고 "다시 켜기"가 남는다`, s.k === 0 && s.dark && (await button.textContent()) === '다시 켜기');
+      await button.click();
+      await run(page, 0.3);
+      s = await state();
+      ok(`${name}: 다시 켜면 아침의 첫 화면이다`, s.at === 0 && !s.dark && !s.off && (await page.locator('#clock').textContent()) === '오전 9:00');
+      ok(`${name}: 기기에 아무것도 저장하지 않는다`, await page.evaluate(() => !localStorage.length && !sessionStorage.length && !document.cookie));
+    }, { query: '?still#5' }); // prettier-ignore
+
   await visit('둘째 화면의 몸', { viewport: { width: 1000, height: 700 } }, async page => {
     const { floor, grip, reach, seen } = await page.evaluate(() => {
       const { flip } = app,
