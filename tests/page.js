@@ -1404,7 +1404,7 @@ try {
   /* ---------- 마지막 화면 ---------- */
   for (const [name, viewport, least] of [
     ['결말 가로', { width: 1440, height: 900 }, 60],
-    ['결말 세로', { width: 390, height: 844 }, 40],
+    ['결말 세로', { width: 390, height: 844 }, 38], // 오른쪽 끝의 동료까지 담느라 조금 더 물러난다
   ])
     await visit(name, { viewport }, async page => {
       const button = page.locator('#off'),
