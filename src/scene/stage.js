@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { EYE, isBack } from '../sheet.js';
 import { random } from '../util.js';
 import { createEdgeProps } from './edge-props.js';
+import { SHADE } from './figure.js';
 import { drawPaper } from './paper.js';
 import { PAPER, RANGE } from './shell.js';
 import { burlap, chipped, drawn, grain, twill, twist } from './surfaces.js';
@@ -19,6 +20,14 @@ export async function createStage(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  // 그림자만 지는 덩어리(SHADE 층)는 그림자를 만들 때만 카메라에 보인다. 본 화면에서 헛되이 한 번 더 그리지 않는다
+  const { shadowMap } = renderer,
+    cast = shadowMap.render;
+  shadowMap.render = (lights, scene, eye) => {
+    eye.layers.enable(SHADE);
+    cast.call(shadowMap, lights, scene, eye);
+    eye.layers.disable(SHADE);
+  };
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.25;
   renderer.setClearColor('#0f0c0a');
@@ -289,6 +298,7 @@ export async function createStage(canvas) {
       g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
       const shade = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }));
       shade.castShadow = true;
+      shade.layers.set(SHADE);
       shade.frustumCulled = false;
       room.add(shade);
     }

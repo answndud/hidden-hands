@@ -208,6 +208,7 @@ const crease = (size, seed, from, to) => v => {
 
 // 한 번에 만들면 화면이 멈춘다. 부위마다 pause로 쉰다
 const LOOK = { hat: '#ffc21a', shirt: '#efe6d2', star: true, patch: true };
+export const SHADE = 1; // 그림자만 지는 것들의 층
 const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 const shapes = {}; // 인형들은 색만 다르고 모양은 같다. 한 번 만든 덩어리를 나눠 쓴다. 키는 무릎에 덧댄 천이 있는가
 // 한 몸의 조각을 재료마다 한 덩어리로 합친다. 그릴 것이 예순에서 열셋으로 준다. 돌려주는 것은 { 재료의 이름: 덩어리 }이고,
@@ -274,6 +275,7 @@ function rig(group, bones, shape, M) {
     const m = new THREE.SkinnedMesh(g, M[name] ?? unseen);
     m.bind(skeleton, identity);
     m.castShadow = name === 'shade';
+    if (m.castShadow) m.layers.set(SHADE);
     m.receiveShadow = !m.castShadow;
     m.frustumCulled = false;
     group.add(m);
