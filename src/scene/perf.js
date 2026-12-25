@@ -1,5 +1,5 @@
 // 성능 기록 화면: 주소 뒤에 ?perf를 붙이면 나온다. 실제로 쓰는 창에서 잰다. 기록은 화면에만 보이고 어디로도 보내지 않는다.
-// "10분 돌리기"는 스스로 뒤집고 누르면서 잰다. 통과 기준은 SPEC.md의 것이다.
+// "10분 돌리기"는 스스로 뒤집고 누르면서 잰다. 통과 기준은 CLAUDE.md에 있다.
 export function createPerf({ stage, page, flip, go }) {
   const box = document.createElement('div'),
     text = document.createElement('pre'),
