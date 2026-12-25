@@ -4,7 +4,7 @@
 
 매끈한 회사 「무인」의 페이지를 뒤집으면, 나무 인형 일꾼들이 화면만 한 글자를 두 손으로 받치고, 막대그래프를 줄로 끌어 올리고, 입력창에 적은 글자를 하나씩 던지고 받아 끼우고 있습니다.
 
-화면마다 큰 글자가 하나씩 서 있고, 하루가 갈수록 조금씩 처집니다. 마지막 화면에서 끄면 일꾼들이 퇴근하고, 받칠 사람이 없어진 글자는 모두 눕습니다. 다시 켜면 일꾼이 출근해 하나씩 일으켜 세웁니다. 고치기 전의 페이지는 `old.html`에 남아 있습니다.
+화면마다 큰 글자가 하나씩 서 있고, 하루가 갈수록 조금씩 처집니다. 마지막 화면에서 끄면 일꾼들이 퇴근하고, 받칠 사람이 없어진 글자는 모두 눕습니다. 다시 켜면 일꾼이 출근해 하나씩 일으켜 세웁니다.
 
 ## 보는 법
 
@@ -33,7 +33,6 @@ npm install           # 검사 도구 설치
 npm test              # 연기와 방의 계산
 npm run test:page     # 실제 화면. Chrome 필요
 npm run test:built    # 올릴 파일을 모아, Cloudflare Pages처럼 내보내 검사
-npm run test:old      # 고치기 전의 페이지
 ```
 
 방의 물건이나 빛을 바꾸면 `npm run bake -- opening`이나 `-- stack`(세로 화면의 첫 방), `-- product`, `-- countstack`(세로 화면의 둘째 방), `-- trial`, `-- typestack`(세로 화면의 셋째 방), `-- price`, `-- pricestack`(세로 화면의 넷째 방), `-- night`, `-- moon`(불을 끄고 글자가 내려앉은 뒤), `-- nightstack`, `-- moonstack`(세로 화면의 밤), `-- lost`, `-- loststack`(세로 화면의 404) (코어 하나로 몇 분, 끝에 `16`을 붙이면 거친 시험판이 30초 안팎), three.js의 새 기능을 쓰면 `npm run vendor`를 다시 실행합니다.
@@ -104,9 +103,8 @@ npm run test:old      # 고치기 전의 페이지
 | `tools/sound.js`, `sound/` | 녹음을 자르고 다듬는 도구와 그 결과 |
 | `tools/bake.js`, `light/` | 튕긴 빛을 미리 계산하는 도구와 그 결과 |
 | `tools/build.js` | 올릴 파일을 `dist/`에 모으는 도구 |
-| `src/worker/body.js`, `moves.js` | 몸의 계산과 몸짓 |
+| `src/worker/body.js`, `moves.js`, `material.js` | 몸의 계산과 몸짓, 조각을 합쳐 가볍게 그리는 법 |
 | `src/sheet.js`, `src/flip.js`, `src/watch.js` | 한 장으로 도는 계산, 뒤집는 손짓, 마우스와 손가락과 키보드 |
-| `src/` 의 나머지, `old.html`, `old.css` | 고치기 전의 페이지. 다음 장면에 쓸 연기가 들어 있음 |
 
 ## 출처
 

@@ -1,5 +1,5 @@
 // 올릴 파일만 dist/에 모은다: npm run build
-// 첫 화면과 404가 실제로 부르는 것만 담는다. 옛 페이지, 검사, 도구는 빠진다.
+// 첫 화면과 404가 실제로 부르는 것만 담는다. 검사와 도구는 빠진다.
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';

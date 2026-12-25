@@ -18,5 +18,5 @@ export function lay(k, { yaw = 28, pitch = 11, scale = 0.85, width = 1440 } = {}
 }
 export const isBack = pose => pose.turn >= 90;
 
-// CSS의 y는 아래로 자란다. 3D에서는 tilt의 부호를 뒤집는다(back.js)
+// CSS의 y는 아래로 자란다. 3D에서는 tilt의 부호를 뒤집는다
 export const css = ({ turn, tilt, pull }) => `perspective(${EYE}px) translateZ(${-pull}px) rotateX(${-tilt}deg) rotateY(${turn}deg)`;
