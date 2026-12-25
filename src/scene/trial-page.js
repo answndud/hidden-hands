@@ -28,8 +28,7 @@ export function createTrial(stage) {
     hold = null,
     timer = 0,
     told = -1,
-    done = false,
-    looked = 0; // 체크 표시를 비추는 남은 시간
+    done = false;
   const page = {
     big: true, // 글자가 화면만 하다. 머리글과 점이 자리를 비켜 준다
     def: defs[first],
@@ -63,22 +62,8 @@ export function createTrial(stage) {
       tick.setAttribute('stroke-width', TICK.thick * scale * unit);
       return { ...place };
     },
-    // 다가갔을 때 화면 가운데에 둘 자리와 주인공이 차지할 높이
-    frame() {
-      const { x, up } = gang.hero.body,
-        { CHECK, DECK, PILE, base } = page.def.place,
-        [left, right] = [-3.4, 4.6];
-      if (looked > 0) return { x: CHECK.x + 1.2, y: CHECK.y + 0.2, tall: 0.15 }; // 방금 누른 체크 표시
-      if (hold) return { x: clamp(gang.cart, left, right), y: base + 2.2, tall: 0.15 };
-      const high = (up - base) / (DECK.y - base),
-        fell = ['fall', 'lie'].includes(gang.porter.state); // 떨어진 이도 함께 비춘다
-      return { x: clamp(fell ? (x + PILE.x) / 2 : x, left, right), y: base + 2.35 + high * (fell ? 0.3 : 1.5), tall: fell ? 0.125 : 0.14 };
-    },
     flipped: () => gang.flipped(),
-    step(dt) {
-      looked -= dt;
-      gang.step(dt);
-    },
+    step: dt => gang.step(dt),
     // 몸짓과 사건이 내는 소리: 종류, 크기, 늦추는 시간. !가 붙은 것이 사건이다
     voices: {
       rest: ['cloth'],
@@ -197,10 +182,7 @@ export function createTrial(stage) {
   });
 
   /* 체크 */
-  human.addEventListener('change', () => {
-    gang.on('check', human.checked);
-    looked = 2.6;
-  });
+  human.addEventListener('change', () => gang.on('check', human.checked));
 
   /* 손잡이. 앞면에서도 뒷면에서도, 키보드로도 된다 */
   const spotOf = e => (stage.now !== page ? null : stage.behind() ? page.set?.at(e) : { x: e.clientX, y: e.clientY }),

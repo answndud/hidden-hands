@@ -53,11 +53,6 @@ export function createLost(link) {
       return { x: r.left + r.width / 2, y: r.bottom + mieum.y * unit, unit };
     },
     spot: () => spot,
-    // 일꾼과 그 머리 위의 문이 함께 보이게 잡는다
-    frame() {
-      const { x, up } = hero.body;
-      return { x: clamp(x * 0.42, -1.4, 1.2), y: 2.42 + up * 0.2, tall: 0.146 };
-    },
     flipped: () => hero.flipped(),
     step(dt) {
       hero.step(dt);

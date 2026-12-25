@@ -1,10 +1,9 @@
 // 마지막 장면의 앞면: 화면을 채운 "끔". 가로획이 끄기 단추다. 끄면 앞면도 꺼지고, 글자가 내려앉으면 그 획이 "다시 켜기"가 된다.
-import { clamp } from '../util.js';
 import { watch } from '../watch.js';
 import { createHomeward } from './homeward.js';
 import { kindOf } from './letters.js';
 import { off as front } from './letters-front.js';
-import { define, PLACES } from './off.js';
+import { define } from './off.js';
 import { furnishNight } from './night-props.js';
 
 const QUICK = 3, // 보는 사람이 없으면 짐을 챙기고 나가는 부분은 이만큼 빨리 흐른다
@@ -89,20 +88,6 @@ export function createNight(link) {
       const { x, y } = night.sway.strokes.bar,
         { unit } = page.place;
       return { ...spot, left: spot.left + x * unit, top: spot.top - y * unit };
-    },
-    frame() {
-      const { hero } = night,
-        { body, state: s } = hero,
-        { room, drawing, ladder } = PLACES[night.kind],
-        { deck } = page.def;
-      // 카메라가 물러나 글자 전체를 보여 준다
-      if (s === 'gone' || (s === 'last' && hero.t > 3.6)) return { x: 0, y: 3.75, tall: Math.min(0.112, innerWidth / innerHeight / 15.4) };
-      if (['reach', 'leap', 'show', 'tuck'].includes(s))
-        return Math.abs(body.x - drawing.x) < 1.2 ? { x: drawing.x - 0.55, y: 1.05, tall: 0.235 } : { x: ladder + 0.8, y: 1.6, tall: 0.17 };
-      if (s === 'climb') return { x: ladder + 0.2, y: clamp(body.up + 0.7, 1.5, deck + 0.6), tall: 0.17 };
-      if (s === 'walk' || s === 'last') return { x: Math.min(body.x, room.right - 4), y: 1.75, tall: 0.17 };
-      if (['lower', 'see', 'bag'].includes(s)) return { x: 0.5, y: deck + 0.75, tall: 0.19 };
-      return { x: 1.65, y: 2.5, tall: 0.1425 };
     },
     flipped: () => night.flipped(),
     step(dt) {

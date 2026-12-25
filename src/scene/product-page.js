@@ -1,5 +1,4 @@
 // 두 번째 장면의 앞면: 화면을 채운 "1204". 숫자판과 오늘의 막대는 뒤의 세 사람이 움직이는 값을 그대로 따른다.
-import { clamp } from '../util.js';
 import { createCrew, dials } from './crew.js';
 import { FALLEN, LOW } from './fallen.js';
 import { kindOf } from './letters.js';
@@ -29,8 +28,7 @@ export function createProduct(stage) {
     timer = 0,
     ordered = 0,
     told = -1,
-    high = -1,
-    looked = 0; // 숫자판을 비추는 남은 시간
+    high = -1;
   // 넘어가는 장. d는 소수로 적은 숫자 하나
   function flap(card, d) {
     const n = Math.floor(d + 1e-4) % 10,
@@ -76,19 +74,8 @@ export function createProduct(stage) {
       place = { unit, x: r.left + r.width / 2 - x * unit, y: r.bottom + y * unit };
       return { ...place };
     },
-    // 다가갔을 때 화면 가운데에 둘 자리와 주인공이 차지할 높이
-    frame() {
-      const turning = looked > 0 || (crew.orders <= crew.stamped && crew.orders <= crew.drawn && crew.orders > crew.counted);
-      // 셋이 함께 보인다. 숫자가 넘어갈 때만 고개를 조금 든다
-      return { x: -2.3 + (crew.hero.body.x - page.def.place.ROPE.x) * 0.15, y: turning ? 2.9 : 2.68, tall: 0.152 };
-    },
     flipped: () => crew.flipped(),
-    step(dt) {
-      const { counted } = crew;
-      looked -= dt;
-      crew.step(dt);
-      if (crew.counted > counted) looked = 1.8;
-    },
+    step: dt => crew.step(dt),
     // 몸짓과 사건이 내는 소리: 종류, 크기, 늦추는 시간. !가 붙은 것이 사건이다
     voices: {
       pack: ['cloth'],

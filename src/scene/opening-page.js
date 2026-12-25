@@ -1,5 +1,4 @@
 // 첫 장면의 앞면: 화면을 채운 "무인". "무"의 가로획이 단추다.
-import { clamp } from '../util.js';
 import { watch } from '../watch.js';
 import { FALLEN, between } from './fallen.js';
 import { createHero } from './hero.js';
@@ -60,19 +59,6 @@ export function createOpening(stage) {
       return { x: r.left + r.width / 2, y: r.bottom + bar.y * unit, unit };
     },
     spot: () => spot,
-    // 다가갔을 때 화면 가운데에 둘 자리와 주인공이 차지할 높이
-    frame() {
-      const { x, up } = hero.body;
-      // 줄을 당겨 "인"을 세운다
-      if (hero.state === 'rope') {
-        const near = clamp((1.6 - x) / 4, 0, 1);
-        return { x: -4.6 * near, y: 1.62 + near * 1.75, tall: 0.165 - near * 0.05 };
-      }
-      if (hero.state === 'under') return { x: -0.7, y: 2, tall: 0.142 };
-      // 사다리는 오른쪽 벽에 붙어 있어 정면에 가깝게 보아야 가리지 않는다
-      if (hero.state === 'come') return { x: clamp(x * 0.8, -1.3, 3.7), y: 1.5 + up * 0.42, tall: 0.19, yaw: x > 3.4 ? 15 : 0 };
-      return { x: clamp(x * 0.62, -3.2, 0.6) + 0.85, y: 1.62, tall: 0.165 };
-    },
     flipped: () => hero.flipped(),
     step(dt) {
       // 다시 켠 아침. 아무도 보지 않으면 사다리를 내려오는 동안은 빨리 지나간다. 글자가 일어서는 것은 앞에서도 보인다

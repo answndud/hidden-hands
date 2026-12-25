@@ -527,7 +527,7 @@ export async function createStage(canvas) {
         tone();
         crate(false);
       },
-      // pose는 sheet.js의 lay, near는 주인공에게 다가간 정도, shot은 다가갔을 때 화면 가운데에 둘 자리(방의 자리)
+      // pose는 sheet.js의 lay, near는 종이가 바로 선 정도, shot은 바로 섰을 때 화면 가운데에 둘 자리(방의 자리)
       look(pose, near, shot, lift = 0) {
         if (wideOpen !== isBack(pose)) crate(!wideOpen);
         const cx = view.w / 2 + (origin.x - shot.x * unit - view.w / 2) * near,

@@ -1,5 +1,4 @@
 // 네 번째 장면의 앞면: 화면만 한 0과 요금판. 0의 기울기와 사람 수, 값은 뒤에서 붙들고 있는 만큼만 맞는다.
-import { clamp } from '../util.js';
 import { FALLEN } from './fallen.js';
 import { kindOf } from './letters.js';
 import { price as front } from './letters-front.js';
@@ -25,8 +24,7 @@ export function createPrice(stage) {
     place = null, // 방의 원점과 길이 1의 px
     told = '',
     mode = '',
-    year = 0, // 앞면의 흰 판이 연간 쪽으로 간 정도
-    looked = 0; // 요금판을 비추는 남은 시간
+    year = 0; // 앞면의 흰 판이 연간 쪽으로 간 정도
   const page = {
     big: true, // 글자가 화면만 하다. 머리글과 점이 자리를 비켜 준다
     def: defs[first],
@@ -56,15 +54,8 @@ export function createPrice(stage) {
       place = { unit, x: r.left + r.width / 2 - x * unit, y: r.bottom + y * unit };
       return { ...place };
     },
-    // 다가갔을 때 화면 가운데에 둘 자리와 주인공이 차지할 높이
-    frame() {
-      // 파업하면 기운 0과 네 사람을 한꺼번에 본다. 팻말을 접을 때는 다시 다가간다
-      if (union.mode === 'strike' && !['look', 'let'].includes(union.hero.state)) return { x: 0, y: 3.5, tall: 0.105 };
-      return looked > 0 ? { x: -1, y: 3.1, tall: 0.12 } : { x: 0.1, y: 3.35, tall: 0.128 };
-    },
     flipped: () => union.flipped(),
     step(dt) {
-      looked -= dt;
       union.step(dt);
       year += ((union.annual ? 1 : 0) - year) * Math.min(1, dt * 11);
     },
@@ -128,10 +119,9 @@ export function createPrice(stage) {
     const on = term.getAttribute('aria-checked') !== 'true';
     term.setAttribute('aria-checked', on);
     union.on('term', on);
-    looked = 3.2;
   });
-  more.addEventListener('click', () => (union.on('more'), (looked = 0)));
-  less.addEventListener('click', () => (union.on('less'), (looked = 0)));
+  more.addEventListener('click', () => union.on('more'));
+  less.addEventListener('click', () => union.on('less'));
 
   /* 뒤에서도 파란 것은 모두 누를 수 있다 */
   const hitOf = e => {

@@ -1,4 +1,4 @@
-// 시작하는 곳. 화면을 하나씩 넘기고, 한 장으로 뒤집고, 다 돌면 카메라가 다가간다. 화면마다의 일은 *-page.js에 있다.
+// 시작하는 곳. 화면을 하나씩 넘기고, 한 장으로 뒤집는다. 화면마다의 일은 *-page.js에 있다.
 import { createFlip } from '../flip.js';
 import { css, isBack, lay } from '../sheet.js';
 import { clamp, ease } from '../util.js';
@@ -15,7 +15,7 @@ import { createStage } from './stage.js';
 import { createTrial } from './trial-page.js';
 
 const STEP = 1 / 120,
-  FAR = 0.84, // 좁은 화면에서 뒷면을 보는 크기. 종이의 가장자리까지 들어온다
+  FAR = 0.84, // 뒷면을 보는 크기. 종이의 가장자리까지 들어온다
   DARK = 0.34, // 뒤에서 방을 옮길 때 어두워지는 시간
   LIGHT = 0.55, // 다음 방이 밝아지는 시간
   DAY = 1440,
@@ -36,7 +36,7 @@ let stage = null,
   line = Promise.resolve(), // 방을 짓는 차례
   perf = null,
   pose = lay(0),
-  near = 0, // 주인공에게 다가간 정도
+  near = 0, // 비스듬하던 종이가 바로 선 정도
   seen = 0, // 뒷면이 다 보인 뒤 지난 시간
   visits = 0,
   faced = false, // 이번에 뒤집힌 것을 뒤의 사람들이 알아챘다
@@ -51,36 +51,31 @@ let stage = null,
   time = null, // 시계: { now, from, to, k }. 화면을 옮기면 그 사이의 시간이 흘러간다
   tilt = { x: 0, y: 0 }, // 커서를 따라 시점이 조금 움직인다
   aim = { x: 0, y: 0 },
-  shot = { x: 0, y: 1, tall: 0, yaw: 0 }; // 카메라가 향한 자리, 주인공의 크기, 더 돌아본 각도
+  shot = { x: 0, y: 1, scale: 0 }; // 카메라가 향한 자리와 종이의 크기
 const rooms = new Map(), // 짓고 있거나 다 지은 방
   frames = new Map(), // 세우기는 했으나 아직 빛을 담지 않은 방까지
   behind = () => isBack(pose),
   wide = () => innerWidth / innerHeight > 0.8,
-  // 휴대폰처럼 좁은 화면에서는 다가가지 않는다. 다가가면 함께 일하는 사람들이 화면 밖으로 밀려난다
-  small = () => !wide() || innerHeight < 520,
   zoomed = () => (visualViewport?.scale ?? 1) > 1.05, // 확대해서 보는 중에는 미는 손짓이 화면을 넘기지 않는다
   edge = createEdge(),
   slack = createSlack(),
   link = { behind, canvas, now: null, shut: false }; // 화면들이 함께 보는 것
-// 뒷면을 다 보인 다음 카메라가 볼 자리와 크기: { x, y, tall, yaw }
+// 뒷면을 볼 때 카메라의 자리와 크기. 다가가지 않고 언제나 종이 한 장을, 가로로 넓은 방은 양쪽 벽까지 다 보인다. 누가 그 끝을 벗어나 있으면 그만큼 물러난다
 function aimAt(page) {
-  if (!small()) return page.frame();
-  // 종이 한 장이 다 보이는 채로 있는다. 누가 종이의 끝을 벗어나 있으면 그쪽으로 비켜서고, 그래도 넘치면 조금 물러난다
   const { x, y, unit } = page.place,
+    { kind, WIDE } = page.def,
+    [left, right] = kind === 'wide' ? [WIDE].flat() : [0, 0], // 방의 양 끝
     people = (page.set?.props.dolls ?? []).filter(d => d.group.visible).map(d => d.hip),
-    middle = { x: (x - innerWidth / 2) / unit, y: (y - innerHeight / 2) / unit },
-    fit = (key, size, below, above) => {
-      const list = people.map(p => p[key]),
-        [low, high] = [Math.min(middle[key], ...list) - below, Math.max(middle[key], ...list) + above],
-        scale = Math.min(FAR, size / unit / (high - low));
-      return { low, high, scale, half: size / unit / 2 };
+    fit = (key, size, middle, [below, above], ends = []) => {
+      const half = size / unit / 2,
+        list = people.map(p => p[key]),
+        low = Math.min(middle - half, ...ends, ...list.map(v => v - below)),
+        high = Math.max(middle + half, ...ends, ...list.map(v => v + above));
+      return { at: (low + high) / 2, room: size / unit / (high - low) };
     },
-    across = fit('x', innerWidth * 0.94, 0.7, 0.7),
-    along = fit('y', innerHeight * 0.86, 0.8, 1),
-    scale = Math.min(across.scale, along.scale),
-    keep = ({ low, high, half }, at) =>
-      high - low > (half * 2) / scale ? (low + high) / 2 : clamp(at, high - half / scale, low + half / scale);
-  return { x: keep(across, middle.x), y: keep(along, middle.y), tall: (scale * unit) / innerHeight };
+    across = fit('x', innerWidth, (x - innerWidth / 2) / unit, [0.7, 0.7], [-left, right]),
+    along = fit('y', innerHeight, (y - innerHeight / 2) / unit, [0.8, 1]);
+  return { x: across.at, y: along.at, scale: Math.min(FAR, across.room * 0.94, along.room * 0.86) };
 }
 // 뒷면에서 비치는 부품을 누른 것. 손가락은 화면을 넘기려고 쓸었을 수도 있으므로, 제자리에서 뗐을 때만 누른 것으로 친다
 link.tap = (e, act) => {
@@ -310,8 +305,7 @@ function step(dt) {
         show(next);
         next.set.show();
         near = 0.35;
-        const f = aimAt(next);
-        shot = { x: f.x, y: f.y, tall: f.tall, yaw: f.yaw ?? 0 };
+        shot = aimAt(next);
         next.flipped();
       }
     }
@@ -325,30 +319,22 @@ function step(dt) {
   const page = link.now,
     settled = flip.k === 1 && flip.goal === 1;
   seen = settled ? seen + dt : 0;
-  // 다 돌고 나서 한 박자 멈췄다가 다가간다. 처음에는 정적이 더 길다
+  // 다 돌고 나서 한 박자 멈췄다가 조금 더 바로 선다. 처음에는 정적이 더 길다
   const wait = calm.matches ? 0 : visits > 1 ? 0.15 : 0.75,
     long = calm.matches ? 0.01 : visits > 1 ? 1.5 : 2.7,
     goal = settled && seen > wait ? 1 : 0;
   near = clamp(near + (goal ? dt / long : -dt / 0.55), 0, 1);
   const k = ease(ease(near));
 
-  // 멀어지면 전체, 다가가면 그 화면이 고른 틀. 좁은 화면은 다가가지 않고 비스듬한 각도만 조금 바로 선다
   const frame = aimAt(page),
     follow = 1 - Math.exp(-dt * 1.8),
-    snap = flip.k < 0.5 || !shot.tall ? 1 : follow;
-  shot.tall += (frame.tall - shot.tall) * snap;
-  shot.yaw += ((frame.yaw ?? 0) - shot.yaw) * snap;
-  const far = small() ? FAR : 0.8,
-    close = clamp((innerHeight * shot.tall) / page.place.unit, 0.3, 3.4),
-    scale = 1 / (1 / far + (1 / close - 1 / far) * k);
+    snap = flip.k < 0.5 || !shot.scale ? 1 : follow;
+  for (const key of ['x', 'y', 'scale']) shot[key] += (frame[key] - shot[key]) * snap;
   tilt.x += (aim.x - tilt.x) * Math.min(1, dt * 2.5);
   tilt.y += (aim.y - tilt.y) * Math.min(1, dt * 2.5);
-  pose = lay(flip.k, { yaw: 17 - k * 8 + shot.yaw * k, pitch: 8 - k * 3, scale, width: innerWidth });
+  pose = lay(flip.k, { yaw: 17 - k * 8, pitch: 8 - k * 3, scale: shot.scale, width: innerWidth });
   pose.turn += tilt.x * 2.6 * k;
   pose.tilt += tilt.y * 1.4 * k;
-  // 주인공이 멀리 가면 카메라도 조금 따라간다
-  shot.x += (frame.x - shot.x) * follow;
-  shot.y += (frame.y - shot.y) * (flip.k < 0.5 ? 1 : follow);
 
   // 모서리를 끌고 있는 동안은 아직 넘어온 것이 아니다. 놓아서 뒤로 넘어가기로 정해지면 알아챈다
   if (pose.turn < 100) faced = false;
@@ -505,10 +491,8 @@ function arrive() {
   time = { now: 4 * 60 + 4 };
   tick(link.now);
   linger = 0;
-  // 카메라는 이미 사다리 곁에 있다
   seen = near = 1;
-  const f = aimAt(link.now);
-  shot = { x: f.x, y: f.y, tall: f.tall, yaw: f.yaw ?? 0 };
+  shot = aimAt(link.now);
   root.classList.remove('coming');
 }
 // 화면 하나의 뒷면을 준비한다. 여는 중에 화면을 돌려도 방마다 한 번씩, 차례로 짓는다
